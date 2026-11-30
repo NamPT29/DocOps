@@ -489,37 +489,6 @@ async function apiCall(url, options = {}, errorMessage = "Lỗi kết nối máy
 
 // ---------------- ADMIN LOGIC ----------------
 
-function renderPersonnelStatistics(rows) {
-    const tbody = document.getElementById('personnelStatsTableBody');
-    if (!tbody) return;
-
-    const personnel = Array.isArray(rows) ? rows : [];
-    if (personnel.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-3">Chưa có dữ liệu nhân sự.</td></tr>';
-        return;
-    }
-
-    tbody.innerHTML = personnel.map(user => {
-        const fullName = escapeHTML(userDisplayName(user));
-        const username = escapeHTML(user.username || '');
-        const activeProjects = Number(user.active_project_count) || 0;
-        const submittedReports = Number(user.submitted_report_count) || 0;
-        const reviewedReports = Number(user.reviewed_report_count) || 0;
-        const inputErrors = Number(user.input_error_report_count) || 0;
-        const reviewerErrors = Number(user.reviewer_error_field_count) || 0;
-        return `
-            <tr>
-                <td><span class="fw-semibold">${fullName}</span><div class="small text-muted">${username}</div></td>
-                <td class="text-center fw-semibold">${activeProjects}</td>
-                <td class="text-center">${submittedReports}</td>
-                <td class="text-center">${reviewedReports}</td>
-                <td class="text-center">${inputErrors ? `<span class="badge bg-danger">${inputErrors}</span>` : '0'}</td>
-                <td class="text-center">${reviewerErrors ? `<span class="badge bg-warning text-dark">${reviewerErrors}</span>` : '0'}</td>
-            </tr>
-        `;
-    }).join('');
-}
-
 // FR-AUT-02/03: account types (BA mục 3) and the CTV expiry date.
 const ACCOUNT_TYPE_LABELS = { admin: 'Admin', staff: 'Hành chính', ctv: 'CTV' };
 
@@ -623,11 +592,7 @@ async function loadUserLockHistory(userId) {
 async function fetchAdminData() {
     if (currentUser.role !== 'admin') return;
     
-    const [data, personnelStats] = await Promise.all([
-        apiCall('/api/users'),
-        apiCall('/api/users/personnel-stats'),
-    ]);
-    if (personnelStats) renderPersonnelStatistics(personnelStats.data);
+    const data = await apiCall('/api/users');
     if (!data) return;
     
     const tbody = document.getElementById('adminUsersTableBody');

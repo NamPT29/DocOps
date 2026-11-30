@@ -273,11 +273,6 @@ async function loadProjectList() {
                     handler: () => openProjectPolicy(project.id),
                 },
                 {
-                    label: 'Chi trả sản lượng',
-                    icon: 'fa-money-bill-wave',
-                    handler: () => openPayroll(project),
-                },
-                {
                     label: 'Hộp cần xử lý',
                     icon: 'fa-triangle-exclamation',
                     handler: () => openActionNeededCases(project.id),
@@ -332,20 +327,9 @@ async function loadProjectList() {
                 },
                 {divider: true},
                 {
-                    label: 'Sổ giao nhận hồ sơ giấy',
-                    icon: 'fa-truck-ramp-box',
-                    handler: () => openPaperHandoffModal(project),
-                },
-                {
                     label: 'Kế hoạch chuẩn hóa (Excel)',
                     icon: 'fa-list-check',
                     handler: () => downloadNormalizationPlan(project),
-                    trackExport: true,
-                },
-                {
-                    label: 'Đối soát R1–R4 (Excel)',
-                    icon: 'fa-scale-balanced',
-                    handler: () => downloadReconciliation(project),
                     trackExport: true,
                 },
                 {

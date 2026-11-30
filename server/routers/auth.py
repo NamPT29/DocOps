@@ -20,7 +20,6 @@ from server.services.login_rate_limit_service import (
     RateLimitBackendUnavailable,
     RedisLoginRateLimiter,
 )
-from server.services.personnel_statistics_service import get_personnel_statistics
 from server.services.auth_session_service import (
     ConcurrentSessionLimitReached,
     active_session_counts,
@@ -764,14 +763,6 @@ def api_get_user_lock_events(
             for event, actor_username in repository.lock_events(user_id)
         ],
     }
-
-
-@router.get("/users/personnel-stats")
-def api_get_personnel_statistics(
-    current_user: dict = Depends(get_admin_user),
-    db: Session = Depends(get_db),
-):
-    return {"status": "ok", "data": get_personnel_statistics(db)}
 
 
 @router.get("/me")

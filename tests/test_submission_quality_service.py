@@ -20,7 +20,6 @@ from server.models import (
     User,
 )
 from server.routers import submissions
-from server.services.personnel_statistics_service import get_personnel_statistics
 from server.services.submission_quality_service import SubmissionQualityService
 
 
@@ -413,13 +412,6 @@ def test_transferred_assignee_corrects_only_reviewer_changes_without_owning_erro
     assert db.query(SubmissionReviewHistory).filter_by(
         event_type="input_confirmed",
     ).count() == 1
-
-    statistics = {row["user_id"]: row for row in get_personnel_statistics(db)}
-    assert statistics[original_input.id]["submitted_report_count"] == 1
-    assert statistics[original_input.id]["input_error_report_count"] == 1
-    assert statistics[new_input.id]["submitted_report_count"] == 0
-    assert statistics[new_input.id]["input_error_report_count"] == 0
-    assert statistics[reviewer.id]["reviewer_error_field_count"] == 1
 
     submission.status = "pending_review"
     with pytest.raises(Exception) as no_second_correction:

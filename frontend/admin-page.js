@@ -38,14 +38,7 @@ const ADMIN_PAGE_ACTIONS = Object.freeze({
     'submit-edit-user': () => submitEditUser(),
     'open-action-needed-cases': () => openActionNeededCases(),
     'submit-case-revoke': () => submitCaseRevoke(),
-    'save-paper-handoff': () => savePaperHandoff(),
-    'cancel-paper-handoff': () => hidePaperHandoffForm(),
-    'download-paper-handoffs': () => downloadPaperHandoffs(),
     'reload-project-dashboard': () => loadProjectDashboard(),
-    'save-payroll-rates': () => savePayrollRates(),
-    'preview-payroll': () => previewPayroll(),
-    'download-payroll': () => downloadPayroll(),
-    'close-payroll-period': () => closePayrollPeriod(),
 });
 
 function runAdminPageAction(actionName) {
@@ -90,7 +83,7 @@ async function initializeAdminPage() {
     currentUser = user;
     document.getElementById('userNameText').innerText = user.username;
 
-    // Load account and personnel statistics while the admin page initializes.
+    // Load accounts while the admin page initializes.
     fetchAdminData();
 
     // Restore the project/folder that opened the record editor.
