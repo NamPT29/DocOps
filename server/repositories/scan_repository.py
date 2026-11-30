@@ -3,7 +3,6 @@ from server.models import Project, ProjectCase, User, ArrangementDossier
 from server.models_scan import CaseScanPackage, CaseScanFile
 from server.models_workflow import ProjectStageMember
 from server.database import get_utc_now
-import json
 
 
 def get_project_by_id(db: Session, project_id: int) -> Project | None:
@@ -129,16 +128,3 @@ def get_scan_package_file(db: Session, package_id: int, file_id: int) -> CaseSca
         CaseScanFile.id == file_id,
     ).first()
 
-def update_scan_package_match_result(
-    db: Session, package_id: int, match_status: str | None, match_summary: str | None, error: bool = False
-):
-    pkg = get_scan_package(db, package_id)
-    if not pkg:
-        return
-    pkg.match_status = match_status
-    pkg.match_summary = match_summary
-    if error:
-        flags = set(json.loads(pkg.warning_flags)) if pkg.warning_flags else set()
-        flags.add("catalog_match_error")
-        pkg.warning_flags = json.dumps(sorted(flags))
-    db.flush()

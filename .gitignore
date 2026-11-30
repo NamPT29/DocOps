@@ -108,3 +108,6 @@ docs/
 
 samples_local/
 local.db
+
+# Cài lại bằng npm install (chỉ dùng cho kiểm tra kiểu bằng pyright)
+node_modules/

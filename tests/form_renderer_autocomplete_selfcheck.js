@@ -100,7 +100,7 @@ assert(documentListeners.click?.length, 'custom dropdown outside-click handler m
 dropdownInput.listeners.input.at(-1).call(dropdownInput, {});
 assert.equal(dropdownInput.parentNode.children.at(-1).className, 'autocomplete-items');
 
-for (const htmlPath of ['frontend/index.html', 'frontend/admin.html', 'frontend/temp.html']) {
+for (const htmlPath of ['frontend/index.html', 'frontend/admin.html']) {
     const html = fs.readFileSync(htmlPath, 'utf8');
     assert.match(html, /<script src="js\/form_renderer\.js\?v=[^"]+"><\/script>/, `${htmlPath} must cache-bust form_renderer.js`);
 }

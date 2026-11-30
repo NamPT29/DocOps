@@ -194,12 +194,6 @@ class SubmissionRepository(BaseRepository[Submission]):
             ).append(submission)
         return result
 
-    def list_user_drafts(self, user_id: int) -> list[Submission]:
-        return self.session.query(Submission).filter(
-            Submission.created_by_user_id == user_id,
-            Submission.status == "draft",
-        ).all()
-
     def latest_in_folder_scope(
         self,
         *,

@@ -158,14 +158,6 @@ class TemplateArtifactCache:
                 for name in ("hits", "misses", "writes", "invalidations", "backend_errors")
             }
 
-    def clear_local(self) -> None:
-        with self._lock:
-            self.local_cache.clear()
-            self._local_revisions.clear()
-            self._pending_redis_invalidations.clear()
-            self._metrics.clear()
-
-
 def template_file_version(file_path: str | os.PathLike[str]) -> str | None:
     try:
         stat = os.stat(file_path)
@@ -194,6 +186,3 @@ def _create_template_artifact_cache() -> TemplateArtifactCache:
 template_artifact_cache = _create_template_artifact_cache()
 
 
-def get_template_cache_metrics() -> dict[str, int]:
-    """Return process-local counters without exposing cached values or keys."""
-    return template_artifact_cache.metrics()

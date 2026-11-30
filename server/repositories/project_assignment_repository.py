@@ -1,5 +1,4 @@
-from collections import Counter
-from datetime import datetime, timezone
+from datetime import timezone
 
 from sqlalchemy import func
 
@@ -137,24 +136,6 @@ class ProjectAssignmentRepository:
     def add_case_input_assignment(self, row: CaseInputAssignment):
         self.session.add(row)
         return row
-
-    def existing_assignment_counts(self, project_id):
-        input_counts = Counter()
-        reviewer_counts = Counter()
-        rows = (
-            self.session.query(
-                ProjectCase.assigned_input_user_id,
-                ProjectCase.assigned_reviewer_user_id,
-            )
-            .filter(ProjectCase.project_id == project_id)
-            .all()
-        )
-        for input_user_id, reviewer_user_id in rows:
-            if input_user_id is not None:
-                input_counts[input_user_id] += 1
-            if reviewer_user_id is not None:
-                reviewer_counts[reviewer_user_id] += 1
-        return input_counts, reviewer_counts
 
     def active_pdf_counts_by_case(self, project_id):
         rows = (

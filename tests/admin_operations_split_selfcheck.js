@@ -12,7 +12,7 @@ assert(operations.includes('async function uploadAndAssign()'));
 assert(!panel.includes('async function fetchDocumentStats()'));
 assert(panel.includes('const ADMIN_GENERATED_PAGINATION_ACTIONS'));
 
-for (const page of ['frontend/admin.html', 'frontend/index.html', 'frontend/temp.html']) {
+for (const page of ['frontend/admin.html', 'frontend/index.html']) {
     const html = fs.readFileSync(page, 'utf8');
     const operationsIndex = html.indexOf('js/admin_operations.js?v=1.00');
     const panelIndex = html.indexOf('js/admin_panel.js?v=203.07');

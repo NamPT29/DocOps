@@ -94,36 +94,9 @@ class ProjectWorkspaceRepository:
             result.setdefault(document_id, []).append(status)
         return result
 
-    def submission_summary_by_report(self, report_unit_ids):
-        result = {
-            report_unit_id: {"submission_count": 0, "approved_count": 0}
-            for report_unit_id in report_unit_ids
-        }
-        if not report_unit_ids:
-            return result
-        rows = self.session.query(
-            ProjectDocumentAsset.report_unit_id,
-            Submission.status,
-        ).join(
-            Submission,
-            Submission.assigned_document_id == ProjectDocumentAsset.assigned_document_id,
-        ).filter(
-            ProjectDocumentAsset.report_unit_id.in_(report_unit_ids),
-        ).all()
-        for report_unit_id, status in rows:
-            result[report_unit_id]["submission_count"] += 1
-            if status == "completed":
-                result[report_unit_id]["approved_count"] += 1
-        return result
-
     def add_document(self, document):
         self.session.add(document)
         return document
-
-    def get_document_path(self, document_id):
-        return self.session.query(AssignedDocumentPath).filter(
-            AssignedDocumentPath.document_id == document_id,
-        ).first()
 
     def document_paths_by_ids(self, document_ids):
         if not document_ids:
@@ -139,11 +112,6 @@ class ProjectWorkspaceRepository:
         self.session.add(path)
         return path
 
-    def get_document_folder(self, document_id):
-        return self.session.query(AssignedDocumentFolder).filter(
-            AssignedDocumentFolder.document_id == document_id,
-        ).first()
-
     def document_folders_by_ids(self, document_ids):
         if not document_ids:
             return {}
@@ -157,11 +125,6 @@ class ProjectWorkspaceRepository:
     def add_document_folder(self, folder):
         self.session.add(folder)
         return folder
-
-    def get_document_review_assignment(self, document_id):
-        return self.session.query(AssignedDocumentReviewAssignment).filter(
-            AssignedDocumentReviewAssignment.document_id == document_id,
-        ).first()
 
     def document_review_assignments_by_ids(self, document_ids):
         if not document_ids:

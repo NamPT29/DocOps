@@ -16,7 +16,6 @@ from server.repositories import UserRepository
 from server.services import account_policy_service as account_policy
 from server.services.login_rate_limit_service import (
     DatabaseLoginRateLimiter,
-    LoginRateLimiter,
     RateLimitBackendUnavailable,
     RedisLoginRateLimiter,
 )

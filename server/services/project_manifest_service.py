@@ -32,10 +32,6 @@ def canonicalize_project_relative_path(relative_path):
     return canonical
 
 
-def project_relative_path_key(relative_path):
-    return canonicalize_project_relative_path(relative_path).casefold()
-
-
 def derive_project_group_keys(relative_path, *, case_level, report_mode, report_level=None):
     canonical_path = canonicalize_project_relative_path(relative_path)
     path_key = canonical_path.casefold()

@@ -112,7 +112,3 @@ class ArrangementRepository(BaseRepository[ArrangementDossier]):
             ArrangementImport.created_at.desc(), ArrangementImport.id.desc()
         ).limit(limit).all()
 
-    def dossier_count_for_case(self, case_id: int) -> int:
-        return self.session.query(func.count(ArrangementDossier.id)).filter(
-            ArrangementDossier.case_id == case_id
-        ).scalar() or 0

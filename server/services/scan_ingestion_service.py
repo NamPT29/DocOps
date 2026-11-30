@@ -5,7 +5,6 @@ import logging
 import os
 import re
 import time
-import unicodedata
 from pathlib import Path
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
@@ -31,7 +30,6 @@ from server.repositories.scan_repository import (
     get_case_catalog_rows,
     get_case_removed_catalog_rows,
     get_scan_package_files,
-    update_scan_package_match_result,
 )
 from server.services.scan_catalog_match_service import match_scan_files_to_catalog
 

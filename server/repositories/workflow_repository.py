@@ -141,14 +141,6 @@ class WorkflowRepository:
             .first()
         )
 
-    def count_cases(self, project_id):
-        return (
-            self.session.query(func.count(ProjectCase.id))
-            .filter(ProjectCase.project_id == project_id)
-            .scalar()
-            or 0
-        )
-
     def list_cases(self, project_id, *, offset=None, limit=None):
         query = (
             self.session.query(ProjectCase)
