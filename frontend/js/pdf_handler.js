@@ -2,6 +2,8 @@ let formDataCache = {};
 let uploadedFilesQueue = [];
 let iframeCurrentIndex = -1;
 let currentPdfObjectUrl = null;
+// Mở PDF vừa khít bề ngang khung xem và ẩn cột ảnh thu nhỏ để chữ to, dễ đọc.
+const PDF_VIEW_FRAGMENT = '#view=FitH&navpanes=0';
 let activeDocumentRelativePath = null;
 let activeDocumentFolderPath = null;
 let activeQueueFolderKey = null;
@@ -169,6 +171,17 @@ function openQueueFolder(folderKey) {
     renderFileQueue();
 }
 
+function isQueueFileCompleted(file) {
+    const reviewStatus = typeof file?.review_status === 'string' ? file.review_status : '';
+    return reviewStatus.length > 0 ? reviewStatus === 'completed' : file?.completed === true;
+}
+
+function queueProgressText(files) {
+    const list = Array.isArray(files) ? files : [];
+    const done = list.filter(isQueueFileCompleted).length;
+    return `Đã nhập ${done}/${list.length}`;
+}
+
 function appendQueueFileRow(fileQueueList, file, index) {
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -178,7 +191,7 @@ function appendQueueFileRow(fileQueueList, file, index) {
 
     const reviewStatus = typeof file.review_status === 'string' ? file.review_status : '';
     const isReviewFile = reviewStatus.length > 0;
-    const isCompleted = isReviewFile ? reviewStatus === 'completed' : file.completed === true;
+    const isCompleted = isQueueFileCompleted(file);
     const statusBadge = document.createElement('span');
     const isAwaitingInput = reviewStatus === 'pending_input_confirmation';
     statusBadge.className = isCompleted
@@ -260,6 +273,13 @@ function renderFileQueue() {
     if (breadcrumb) breadcrumb.textContent = activeQueueFolderKey
         ? ` / ${getQueuePathTail(folders.get(activeQueueFolderKey).path)}`
         : '';
+    const progress = document.getElementById('queueProgress');
+    if (progress) {
+        const scope = activeQueueFolderKey
+            ? folders.get(activeQueueFolderKey).entries.map(entry => entry.file)
+            : uploadedFilesQueue;
+        progress.textContent = scope.length > 0 ? queueProgressText(scope) : '';
+    }
 
     if (!activeQueueFolderKey) {
         Array.from(folders.values())
@@ -283,7 +303,10 @@ function renderFileQueue() {
                 template.textContent = folder.templateName;
                 const count = document.createElement('span');
                 count.className = 'badge bg-secondary rounded-pill';
-                count.textContent = String(folder.entries.length);
+                const done = folder.entries.filter(entry => isQueueFileCompleted(entry.file)).length;
+                count.textContent = `${done}/${folder.entries.length}`;
+                if (done === folder.entries.length) count.className = 'badge bg-success rounded-pill';
+                count.title = queueProgressText(folder.entries.map(entry => entry.file));
                 labels.appendChild(name);
                 labels.appendChild(template);
                 btn.appendChild(icon);
@@ -378,7 +401,7 @@ async function selectFileFromQueue(index, { allowSubmissionNavigation = true } =
         const blob = await response.blob();
         if (currentPdfObjectUrl) URL.revokeObjectURL(currentPdfObjectUrl);
         currentPdfObjectUrl = URL.createObjectURL(blob);
-        iframe.src = currentPdfObjectUrl;
+        iframe.src = currentPdfObjectUrl + PDF_VIEW_FRAGMENT;
     } catch (error) {
         placeholder.textContent = 'Không thể tải tài liệu.';
         console.error('Lỗi tải tài liệu:', error);

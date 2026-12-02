@@ -596,6 +596,8 @@ body.login-shell {
 #fileQueueList .list-group-item.active {
     background: var(--app-primary);
     border-color: var(--app-primary);
+    border-left: 5px solid #f0b429;
+    font-weight: 600;
 }
 
 #btnFetchQueue.btn-success,
@@ -709,15 +711,16 @@ body.login-shell {
     box-shadow: var(--app-shadow) !important;
 }
 
+/* Màn nhập liệu: danh sách tệp hẹp, nhường chỗ cho PDF to và dễ đọc. */
 @media (min-width: 768px) {
     #fileSidebar {
-        flex: 0 0 41.666667%;
-        max-width: 41.666667%;
+        flex: 0 0 26%;
+        max-width: 26%;
     }
 
     #pdfViewerCol {
-        flex: 0 0 58.333333%;
-        max-width: 58.333333%;
+        flex: 0 0 74%;
+        max-width: 74%;
     }
 }
 

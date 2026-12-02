@@ -8,8 +8,8 @@
     <link href="vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <!-- FontAwesome for Icons -->
     <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css">
-    <link rel="stylesheet" href="css/index-page.css?v=1.01">
-    <link rel="stylesheet" href="css/windows-ui.css?v=11">
+    <link rel="stylesheet" href="css/index-page.css?v=1.02">
+    <link rel="stylesheet" href="css/windows-ui.css?v=12">
 </head>
 <body class="app-shell">
     <nav class="navbar navbar-expand-lg navbar-dark shadow-sm">
@@ -126,6 +126,7 @@
                                         </button>
                                         <span id="queueExplorerCurrentFolder" class="small text-muted text-truncate"></span>
                                     </div>
+                                    <div id="queueProgress" class="index-queue-progress" role="status"></div>
                                     <div class="index-file-queue-scroll">
                                         <div class="list-group" id="fileQueueList">
                                             <!-- Files will be dynamically inserted here -->
@@ -183,7 +184,7 @@
                                     </div>
                                     <small id="reviewConfirmationHelp" class="text-muted d-block mt-2">Nhấn “Lưu kết quả kiểm tra”; hồ sơ không đổi sẽ hoàn thành ngay.</small>
                                 </div>
-                                <div class="d-grid gap-2 mb-5 mt-4">
+                                <div class="d-grid gap-2 mt-3 index-form-actions" id="formActionBar">
                                     <div class="row g-2" id="actionButtonsRow">
                                         <div class="col-12" id="draftButtonContainer">
                                             <button type="button" class="btn btn-secondary w-100" id="draftBtn" data-action="submitDataDraft"><i class="fas fa-save"></i> Lưu nháp</button>
@@ -339,7 +340,7 @@
     <script src="index-page.js?v=1.01"></script>
     <script src="auth.js?v=102.07"></script>
     <script src="js/pdf_link_state.js?v=1.00"></script>
-    <script src="js/pdf_handler.js?v=101.00"></script>
+    <script src="js/pdf_handler.js?v=101.01"></script>
     <script src="js/form_renderer.js?v=101.02"></script>
     <script src="js/submission.js?v=100.07"></script>
     <script src="js/project_workspace.js?v=1.00"></script>
