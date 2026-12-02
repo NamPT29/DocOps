@@ -86,6 +86,39 @@ const select = index => withTimeout(vm.runInContext(`selectFileFromQueue(${index
     assert.equal(calls.some(call => call[0] === 'cancel' || call[0] === 'edit'), false);
     assert.equal(sandbox.currentEditingId, 99);
 
+    // 5b) Bản mở ngoài danh sách tệp (trang kiểm duyệt check_id, Xem/Sửa): bấm tệp không có mã bản nhập
+    // không được thoát, vì thoát trả khóa chỉnh sửa và lưu sẽ báo "Thiếu mã khóa chỉnh sửa".
+    calls.length = 0;
+    sandbox.currentEditingId = 26;
+    await select(1);
+    await tick();
+    assert.equal(calls.some(call => call[0] === 'cancel'), false, 'không thoát bản mở từ trang kiểm duyệt');
+    assert.equal(sandbox.currentEditingId, 26);
+
+    // 5b2) Bản mở bằng cách bấm tệp KIỂM DUYỆT trong danh sách: sang tệp chưa nhập cũng không thoát.
+    vm.runInContext(`uploadedFilesQueue.push({ name: 'kd.pdf', url: '/api/files/e', folder_group: 'project/1/001', submission_id: 26, review_status: 'pending_review' });`, sandbox);
+    vm.runInContext('isEditingFromList = true', sandbox);
+    sandbox.currentEditingId = 30;
+    calls.length = 0;
+    await select(4);
+    await tick();
+    assert.deepEqual(calls.filter(call => call[0] === 'edit'), [['edit', 26]]);
+    calls.length = 0;
+    await select(1);
+    await tick();
+    assert.equal(calls.some(call => call[0] === 'cancel'), false, 'không thoát bản kiểm duyệt');
+    assert.equal(sandbox.currentEditingId, 26);
+    vm.runInContext('isEditingFromList = false', sandbox);
+
+    // 5c) Mọi lần chọn tệp do chương trình đều không mở/thoát bản nhập; chỉ cú bấm vào dòng tệp mới được.
+    const sources = ['frontend/js/pdf_handler.js', 'frontend/js/project_workspace.js', 'frontend/js/submission.js']
+        .map(path => fs.readFileSync(path, 'utf8')).join('\n');
+    const navigatingCalls = sources.split('\n')
+        .filter(line => line.includes('selectFileFromQueue(') && !line.includes('function selectFileFromQueue'))
+        .filter(line => !line.includes('allowSubmissionNavigation: false'))
+        .map(line => line.trim());
+    assert.deepEqual(navigatingCalls, ['btn.onclick = () => selectFileFromQueue(index);'], 'chỉ btn.onclick được mở bản nhập');
+
     // 6) Hàng chờ dự án mang mã bản nhập từ máy chủ.
     const workspace = fs.readFileSync('frontend/js/project_workspace.js', 'utf8');
     assert(workspace.includes('submission_id: Number(file.submission_id) || null,'));

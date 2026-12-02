@@ -192,7 +192,7 @@ function clearTemporaryPdfView() {
 
     if (iframeCurrentIndex >= 0) return true;
     if (uploadedFilesQueue.length > 0) {
-        selectFileFromQueue(0);
+        selectFileFromQueue(0, { allowSubmissionNavigation: false });
         return true;
     }
 
@@ -213,7 +213,7 @@ function restoreQueue() {
             if (uploadedFilesQueue.length > 0) {
                 renderFileQueue();
                 if (iframeCurrentIndex >= 0 && iframeCurrentIndex < uploadedFilesQueue.length) {
-                    selectFileFromQueue(iframeCurrentIndex);
+                    selectFileFromQueue(iframeCurrentIndex, { allowSubmissionNavigation: false });
                 }
             }
         }
@@ -279,7 +279,7 @@ function appendQueueFileRow(fileQueueList, file, index) {
         uploadedFilesQueue.splice(index, 1);
         if (iframeCurrentIndex === index) {
             if (uploadedFilesQueue.length > 0) {
-                selectFileFromQueue(Math.min(index, uploadedFilesQueue.length - 1));
+                selectFileFromQueue(Math.min(index, uploadedFilesQueue.length - 1), { allowSubmissionNavigation: false });
             } else {
                 iframeCurrentIndex = -1;
                 activeDocumentRelativePath = null;
@@ -528,9 +528,13 @@ async function selectFileFromQueue(index, { allowSubmissionNavigation = true } =
         && Boolean(file.submission_id)
         && typeof editSubmission === 'function'
         && (isEditingFromList || isQueueFileCompleted(file));
+    // Chỉ thoát bản do chính danh sách tệp mở ra; bản mở từ Xem/Sửa hay trang kiểm duyệt giữ nguyên
+    // (thoát sẽ trả khóa chỉnh sửa, lưu sau đó báo "Thiếu mã khóa chỉnh sửa").
     if (allowSubmissionNavigation && !opensSubmission && !file.submission_id
         && typeof currentEditingId !== 'undefined' && currentEditingId !== null
+        && window.queueOpenedSubmissionId === currentEditingId
         && typeof cancelEdit === 'function') {
+        window.queueOpenedSubmissionId = null;
         cancelEdit();
     }
 
@@ -552,6 +556,8 @@ async function selectFileFromQueue(index, { allowSubmissionNavigation = true } =
     // submission. Programmatic selections while opening a review must stay on
     // the submission requested by the user.
     if (opensSubmission && typeof currentEditingId !== 'undefined' && currentEditingId != file.submission_id) {
+        // Chỉ bản mở từ hàng chờ nhập liệu mới được thoát khi sang tệp chưa nhập; tệp kiểm duyệt thì không.
+        window.queueOpenedSubmissionId = file.review_status ? null : file.submission_id;
         setTimeout(() => {
             editSubmission(file.submission_id);
         }, 0);
@@ -645,7 +651,7 @@ async function fetchMyQueue() {
 
             // Select first file if nothing is selected
             if (uploadedFilesQueue.length > 0 && iframeCurrentIndex === -1) {
-                selectFileFromQueue(0);
+                selectFileFromQueue(0, { allowSubmissionNavigation: false });
             } else if (uploadedFilesQueue.length === 0) {
                 showEmptyPdfQueueState();
             }
@@ -729,7 +735,7 @@ function addFileToQueueAndSelect(attachedPdf, attachedPdfUuid, attachedPdfUrl, m
         saveQueueState();
     }
     
-    selectFileFromQueue(fileIndex);
+    selectFileFromQueue(fileIndex, { allowSubmissionNavigation: false });
     window.pdfLinkState.setLinked(true);
 }
 

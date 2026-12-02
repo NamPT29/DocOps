@@ -9,7 +9,7 @@ function removeLinkedPdfFromQueue(queueIndex) {
 
     if (uploadedFilesQueue.length > 0) {
         const nextIndex = queueIndex < uploadedFilesQueue.length ? queueIndex : 0;
-        selectFileFromQueue(nextIndex);
+        selectFileFromQueue(nextIndex, { allowSubmissionNavigation: false });
         return;
     }
 

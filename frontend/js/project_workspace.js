@@ -57,7 +57,7 @@ function applyEmployeeProjectQueue(workspace) {
     saveQueueState();
     renderFileQueue();
     if (uploadedFilesQueue.length) {
-        selectFileFromQueue(0);
+        selectFileFromQueue(0, { allowSubmissionNavigation: false });
     } else {
         showEmptyPdfQueueState('Dự án chưa có tài liệu được giao cho bạn.');
     }
