@@ -34,6 +34,7 @@
         refreshEmployeeProjectQueue: () => refreshEmployeeProjectQueue(),
         openQueueFolder: () => openQueueFolder(null),
         togglePdfLink: () => togglePdfLink(),
+        toggleEntryFocus: () => toggleEntryFocus(),
         submitDataDraft: () => submitData('draft'),
         submitDataPendingReview: () => submitData('pending_review'),
         resetFormData: () => resetFormData(),
@@ -64,6 +65,7 @@
         document.addEventListener('click', event => dispatchAction(clickActions, event));
         document.addEventListener('change', event => dispatchAction(changeActions, event));
         showAdminReturnLink();
+        if (typeof restoreEntryFocus === 'function') restoreEntryFocus();
     }
 
     if (document.readyState === 'loading') {

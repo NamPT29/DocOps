@@ -341,6 +341,37 @@ function renderFileQueue() {
 
 let isEditingFromList = false;
 
+const ENTRY_FOCUS_STORAGE_KEY = 'entryPdfFocus';
+
+// Chế độ "PDF toàn khung": ẩn cột danh sách tệp để PDF chiếm hết bề ngang bên trái.
+function setEntryFocus(enabled) {
+    const row = document.getElementById('entryPdfRow');
+    if (!row) return;
+    row.classList.toggle('entry-focus', enabled);
+    const button = document.getElementById('entryFocusBtn');
+    if (button) {
+        button.textContent = enabled ? 'Hiện danh sách tệp' : 'Ẩn danh sách tệp (PDF to)';
+        button.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+    }
+    try { localStorage.setItem(ENTRY_FOCUS_STORAGE_KEY, enabled ? '1' : '0'); } catch (_) { /* chỉ là tiện ích */ }
+}
+
+function toggleEntryFocus() {
+    const row = document.getElementById('entryPdfRow');
+    if (row) setEntryFocus(!row.classList.contains('entry-focus'));
+}
+
+function restoreEntryFocus() {
+    let saved = null;
+    try { saved = localStorage.getItem(ENTRY_FOCUS_STORAGE_KEY); } catch (_) { saved = null; }
+    setEntryFocus(saved === '1');
+}
+
+function updatePdfCurrentName(file) {
+    const label = document.getElementById('pdfCurrentName');
+    if (label) label.textContent = file ? getQueueDocumentName(file) : '';
+}
+
 function togglePdfLink() {
     window.pdfLinkState.toggle();
     updatePdfLinkUI();
@@ -387,6 +418,7 @@ async function selectFileFromQueue(index, { allowSubmissionNavigation = true } =
         : null;
     const iframe = document.getElementById('pdfIframe');
     const placeholder = document.getElementById('pdfPlaceholder');
+    updatePdfCurrentName(file);
 
     const protectedUrl = normalizePdfUrl(file.url);
     if (!protectedUrl) return;

@@ -14,7 +14,14 @@ function createElement(tagName) {
             add(...names) { names.forEach(name => classes.add(name)); },
             remove(...names) { names.forEach(name => classes.delete(name)); },
             contains(name) { return classes.has(name); },
+            toggle(name, force) {
+                const on = force === undefined ? !classes.has(name) : Boolean(force);
+                if (on) classes.add(name); else classes.delete(name);
+                return on;
+            },
         },
+        attributes: {},
+        setAttribute(name, value) { this.attributes[name] = String(value); },
         style: {},
         appendChild(child) { this.children.push(child); },
         textContent: '',
@@ -27,9 +34,19 @@ const elements = {
     fileQueueList: createElement('div'),
     queueExplorerCurrentFolder: createElement('span'),
     queueProgress: createElement('div'),
+    entryPdfRow: createElement('div'),
+    entryFocusBtn: createElement('button'),
+    pdfCurrentName: createElement('span'),
+};
+const store = {};
+let storageBroken = false;
+const localStorage = {
+    getItem(key) { if (storageBroken) throw new Error('blocked'); return key in store ? store[key] : null; },
+    setItem(key, value) { if (storageBroken) throw new Error('blocked'); store[key] = String(value); },
 };
 const sandbox = {
     console,
+    localStorage,
     window: { activeTemplateConfig: {}, pdfLinkState: { setLinked() {} } },
     document: {
         createElement,
@@ -85,5 +102,47 @@ const uiCss = fs.readFileSync('frontend/css/windows-ui.css', 'utf8');
 const widths = /#fileSidebar\s*\{\s*flex:\s*0 0 (\d+)%;[\s\S]*?#pdfViewerCol\s*\{\s*flex:\s*0 0 (\d+)%;/.exec(uiCss);
 assert(widths, 'thiếu khai báo bề rộng cột');
 assert(Number(widths[2]) >= 70 && Number(widths[1]) + Number(widths[2]) === 100);
+
+// 7. Nút "Ẩn danh sách tệp": bật/tắt chế độ PDF toàn khung, nhớ lựa chọn, chịu được bộ nhớ bị chặn.
+const row = elements.entryPdfRow;
+const focusBtn = elements.entryFocusBtn;
+vm.runInContext('restoreEntryFocus()', sandbox);
+assert.equal(row.classList.contains('entry-focus'), false);
+assert.equal(focusBtn.textContent, 'Ẩn danh sách tệp (PDF to)');
+vm.runInContext('toggleEntryFocus()', sandbox);
+assert.equal(row.classList.contains('entry-focus'), true);
+assert.equal(focusBtn.textContent, 'Hiện danh sách tệp');
+assert.equal(focusBtn.attributes['aria-pressed'], 'true');
+assert.equal(store.entryPdfFocus, '1');
+row.classList.remove('entry-focus');
+vm.runInContext('restoreEntryFocus()', sandbox);
+assert.equal(row.classList.contains('entry-focus'), true, 'mở lại trang phải giữ chế độ đã chọn');
+vm.runInContext('toggleEntryFocus()', sandbox);
+assert.equal(row.classList.contains('entry-focus'), false);
+assert.equal(store.entryPdfFocus, '0');
+storageBroken = true;
+vm.runInContext('toggleEntryFocus(); restoreEntryFocus();', sandbox);
+assert.equal(row.classList.contains('entry-focus'), false, 'bộ nhớ bị chặn thì về mặc định, không lỗi');
+storageBroken = false;
+
+// 8. Tên tệp đang mở hiện trên khung PDF.
+vm.runInContext(`updatePdfCurrentName({ name: '0000281.pdf', relative_path: 'hc1/1997/001/0001/0000281.pdf' })`, sandbox);
+assert.match(elements.pdfCurrentName.textContent, /0000281\.pdf/);
+vm.runInContext('updatePdfCurrentName(null)', sandbox);
+assert.equal(elements.pdfCurrentName.textContent, '');
+assert(source.includes('    updatePdfCurrentName(file);\n'));
+
+// 9. Bố cục màn rộng: phần PDF >= 70%, chế độ toàn khung ẩn cột tệp; trang có nút và nạp lại lựa chọn khi mở.
+assert.match(pageCss, /#form-pane \.index-entry-left\s*\{\s*flex:\s*0 0 70%;/);
+assert.match(pageCss, /#form-pane \.index-entry-right\s*\{\s*flex:\s*0 0 30%;/);
+assert.match(uiCss, /#entryPdfRow\.entry-focus > #fileSidebar\s*\{\s*display:\s*none/);
+assert.match(uiCss, /#entryPdfRow\.entry-focus > #pdfViewerCol\s*\{\s*flex:\s*0 0 100%;/);
+assert.match(html, /id="entryPdfRow"/);
+assert.match(html, /id="entryFocusBtn" data-action="toggleEntryFocus"/);
+assert.match(html, /class="col-lg-8 index-entry-left"/);
+assert.match(html, /class="col-lg-4 index-entry-right"/);
+const indexPage = fs.readFileSync('frontend/index-page.js', 'utf8');
+assert(indexPage.includes('toggleEntryFocus: () => toggleEntryFocus(),'));
+assert(indexPage.includes("if (typeof restoreEntryFocus === 'function') restoreEntryFocus();"));
 
 console.log('Entry layout self-check: OK');

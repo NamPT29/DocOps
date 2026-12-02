@@ -8,8 +8,8 @@
     <link href="vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <!-- FontAwesome for Icons -->
     <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css">
-    <link rel="stylesheet" href="css/index-page.css?v=1.02">
-    <link rel="stylesheet" href="css/windows-ui.css?v=12">
+    <link rel="stylesheet" href="css/index-page.css?v=1.03">
+    <link rel="stylesheet" href="css/windows-ui.css?v=13">
 </head>
 <body class="app-shell">
     <nav class="navbar navbar-expand-lg navbar-dark shadow-sm">
@@ -105,9 +105,9 @@
                 <div id="loading">Đang tải cấu trúc biểu mẫu, vui lòng đợi...</div>
                 <div class="row mt-3">
                     <!-- LEFT COLUMN: PDF VIEWER & LIST -->
-                    <div class="col-lg-8">
+                    <div class="col-lg-8 index-entry-left">
                         <div class="sticky-top index-sticky-pane">
-                            <div class="row">
+                            <div class="row" id="entryPdfRow">
                                 <!-- File List Sidebar -->
                                 <div class="col-md-3" id="fileSidebar">
                                     <div class="mb-3 d-flex flex-column gap-2">
@@ -137,6 +137,10 @@
                                 
                                 <!-- PDF Viewer -->
                                 <div class="col-md-9" id="pdfViewerCol">
+                                    <div class="index-pdf-toolbar">
+                                        <button type="button" class="btn btn-outline-secondary btn-sm" id="entryFocusBtn" data-action="toggleEntryFocus" aria-pressed="false">Ẩn danh sách tệp (PDF to)</button>
+                                        <span id="pdfCurrentName" class="index-pdf-current-name"></span>
+                                    </div>
                                     <div class="border rounded bg-light d-flex align-items-center justify-content-center" id="pdfViewerContainer">
                                         <p class="text-muted text-center" id="pdfPlaceholder">Chưa có tài liệu nào được tải lên.<br>Vui lòng chọn tệp PDF hoặc hình ảnh ở cột bên trái.</p>
                                         <iframe id="pdfIframe" frameborder="0" referrerpolicy="no-referrer"></iframe>
@@ -147,7 +151,7 @@
                     </div>
                     
                     <!-- RIGHT COLUMN: DATA FORM -->
-                    <div class="col-lg-4">
+                    <div class="col-lg-4 index-entry-right">
                         <div class="index-form-scroll">
                             <div class="mb-3" id="templateSelectContainer">
                                 <label for="templateSelect" class="form-label fw-bold text-primary"><i class="fas fa-file-alt"></i> Chọn Biểu mẫu cần nhập</label>
@@ -337,10 +341,10 @@
 
     <!-- Bootstrap JS Bundle -->
     <script src="vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
-    <script src="index-page.js?v=1.01"></script>
+    <script src="index-page.js?v=1.02"></script>
     <script src="auth.js?v=102.07"></script>
     <script src="js/pdf_link_state.js?v=1.00"></script>
-    <script src="js/pdf_handler.js?v=101.01"></script>
+    <script src="js/pdf_handler.js?v=101.02"></script>
     <script src="js/form_renderer.js?v=101.02"></script>
     <script src="js/submission.js?v=100.07"></script>
     <script src="js/project_workspace.js?v=1.00"></script>
