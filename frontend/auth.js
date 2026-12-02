@@ -435,8 +435,19 @@ async function authFetch(url, options = {}) {
 const apiCache = {};
 
 function formatApiErrorDetail(detail) {
+    // Đổi mã trường "col_4" trong thông báo lỗi thành tên trường trên biểu mẫu (nhãn của ô nhập).
+    const humanize = text => {
+        if (typeof text !== 'string' || typeof document === 'undefined' || typeof document.querySelector !== 'function') {
+            return text;
+        }
+        return text.replace(/\bcol_\d+\b/g, token => {
+            const label = document.querySelector(`label[for="${token}"]`);
+            const name = label ? String(label.textContent || '').replace(/\*\s*$/, '').trim() : '';
+            return name || token;
+        });
+    };
     if (Array.isArray(detail)) {
-        return detail.map(error => {
+        return humanize(detail.map(error => {
             if (typeof error === 'string') return error;
             if (!error || typeof error !== 'object') return String(error);
 
@@ -445,11 +456,11 @@ function formatApiErrorDetail(detail) {
                 : '';
             const message = error.msg || JSON.stringify(error);
             return field ? `${field}: ${message}` : message;
-        }).join('\n');
+        }).join('\n'));
     }
     // Lỗi nghiệp vụ dạng {code, message} (vd. 423 project_handed_over): hiện message, không hiện JSON.
-    if (detail && typeof detail === 'object') return detail.message || detail.msg || JSON.stringify(detail);
-    return detail || 'Lỗi không xác định';
+    if (detail && typeof detail === 'object') return humanize(detail.message || detail.msg || JSON.stringify(detail));
+    return humanize(detail || 'Lỗi không xác định');
 }
 
 async function apiCall(url, options = {}, errorMessage = "Lỗi kết nối máy chủ") {

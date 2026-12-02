@@ -9,6 +9,7 @@ from server.repositories.submission_review_history_repository import (
 from typing import Literal
 from fastapi import HTTPException
 import json
+import re
 import unicodedata
 from datetime import datetime, timedelta, timezone
 from sqlalchemy.orm import Session
@@ -59,6 +60,29 @@ def cover_scope_folder(folder_path: str, cover_folder_level: int) -> str:
     if len(parts) >= level:
         parts = parts[:len(parts) - level + 1]
     return "/".join(parts)
+
+_COVER_FILE_STEM = re.compile(r"^bia(?![a-z])")
+
+
+def submission_file_label(data: dict, submission_id: object = None) -> str:
+    """Tên tệp để báo lỗi: đường dẫn PDF như ở danh sách "Hồ sơ đã nhập", thiếu thì tên tệp."""
+    for key in ("_pdf_relative_path", "_pdf_filename"):
+        value = str((data or {}).get(key) or "").strip()
+        if value:
+            return value.replace("\\", "/")
+    return f"Hồ sơ {submission_id}" if submission_id is not None else "Hồ sơ"
+
+
+def is_cover_pdf(data: dict) -> bool:
+    """Bản nhập của tệp bìa (BIA.pdf, Bia_01.pdf, Bìa.pdf…): chỉ cần nhập các trường bìa."""
+    name = str((data or {}).get("_pdf_filename") or "").strip()
+    if not name:
+        name = str((data or {}).get("_pdf_relative_path") or "").replace("\\", "/").rsplit("/", 1)[-1]
+    stem = name.rsplit(".", 1)[0] if "." in name else name
+    folded = unicodedata.normalize("NFD", stem.replace("đ", "d").replace("Đ", "D"))
+    folded = "".join(char for char in folded if unicodedata.category(char) != "Mn").casefold()
+    return bool(_COVER_FILE_STEM.match(folded))
+
 
 def document_cover_folder(folder_group: object, relative_path: object) -> str:
     """Thư mục bìa của một PDF: thư mục hồ sơ chứa PDF, không phải cả hộp.
@@ -319,13 +343,34 @@ class SubmissionService:
                 template_id: SubmissionService._template_config(template)
                 for template_id, template in templates.items()
             }
+            # Báo một lần, đủ mọi bản thiếu trường, kèm tên tệp để người nhập biết mở bản nào.
+            incomplete = []
             for submission in selected:
-                SubmissionService.validate_required_fields(
+                missing = SubmissionService.missing_required_fields(
                     submission.template_id,
                     parsed_data[submission.id],
                     db,
                     allow_missing_linked_path=True,
                     template_config=template_configs.get(submission.template_id, {}),
+                )
+                if missing:
+                    incomplete.append({
+                        "submission_id": submission.id,
+                        "file": submission_file_label(parsed_data[submission.id], submission.id),
+                        "missing": missing,
+                    })
+            if incomplete:
+                incomplete.sort(key=lambda item: item["file"])
+                lines = "\n".join(f"• {item['file']}: {', '.join(item['missing'])}" for item in incomplete)
+                raise HTTPException(
+                    status_code=400,
+                    detail={
+                        "code": "missing_required_fields",
+                        "message": (
+                            f"Chưa nộp duyệt bản nào vì {len(incomplete)} bản còn thiếu trường bắt buộc:\n{lines}"
+                        ),
+                        "items": incomplete,
+                    },
                 )
 
             document_repository = DocumentRepository(db)
@@ -720,8 +765,29 @@ class SubmissionService:
         allow_missing_linked_path: bool = False,
         template_config: object = _CONTEXT_UNSET,
     ) -> None:
+        missing = SubmissionService.missing_required_fields(
+            template_id,
+            data,
+            db,
+            allow_missing_linked_path=allow_missing_linked_path,
+            template_config=template_config,
+        )
+        if missing:
+            raise HTTPException(status_code=400, detail="Thiếu trường bắt buộc: " + ", ".join(missing))
+
+    @staticmethod
+    def missing_required_fields(
+        template_id: int | None,
+        data: dict,
+        db: Session,
+        *,
+        allow_missing_linked_path: bool = False,
+        template_config: object = _CONTEXT_UNSET,
+    ) -> list[str]:
+        """Các trường bắt buộc còn trống (col_N). Bản nhập của tệp bìa chỉ bắt buộc các trường bìa
+        đang hiện trên biểu mẫu, không bắt buộc phần văn bản."""
         if not template_id:
-            return
+            return []
         if template_config is _CONTEXT_UNSET:
             config = SubmissionService._template_config(
                 TemplateRepository(db).get(template_id)
@@ -729,8 +795,14 @@ class SubmissionService:
         else:
             config = template_config if isinstance(template_config, dict) else {}
         if not config:
-            return
+            return []
         required_cols = config.get("required_cols", [])
+        if is_cover_pdf(data):
+            hidden = {str(col) for col in config.get("hidden_cols", []) or []}
+            required_cols = [
+                col for col in (config.get("cover_cols", []) or [])
+                if str(col) not in hidden
+            ]
         linked_path_config = config.get("linked_pdf_path") or {}
         try:
             linked_path_col = int(linked_path_config.get("col")) if allow_missing_linked_path else None
@@ -749,8 +821,7 @@ class SubmissionService:
                 continue
             if not str(data.get(field_name, "") or "").strip():
                 missing.append(field_name)
-        if missing:
-            raise HTTPException(status_code=400, detail="Thiếu trường bắt buộc: " + ", ".join(missing))
+        return missing
 
     @staticmethod
     def _linked_report_path(
