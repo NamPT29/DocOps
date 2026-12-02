@@ -34,6 +34,7 @@ const sandbox = {
     editSubmission(id) { calls.push(['edit', id]); sandbox.currentEditingId = id; },
     cancelEdit() { calls.push(['cancel']); sandbox.currentEditingId = null; },
     applyDraftForActivePdf() { calls.push(['draft']); },
+    alert(message) { calls.push(['alert', message]); },
 };
 vm.createContext(sandbox);
 vm.runInContext('var currentEditingId = null;', sandbox);
@@ -108,6 +109,19 @@ const select = index => withTimeout(vm.runInContext(`selectFileFromQueue(${index
     await tick();
     assert.equal(calls.some(call => call[0] === 'cancel'), false, 'không thoát bản kiểm duyệt');
     assert.equal(sandbox.currentEditingId, 26);
+    vm.runInContext('isEditingFromList = false', sandbox);
+
+    // 5b3) Trang kiểm duyệt: bấm bản nháp chưa nộp thì báo rõ, không mở (máy chủ sẽ báo không có quyền).
+    vm.runInContext(`uploadedFilesQueue.push({ name: 'nhap.pdf', url: '/api/files/f', folder_group: 'project/1/001', submission_id: 27, review_status: 'draft' });`, sandbox);
+    vm.runInContext('isEditingFromList = true', sandbox);
+    const before = vm.runInContext('iframeCurrentIndex', sandbox);
+    calls.length = 0;
+    await select(5);
+    await tick();
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0][0], 'alert');
+    assert.match(calls[0][1], /chưa nộp duyệt/);
+    assert.equal(vm.runInContext('iframeCurrentIndex', sandbox), before, 'không chuyển sang bản nháp');
     vm.runInContext('isEditingFromList = false', sandbox);
 
     // 5c) Mọi lần chọn tệp do chương trình đều không mở/thoát bản nhập; chỉ cú bấm vào dòng tệp mới được.

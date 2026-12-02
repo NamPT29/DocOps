@@ -256,11 +256,15 @@ function appendQueueFileRow(fileQueueList, file, index) {
     const isCompleted = isQueueFileCompleted(file);
     const statusBadge = document.createElement('span');
     const isAwaitingInput = reviewStatus === 'pending_input_confirmation';
+    // Bản nháp người nhập chưa nộp: người kiểm duyệt chưa mở được, không ghi "Chờ kiểm duyệt".
+    const isUnsubmittedDraft = reviewStatus === 'draft';
     statusBadge.className = isCompleted
         ? 'badge bg-success me-2'
-        : (isAwaitingInput ? 'badge bg-info text-dark me-2' : (isReviewFile ? 'badge bg-warning text-dark me-2' : 'badge bg-secondary me-2'));
+        : (isAwaitingInput ? 'badge bg-info text-dark me-2'
+            : (isReviewFile && !isUnsubmittedDraft ? 'badge bg-warning text-dark me-2' : 'badge bg-secondary me-2'));
     statusBadge.textContent = isReviewFile
-        ? (isCompleted ? 'Hoàn thành' : (isAwaitingInput ? 'Chờ người nhập xác nhận' : 'Chờ kiểm duyệt'))
+        ? (isCompleted ? 'Hoàn thành'
+            : (isAwaitingInput ? 'Chờ người nhập xác nhận' : (isUnsubmittedDraft ? 'Chưa nộp duyệt' : 'Chờ kiểm duyệt')))
         : (isCompleted ? 'Đã nhập' : 'Chưa nhập');
 
     const icon = document.createElement('i');
@@ -467,8 +471,16 @@ function updatePdfLinkUI() {
     if (folderBadge) folderBadge.title = activeDocumentFolderPath || 'PDF này không có metadata folder';
 }
 
+const UNSUBMITTED_REVIEW_MESSAGE = 'Bản nhập này người nhập chưa nộp duyệt nên chưa kiểm tra được. '
+    + 'Người nhập cần bấm Nộp duyệt trong tab "Hồ sơ đã nhập".';
+
 async function selectFileFromQueue(index, { allowSubmissionNavigation = true } = {}) {
     if (index < 0 || index >= uploadedFilesQueue.length) return;
+    // Trang kiểm duyệt: bản nháp chưa nộp thì máy chủ không cho người kiểm mở; báo rõ thay vì lỗi quyền.
+    if (allowSubmissionNavigation && uploadedFilesQueue[index]?.review_status === 'draft') {
+        alert(UNSUBMITTED_REVIEW_MESSAGE);
+        return;
+    }
     const previousFile = uploadedFilesQueue[iframeCurrentIndex] || null;
     if (previousFile && typeof setActivePdfDraftFile === 'function') setActivePdfDraftFile(previousFile);
     if (previousFile && typeof saveFormDraft === 'function') saveFormDraft();

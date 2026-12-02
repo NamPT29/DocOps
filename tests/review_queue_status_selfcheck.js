@@ -51,6 +51,10 @@ assert.equal(
     statusFor({ name: 'confirm.pdf', review_status: 'pending_input_confirmation' }).textContent,
     'Chờ người nhập xác nhận',
 );
+// Bản nháp người nhập chưa nộp: không được ghi "Chờ kiểm duyệt".
+const draft = statusFor({ name: 'draft.pdf', review_status: 'draft', submission_id: 7 });
+assert.equal(draft.textContent, 'Chưa nộp duyệt');
+assert.doesNotMatch(draft.className, /bg-warning/);
 const completed = statusFor({ name: 'completed.pdf', review_status: 'completed' });
 assert.equal(completed.textContent, 'Hoàn thành');
 assert.match(completed.className, /bg-success/);
