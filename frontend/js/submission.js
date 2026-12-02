@@ -290,6 +290,7 @@ async function submitData(targetStatus = 'draft') {
             // Tài liệu đã nhập vẫn được giữ trong hàng chờ và chỉ đổi trạng thái.
             if (!isEditing && linkedQueueIndex >= 0 && uploadedFilesQueue[linkedQueueIndex]) {
                 uploadedFilesQueue[linkedQueueIndex].completed = true;
+                if (Number(res.id) > 0) uploadedFilesQueue[linkedQueueIndex].submission_id = Number(res.id);
                 saveQueueState();
                 renderFileQueue();
             }

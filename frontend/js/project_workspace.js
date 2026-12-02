@@ -44,6 +44,8 @@ function applyEmployeeProjectQueue(workspace) {
         template_name: workspace.project.template_name,
         temporary_view: false,
         completed: file.entered === true,
+        // Bấm tệp đã nhập thì mở lại đúng bản nhập đó (như nút Xem/Sửa).
+        submission_id: Number(file.submission_id) || null,
     }));
     // Preserve browser-local OCR progress/proposals when a project refresh
     // replaces the queue objects with the latest server assignment.

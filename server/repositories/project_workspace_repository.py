@@ -1,3 +1,5 @@
+from sqlalchemy import func
+
 from server.models import (
     AssignedDocument,
     AssignedDocumentFolder,
@@ -93,6 +95,18 @@ class ProjectWorkspaceRepository:
         for document_id, status in rows:
             result.setdefault(document_id, []).append(status)
         return result
+
+    def latest_submission_ids_by_document(self, document_ids):
+        """{document_id: id bản nhập mới nhất}, để bấm tệp đã nhập mở lại đúng bản đó."""
+        if not document_ids:
+            return {}
+        rows = self.session.query(
+            Submission.assigned_document_id,
+            func.max(Submission.id),
+        ).filter(
+            Submission.assigned_document_id.in_(document_ids),
+        ).group_by(Submission.assigned_document_id).all()
+        return {document_id: submission_id for document_id, submission_id in rows}
 
     def add_document(self, document):
         self.session.add(document)

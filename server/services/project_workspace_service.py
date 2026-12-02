@@ -169,6 +169,7 @@ def get_project_workspace(db, *, project_id, current_user):
         if document is not None
     }
     submission_statuses = repository.submission_statuses_by_document(document_ids)
+    submission_ids = repository.latest_submission_ids_by_document(document_ids)
     files = []
     for asset, case_row, report, document in rows:
         files.append({
@@ -187,6 +188,7 @@ def get_project_workspace(db, *, project_id, current_user):
                 document is not None
                 and submission_statuses.get(document.id)
             ),
+            "submission_id": submission_ids.get(document.id) if document is not None else None,
         })
 
     return {

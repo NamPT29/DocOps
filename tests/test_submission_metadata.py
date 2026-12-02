@@ -146,7 +146,7 @@ def test_new_draft_stores_indexed_metadata_and_keeps_dynamic_form_data(tmp_path)
 
         stored = db.query(Submission).one()
         stored_data = json.loads(stored.data_json)
-        assert result == {"status": "ok"}
+        assert result == {"status": "ok", "id": stored.id}, "trả id để màn nhập mở lại bản vừa lưu"
         assert stored_data["col_8"] == request_data["col_8"]
         assert stored_data["custom_field"] == request_data["custom_field"]
         assert stored.assigned_document_id == document_id

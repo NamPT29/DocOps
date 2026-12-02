@@ -293,13 +293,23 @@ def test_workspace_entered_is_scoped_to_each_asset_document(database):
             status="active",
         ),
     ])
-    database.add(Submission(
+    older = Submission(
         data_json=json.dumps({"_pdf_uuid": submitted_document.uuid_filename}),
         template_id=template.id,
         created_by_user_id=admin.id,
         assigned_document_id=submitted_document.id,
         status="draft",
-    ))
+    )
+    database.add(older)
+    database.flush()
+    latest = Submission(
+        data_json=json.dumps({"_pdf_uuid": submitted_document.uuid_filename}),
+        template_id=template.id,
+        created_by_user_id=admin.id,
+        assigned_document_id=submitted_document.id,
+        status="draft",
+    )
+    database.add(latest)
     database.commit()
 
     payload = get_project_workspace(
@@ -315,3 +325,6 @@ def test_workspace_entered_is_scoped_to_each_asset_document(database):
         ("001/pending.pdf", False),
         ("001/submitted.pdf", True),
     ]
+    # Tệp đã nhập mang id bản nhập mới nhất để màn nhập mở lại đúng bản đó; tệp chưa nhập không có.
+    assert [item["submission_id"] for item in payload["files"]] == [None, latest.id]
+    assert latest.id > older.id

@@ -522,6 +522,18 @@ async function selectFileFromQueue(index, { allowSubmissionNavigation = true } =
         }
     }
     
+    // Bấm tệp đã nhập: mở lại bản nhập đã lưu (như Xem/Sửa). Bấm sang tệp chưa nhập trong lúc đang
+    // xem một bản đã lưu: thoát chế độ xem để nhập mới, không ghi nhầm vào bản đang xem.
+    const opensSubmission = allowSubmissionNavigation
+        && Boolean(file.submission_id)
+        && typeof editSubmission === 'function'
+        && (isEditingFromList || isQueueFileCompleted(file));
+    if (allowSubmissionNavigation && !opensSubmission && !file.submission_id
+        && typeof currentEditingId !== 'undefined' && currentEditingId !== null
+        && typeof cancelEdit === 'function') {
+        cancelEdit();
+    }
+
     // Switch the draft scope together with the reference PDF. A same-PDF
     // selection is intentionally a no-op so an in-progress form stays intact.
     if (previousDraftIdentity !== window.activePdfDraftIdentity
@@ -539,7 +551,7 @@ async function selectFileFromQueue(index, { allowSubmissionNavigation = true } =
     if (window.EmployeeOcr) void window.EmployeeOcr.selected(file);
     // submission. Programmatic selections while opening a review must stay on
     // the submission requested by the user.
-    if (allowSubmissionNavigation && isEditingFromList && file.submission_id && typeof currentEditingId !== 'undefined' && currentEditingId != file.submission_id && typeof editSubmission === 'function') {
+    if (opensSubmission && typeof currentEditingId !== 'undefined' && currentEditingId != file.submission_id) {
         setTimeout(() => {
             editSubmission(file.submission_id);
         }, 0);

@@ -643,8 +643,9 @@ def test_copy_save_rejects_path_only_change_then_accepts_business_change(db):
         db=db,
     )
 
-    assert result == {"status": "ok"}
     assert db.query(Submission).count() == 2
+    newest = db.query(Submission).order_by(Submission.id.desc()).first()
+    assert result == {"status": "ok", "id": newest.id}
     db.refresh(target_document)
     assert target_document.status == "completed"
 

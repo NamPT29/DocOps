@@ -140,7 +140,7 @@ def test_submission_defaults_to_draft():
         db=db,
     )
 
-    assert result == {'status': 'ok'}
+    assert result == {'status': 'ok', 'id': db.added.id}
     assert db.added.status == 'draft'
     assert db.committed
 
@@ -164,7 +164,7 @@ def test_saving_draft_marks_only_an_owned_document_as_entered():
         db=db,
     )
 
-    assert result == {'status': 'ok'}
+    assert result == {'status': 'ok', 'id': db.added.id}
     assert db.added.status == 'draft'
     assert document.status == 'completed'
 

@@ -35,7 +35,7 @@ const sandbox = {
     },
     async authFetch(url) {
         requestedUrl = url;
-        return { ok: true, async json() { return { status: 'ok' }; } };
+        return { ok: true, async json() { return { status: 'ok', id: 55 }; } };
     },
     formatApiErrorDetail: value => String(value),
     alert(message) { alerts.push(message); },
@@ -75,6 +75,8 @@ vm.runInContext(`
         'Tài liệu vừa nhập phải được giữ lại trong queue local',
     );
     assert.equal(sandbox.uploadedFilesQueue[0].completed, true);
+    assert.equal(sandbox.uploadedFilesQueue[0].submission_id, 55, 'tệp vừa nhập nhớ mã bản nhập để bấm vào mở lại');
+    assert.equal(sandbox.uploadedFilesQueue[1].submission_id, undefined);
     assert.equal(alerts.length, 1);
     assert.match(alerts[0], /^Lưu thành công!/);
     assert.match(alerts[0], /tab "Hồ sơ đã nhập"/, 'Sau khi lưu hồ sơ mới phải chỉ chỗ sửa hoặc nộp duyệt');
@@ -93,8 +95,8 @@ vm.runInContext(`
 
     const employeeHtml = fs.readFileSync('frontend/index.html', 'utf8');
     const adminHtml = fs.readFileSync('frontend/admin.html', 'utf8');
-    assert(employeeHtml.includes('js/submission.js?v=100.07'));
-    assert(adminHtml.includes('js/submission.js?v=100.07'));
+    assert(employeeHtml.includes('js/submission.js?v=100.08'));
+    assert(adminHtml.includes('js/submission.js?v=100.08'));
     console.log('Submission queue after save self-check: OK');
 })().catch(error => {
     console.error(error);

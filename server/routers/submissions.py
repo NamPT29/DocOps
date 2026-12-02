@@ -163,7 +163,8 @@ def api_submit(req: SubmitRequest, current_user: dict = Depends(get_input_user),
             SubmissionService.sync_cover_data(sub, req.template_id, data_dict, db)
 
         db.commit()
-        return {"status": "ok"}
+        # id để màn nhập mở lại đúng bản này khi bấm vào tệp vừa nhập.
+        return {"status": "ok", "id": sub.id}
     except HTTPException:
         db.rollback()
         raise
