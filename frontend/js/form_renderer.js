@@ -66,10 +66,25 @@ function getCoverColumnNumbers() {
     );
 }
 
+// Thư mục bìa của một PDF: dự án theo hộp (folder_group "project/<id>/<mã hộp>") thì xuống tới
+// thư mục hồ sơ chứa PDF (<Hộp>/<Hồ sơ>/*.pdf), để cấp 1 = hồ sơ, cấp 2 = hộp.
+// Cùng quy tắc với document_cover_folder ở máy chủ.
+function getCoverFolder(file) {
+    const folder = String(file?.folder_group || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    const parts = folder ? folder.split('/') : [];
+    if (parts.length < 3 || parts[0] !== 'project') return folder;
+    const caseParts = parts.slice(2);
+    const parentParts = String(file?.relative_path || '').normalize('NFC').replace(/\\/g, '/')
+        .split('/').slice(0, -1).filter(part => part !== '' && part !== '.');
+    if (parentParts.length <= caseParts.length) return folder;
+    const sameCase = caseParts.every((part, index) => parentParts[index].toLowerCase() === part.toLowerCase());
+    return sameCase ? [folder, ...parentParts.slice(caseParts.length)].join('/') : folder;
+}
+
 // Bìa hồ sơ (lát F1): thư mục dùng chung bìa, cùng quy tắc với cover_scope_folder ở máy chủ.
 // null = không biết thư mục (giữ cách cũ: bìa mang sang mọi file).
 function getCoverScope(file = getActiveDraftFile(), config = window.activeTemplateConfig || {}) {
-    const folder = String(file?.folder_group || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    const folder = getCoverFolder(file);
     if (!folder || folder === '__ROOT__') return null;
     const parts = folder.split('/');
     const level = Math.max(Number(config.cover_folder_level) || 0, 1);
@@ -93,7 +108,7 @@ async function loadCoverForScope(scope, file) {
     if (!templateId || !file?.folder_group || typeof authFetch !== 'function') return false;
     let result = null;
     try {
-        const params = new URLSearchParams({ template_id: String(templateId), folder_path: file.folder_group });
+        const params = new URLSearchParams({ template_id: String(templateId), folder_path: getCoverFolder(file) });
         const response = await authFetch(`/api/cover-data?${params.toString()}`);
         if (!response || !response.ok) return false;
         result = await response.json();

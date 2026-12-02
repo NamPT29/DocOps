@@ -9,6 +9,7 @@ from server.repositories.submission_review_history_repository import (
 from typing import Literal
 from fastapi import HTTPException
 import json
+import unicodedata
 from datetime import datetime, timedelta, timezone
 from sqlalchemy.orm import Session
 
@@ -59,6 +60,28 @@ def cover_scope_folder(folder_path: str, cover_folder_level: int) -> str:
         parts = parts[:len(parts) - level + 1]
     return "/".join(parts)
 
+def document_cover_folder(folder_group: object, relative_path: object) -> str:
+    """Thư mục bìa của một PDF: thư mục hồ sơ chứa PDF, không phải cả hộp.
+
+    Tài liệu dự án có folder_group "project/<id>/<mã hộp>" (mã hộp viết thường) cho mọi PDF trong
+    hộp. Nếu PDF nằm trong thư mục con của hộp (<Hộp>/<Hồ sơ>/*.pdf) thì nối thêm các thư mục con
+    đó, để cấp 1 = thư mục hồ sơ, cấp 2 = hộp. Thư mục khác giữ nguyên. Cùng quy tắc với
+    getCoverFolder ở form_renderer.js.
+    """
+    folder = normalize_folder_path(folder_group)
+    parts = folder.split("/") if folder else []
+    if len(parts) < 3 or parts[0] != "project":
+        return folder
+    case_parts = parts[2:]
+    path = unicodedata.normalize("NFC", str(relative_path or "")).replace("\\", "/")
+    parent_parts = [part for part in path.split("/")[:-1] if part not in ("", ".")]
+    if len(parent_parts) <= len(case_parts):
+        return folder
+    if [part.casefold() for part in parent_parts[:len(case_parts)]] != [part.casefold() for part in case_parts]:
+        return folder
+    return "/".join([folder, *parent_parts[len(case_parts):]])
+
+
 class SubmissionService:
 
     @staticmethod
@@ -86,11 +109,14 @@ class SubmissionService:
         folder_path = submission.folder_path
         if not folder_path or folder_path == NO_FOLDER_SENTINEL:
             return
-            
-        target_parts = cover_scope_folder(folder_path, cover_folder_level).split("/")
-            
+
         # Lấy tất cả submission cùng template
         all_subs = SubmissionRepository(db).list_by_template_id(template_id)
+        relative_paths = DocumentRepository(db).relative_paths_by_document_ids(
+            {sub.assigned_document_id for sub in all_subs} | {submission.assigned_document_id}
+        )
+        own_folder = document_cover_folder(folder_path, relative_paths.get(submission.assigned_document_id))
+        target_parts = cover_scope_folder(own_folder, cover_folder_level).split("/")
         # K1: không đồng bộ bìa vào hồ sơ của dự án đã khóa bàn giao.
         from server.services.handover_lock_service import locked_document_ids
         locked = locked_document_ids(db, {sub.assigned_document_id for sub in all_subs if sub.assigned_document_id})
@@ -104,7 +130,9 @@ class SubmissionService:
             if not sub.folder_path or sub.folder_path == NO_FOLDER_SENTINEL:
                 continue
             
-            sub_parts = sub.folder_path.split("/")
+            sub_parts = document_cover_folder(
+                sub.folder_path, relative_paths.get(sub.assigned_document_id)
+            ).split("/")
             if len(sub_parts) >= len(target_parts) and sub_parts[:len(target_parts)] == target_parts:
                 sub_data = json.loads(sub.data_json) if sub.data_json else {}
                 changed = False
@@ -136,11 +164,20 @@ class SubmissionService:
             return empty
         scope = cover_scope_folder(folder, config.get("cover_folder_level", 0))
         owner_id = None if current_user.get("role") == "admin" else current_user["id"]
-        latest = SubmissionRepository(db).latest_in_folder_scope(
+        candidates = SubmissionRepository(db).list_in_folder_scope_or_ancestors(
             template_id=template_id,
             scope=scope,
             created_by_user_id=owner_id,
         )
+        relative_paths = DocumentRepository(db).relative_paths_by_document_ids(
+            {sub.assigned_document_id for sub in candidates}
+        )
+        latest = None
+        for sub in candidates:  # mới nhất trước
+            sub_folder = document_cover_folder(sub.folder_path, relative_paths.get(sub.assigned_document_id))
+            if sub_folder == scope or sub_folder.startswith(f"{scope}/"):
+                latest = sub
+                break
         if latest is None:
             return empty
         data = json.loads(latest.data_json) if latest.data_json else {}

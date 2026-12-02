@@ -92,6 +92,27 @@ function open(pdf) {
     assert.equal(sandbox.getCoverScope(file('x', '__ROOT__')), null);
     assert.equal(sandbox.getCoverScope({ uuid: 'x' }), null);
 
+    // 1b) Dự án theo hộp: mọi PDF trong hộp cùng folder_group, bìa phải theo thư mục hồ sơ chứa PDF
+    const inBox = (rel) => ({ uuid: 'x', folder_group: 'project/2/hc1/1997/001', relative_path: rel });
+    assert.equal(sandbox.getCoverFolder(inBox('hc1/1997/001/0001/a.pdf')), 'project/2/hc1/1997/001/0001');
+    assert.equal(sandbox.getCoverFolder(inBox('HC1\\1997\\001\\HS 02\\b.pdf')), 'project/2/hc1/1997/001/HS 02',
+        'so khớp mã hộp không phân biệt hoa thường, chấp nhận dấu \\');
+    assert.equal(sandbox.getCoverScope(inBox('hc1/1997/001/0001/a.pdf')), 'project/2/hc1/1997/001/0001');
+    assert.equal(sandbox.getCoverScope(inBox('hc1/1997/001/0001/a.pdf'), { cover_folder_level: 2 }), 'project/2/hc1/1997/001',
+        'cấp 2 = cả hộp');
+    assert.notEqual(sandbox.getCoverScope(inBox('hc1/1997/001/0001/a.pdf')), sandbox.getCoverScope(inBox('hc1/1997/001/0002/c.pdf')),
+        'hai hồ sơ cùng hộp không dùng chung bìa');
+    assert.equal(sandbox.getCoverFolder(inBox('hc1/1997/001/a.pdf')), 'project/2/hc1/1997/001', 'PDF ngay trong hộp: giữ thư mục hộp');
+    assert.equal(sandbox.getCoverFolder(inBox('khac/1997/001/0001/a.pdf')), 'project/2/hc1/1997/001', 'đường dẫn không khớp hộp: giữ nguyên');
+    assert.equal(sandbox.getCoverFolder({ folder_group: 'p/2/cv', relative_path: 'p/2/cv/x/a.pdf' }), 'p/2/cv', 'thư mục không phải dự án: giữ nguyên');
+
+    // 1c) Hỏi máy chủ bìa theo thư mục hồ sơ, không phải thư mục hộp
+    open(inBox('hc1/1997/001/0001/a.pdf'));
+    await flush();
+    assert.equal(new URLSearchParams(fetches[0].url.split('?')[1]).get('folder_path'), 'project/2/hc1/1997/001/0001');
+    fetches.length = 0;
+    fields.forEach(field => { field.value = ''; });
+
     // 2) File đầu của thư mục mới: hỏi máy chủ bìa của thư mục, thư mục chưa có hồ sơ thì ghi nhận "trống"
     open(file('a1', 'project/2/A'));
     await flush();
@@ -272,7 +293,7 @@ function open(pdf) {
     // Phiên bản script đã nâng trong cả hai trang
     for (const page of ['frontend/index.html', 'frontend/admin.html']) {
         const html = fs.readFileSync(page, 'utf8');
-        assert(html.includes('js/form_renderer.js?v=101.02'), `${page}: form_renderer.js phải là v101.01`);
+        assert(html.includes('js/form_renderer.js?v=101.03'), `${page}: form_renderer.js phải là v101.03`);
         assert(html.includes('js/submission.js?v=100.07'), `${page}: submission.js phải là v100.07`);
     }
     console.log('Cover scope self-check: OK');

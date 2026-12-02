@@ -194,24 +194,33 @@ class SubmissionRepository(BaseRepository[Submission]):
             ).append(submission)
         return result
 
-    def latest_in_folder_scope(
+    def list_in_folder_scope_or_ancestors(
         self,
         *,
         template_id: int,
         scope: str,
         created_by_user_id: int | None = None,
-    ) -> Submission | None:
-        """Hồ sơ mới nhất của biểu mẫu nằm trong thư mục `scope` (kể cả thư mục con)."""
+    ) -> list[Submission]:
+        """Hồ sơ của biểu mẫu nằm trong `scope` hoặc ở thư mục cha của nó, mới nhất trước.
+
+        Hồ sơ dự án lưu thư mục ở cấp hộp; bìa theo thư mục hồ sơ nằm sâu hơn nên phải lấy cả
+        hồ sơ ở thư mục cha rồi lọc tiếp theo đường dẫn PDF.
+        """
+        parts = scope.split("/")
+        ancestors = ["/".join(parts[:size]) for size in range(1, len(parts))]
+        scope_filters = [
+            Submission.folder_path == scope,
+            Submission.folder_path.startswith(f"{scope}/", autoescape=True),
+        ]
+        if ancestors:
+            scope_filters.append(Submission.folder_path.in_(ancestors))
         query = self.session.query(Submission).filter(
             Submission.template_id == template_id,
-            or_(
-                Submission.folder_path == scope,
-                Submission.folder_path.startswith(f"{scope}/", autoescape=True),
-            ),
+            or_(*scope_filters),
         )
         if created_by_user_id is not None:
             query = query.filter(Submission.created_by_user_id == created_by_user_id)
-        return query.order_by(Submission.id.desc()).first()
+        return query.order_by(Submission.id.desc()).all()
 
     def list_by_template_id(self, template_id: int) -> list[Submission]:
         return self.session.query(Submission).filter(

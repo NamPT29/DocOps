@@ -70,6 +70,17 @@ class DocumentRepository(BaseRepository[AssignedDocument]):
             getattr(folder, "folder_group", None),
         )
 
+    def relative_paths_by_document_ids(self, document_ids):
+        """{document_id: relative_path} của các tài liệu, để tính thư mục hồ sơ chứa PDF."""
+        ids = {document_id for document_id in document_ids if document_id is not None}
+        if not ids:
+            return {}
+        rows = self.session.query(
+            AssignedDocumentPath.document_id,
+            AssignedDocumentPath.relative_path,
+        ).filter(AssignedDocumentPath.document_id.in_(ids)).all()
+        return {document_id: relative_path for document_id, relative_path in rows}
+
     def get_folder(self, document_id: int) -> AssignedDocumentFolder | None:
         return self.session.query(AssignedDocumentFolder).filter(
             AssignedDocumentFolder.document_id == document_id
