@@ -12,20 +12,22 @@ assert.doesNotMatch(html, /\bon[a-z]+\s*=/i, 'Admin page must not contain inline
 assert.doesNotMatch(html, /<style\b/i, 'Admin page must not contain inline style elements.');
 assert.doesNotMatch(html, /\bstyle\s*=/i, 'Admin page must not contain inline style attributes.');
 assert.match(html, /href="(?:css\/)?admin-page\.css\?v=1"/i, 'Admin page must load its external stylesheet.');
-assert.match(html, /src="admin-page\.js\?v=12"/i, 'Admin page must load its external behavior script.');
+assert.match(html, /src="admin-page\.js\?v=13"/i, 'Admin page must load its external behavior script.');
 
 const actionNames = [...html.matchAll(/data-admin-action="([^"]+)"/g)].map(match => match[1]);
 const changeNames = [...html.matchAll(/data-admin-change="([^"]+)"/g)].map(match => match[1]);
-assert.equal(actionNames.length, 33, 'All current click handlers must be represented by declarative actions.');
+assert.equal(actionNames.length, 34, 'All current click handlers must be represented by declarative actions.');
 assert.equal(changeNames.length, 10, 'All former change handlers must be represented by declarative actions.');
 
 const calls = [];
 const listeners = {};
 const userNameText = { innerText: '' };
 const projectsTab = {};
+const analyticsTab = {};
 const actionFunctions = {
     doLogout: [],
     fetchDashboardStats: [],
+    loadAnalyticsDashboard: [],
     fetchAdminData: [],
     initializeProjectManagement: [],
     fetchAdminTemplates: [],
@@ -73,6 +75,7 @@ const sandbox = {
         getElementById(id) {
             if (id === 'userNameText') return userNameText;
             if (id === 'projects-tab') return projectsTab;
+            if (id === 'analytics-tab') return analyticsTab;
             return null;
         },
     },
@@ -132,6 +135,14 @@ assert.equal(typeof listeners.DOMContentLoaded, 'function');
     assert(calls.some(call => call.name === 'bootstrap.Tab.show' && call.args[0] === projectsTab));
     assert(calls.some(call => call.name === 'initializeProjectManagement'));
     assert(calls.some(call => call.name === 'restoreProjectManagementNavigation'));
+
+    // Tải lại trang ở #analytics: mở lại tab Thống kê và nạp số liệu, không nạp Tổng quan.
+    calls.length = 0;
+    sandbox.window.location.hash = '#analytics';
+    await listeners.DOMContentLoaded();
+    assert(calls.some(call => call.name === 'bootstrap.Tab.show' && call.args[0] === analyticsTab));
+    assert(calls.some(call => call.name === 'loadAnalyticsDashboard'));
+    assert(!calls.some(call => call.name === 'fetchDashboardStats'));
     console.log('Admin page CSP self-check passed.');
 })().catch(error => {
     console.error(error);

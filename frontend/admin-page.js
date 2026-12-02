@@ -3,6 +3,7 @@
 const ADMIN_PAGE_ACTIONS = Object.freeze({
     logout: () => doLogout(),
     'fetch-dashboard': () => fetchDashboardStats(),
+    'fetch-analytics': () => loadAnalyticsDashboard(),
     'fetch-admin-data': () => fetchAdminData(),
     'initialize-projects': () => initializeProjectManagement(),
     'fetch-templates': () => fetchAdminTemplates(),
@@ -92,6 +93,11 @@ async function initializeAdminPage() {
         if (projectsTab) new bootstrap.Tab(projectsTab).show();
         await initializeProjectManagement();
         await restoreProjectManagementNavigation();
+    } else if (window.location.hash === '#analytics') {
+        // Tải lại trang khi đang ở tab Thống kê: mở lại đúng tab đó.
+        const analyticsTab = document.getElementById('analytics-tab');
+        if (analyticsTab) new bootstrap.Tab(analyticsTab).show();
+        await loadAnalyticsDashboard();
     } else {
         fetchDashboardStats();
     }
