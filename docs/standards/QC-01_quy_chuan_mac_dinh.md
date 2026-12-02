@@ -1,4 +1,4 @@
-# QC-01. Quy chuẩn mặc định cho dự án số hóa (v0.2, 02/12/2026)
+# QC-01. Quy chuẩn mặc định cho dự án số hóa (v0.2.1, 02/12/2026)
 
 **Mục đích:** các câu hỏi nghiệp vụ chưa có câu trả lời chính thức được chốt tạm bằng giá trị mặc định ở đây, để hệ thống làm được ngay.
 Khi có thông tin thật (từ Duy Vũ hoặc khách hàng), chỉ cần **sửa giá trị trong tài liệu này và nâng phiên bản**.
@@ -137,7 +137,7 @@ Hai hồ sơ xuất, chọn khi tạo dự án:
 | SC-A4-1 | Scan A4 giấy thường | trang | 3.500 | Mẫu |
 | SC-A4-2 | Scan A4 giấy xấu | trang | 2.000 | Giả định |
 | SC-A3-1 / SC-A3-2 | Scan A3 thường / xấu | trang | 1.500 / 900 | Giả định |
-| CS-1 / CS-2 | Check scan vòng 1 / 2 | trang | 6.000 / 10.000 | Giả định |
+| CS-1 | Check scan | trang | 6.000 | Giả định |
 | NL-1 / NL-2 | Nhập liệu tài liệu thường / xấu | văn bản | 250 / 150 | Giả định |
 | CN-1 | Check nhập liệu | văn bản | 600 | Giả định |
 | CH | Chuẩn hóa, đóng gói | hồ sơ | 200 | Giả định |
@@ -184,3 +184,4 @@ Dùng file mẫu `docs/standards/Mau_Muc_luc_chinh_ly.xlsx`:
 | 0.1 | 04/10/2026 | Bản đầu, chốt tạm theo mẫu đã phân tích và giả định |
 | 0.1.1 | 04/10/2026 | Chốt cách áp mặc định, giới hạn nhập, hạn xử lý theo ngày lịch, mã cơ quan bắt buộc ở bước đóng gói |
 | 0.2 | 02/12/2026 | Bỏ check nhập liệu vòng 2: bỏ tỷ lệ lấy mẫu 30% (QC-08) và định mức CN-2 (QC-10); check nhập liệu còn một vòng |
+| 0.2.1 | 02/12/2026 | Bỏ định mức CS-2 (check scan vòng 2) ở QC-10; check scan còn một vòng (CS-1) |

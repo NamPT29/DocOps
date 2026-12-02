@@ -242,6 +242,11 @@ def test_norms_and_project_info(db, world):
     norms = {norm["code"]: norm for norm in data["norms"]}
     assert norms["SC-A4-1"] == {"code": "SC-A4-1", "label": "Scan A4 giấy thường", "unit": "trang", "per_8h": 3500, "source": "Mẫu"}
     assert norms["NL-1"]["source"] == "Giả định"
+    # QC-01 v0.2.1: check scan và check nhập liệu chỉ còn một vòng, không còn định mức vòng 2.
+    assert norms["CS-1"]["label"] == "Check scan"
+    assert norms["CN-1"]["label"] == "Check nhập liệu"
+    assert "CS-2" not in norms and "CN-2" not in norms
+    assert not [norm for norm in data["norms"] if "vòng" in norm["label"]]
 
 
 def test_api_requires_admin_and_existing_project(db, world):

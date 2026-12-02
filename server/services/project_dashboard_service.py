@@ -40,7 +40,7 @@ NORMS = (
     {"code": "CL", "label": "Chỉnh lý, lập mục lục", "unit": "hồ sơ", "per_8h": 40, "source": "Giả định"},
     {"code": "SC-A4-1", "label": "Scan A4 giấy thường", "unit": "trang", "per_8h": 3500, "source": "Mẫu"},
     {"code": "SC-A4-2", "label": "Scan A4 giấy xấu", "unit": "trang", "per_8h": 2000, "source": "Giả định"},
-    {"code": "CS-1", "label": "Check scan vòng 1", "unit": "trang", "per_8h": 6000, "source": "Giả định"},
+    {"code": "CS-1", "label": "Check scan", "unit": "trang", "per_8h": 6000, "source": "Giả định"},
     {"code": "NL-1", "label": "Nhập liệu tài liệu thường", "unit": "văn bản", "per_8h": 250, "source": "Giả định"},
     {"code": "NL-2", "label": "Nhập liệu tài liệu xấu", "unit": "văn bản", "per_8h": 150, "source": "Giả định"},
     {"code": "CN-1", "label": "Check nhập liệu", "unit": "văn bản", "per_8h": 600, "source": "Giả định"},
