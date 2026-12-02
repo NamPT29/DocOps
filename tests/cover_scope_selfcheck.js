@@ -170,6 +170,31 @@ function open(pdf) {
     assert.deepEqual(values(), ['', '', '']);
     assert.equal(alerts.length, 0, 'nạp bìa lỗi không được bật hộp báo lỗi');
 
+    // 6b) Bản nháp riêng của file lưu từ trước khi nhập bìa (ô bìa trống) không được xóa bìa của hồ sơ:
+    // mở 0000281 trước (tự lưu nháp trống) → sang BIA nhập bìa → quay lại 0000281 phải thấy bìa.
+    respond = () => ({ status: 'ok', found: false, data: {} });
+    open(file('g-281', 'project/2/G'));
+    await flush();
+    sandbox.saveFormDraft();
+    open(file('g-bia', 'project/2/G'));
+    type('Bìa hồ sơ G', '13/01/1997', 'văn bản BIA');
+    sandbox.saveFormDraft();
+    open(file('g-281', 'project/2/G'));
+    assert.deepEqual(values(), ['Bìa hồ sơ G', '13/01/1997', ''], 'bìa của hồ sơ thắng ô bìa trống trong nháp cũ');
+    // Phần văn bản trong nháp riêng của file vẫn được giữ.
+    type('Bìa hồ sơ G', '13/01/1997', 'văn bản 281');
+    sandbox.saveFormDraft();
+    open(file('g-bia', 'project/2/G'));
+    assert.deepEqual(values(), ['Bìa hồ sơ G', '13/01/1997', 'văn bản BIA']);
+    // Ô bìa đang trống thì vẫn lấy ô bìa có sẵn trong nháp.
+    open(file('g-282', 'project/2/G'));
+    type('', '', 'nháp 282');
+    sandbox.saveFormDraft();
+    fields[0].value = '';
+    fields[1].value = '';
+    open(file('g-bia', 'project/2/G'));
+    assert.deepEqual(values(), ['Bìa hồ sơ G', '13/01/1997', 'văn bản BIA'], 'form trống thì nạp bìa từ nháp');
+
     // 7) Không biết thư mục (hàng đợi cũ không có folder_group): giữ cách cũ, bìa mang sang
     type('Bìa cũ', '', 'x');
     open({ uuid: 'legacy', project_id: 7, template_id: 11 });
@@ -293,7 +318,7 @@ function open(pdf) {
     // Phiên bản script đã nâng trong cả hai trang
     for (const page of ['frontend/index.html', 'frontend/admin.html']) {
         const html = fs.readFileSync(page, 'utf8');
-        assert(html.includes('js/form_renderer.js?v=101.03'), `${page}: form_renderer.js phải là v101.03`);
+        assert(html.includes('js/form_renderer.js?v=101.04'), `${page}: form_renderer.js phải là v101.04`);
         assert(html.includes('js/submission.js?v=100.07'), `${page}: submission.js phải là v100.07`);
     }
     console.log('Cover scope self-check: OK');

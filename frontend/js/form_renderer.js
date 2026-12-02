@@ -150,11 +150,15 @@ function applyDraftForActivePdf() {
     // Bìa chỉ mang sang file khác trong cùng thư mục hồ sơ.
     const keepCover = !coverScope || previousCoverScope === coverScope;
     const preservedCover = {};
-    if (!hasDraft && keepCover) {
+    if (keepCover) {
+        // Bìa đang dùng chung của hồ sơ thắng bản nháp riêng của file: bản nháp được lưu mỗi lần
+        // chuyển file, có thể từ trước khi nhập bìa nên ô bìa trong đó còn trống.
         inputs.forEach(input => {
             const match = input.name ? input.name.match(/^col_(\d+)$/) : null;
             const colIndex = match ? Number(match[1]) + 1 : -1;
-            if (coverCols.has(colIndex)) preservedCover[input.name] = input.value;
+            if (coverCols.has(colIndex) && (!hasDraft || String(input.value || '').trim() !== '')) {
+                preservedCover[input.name] = input.value;
+            }
         });
     }
     inputs.forEach(input => {
@@ -164,13 +168,11 @@ function applyDraftForActivePdf() {
             input.value = '';
         }
     });
-    if (!hasDraft) {
-        inputs.forEach(input => {
-            if (Object.prototype.hasOwnProperty.call(preservedCover, input.name)) {
-                input.value = preservedCover[input.name];
-            }
-        });
-    }
+    inputs.forEach(input => {
+        if (Object.prototype.hasOwnProperty.call(preservedCover, input.name)) {
+            input.value = preservedCover[input.name];
+        }
+    });
     window.lastAppliedPdfDraftIdentity = identity;
     window.coverFormScope = coverScope;
     if (typeof resizeDynamicFormInputs === 'function') resizeDynamicFormInputs(dataForm);
