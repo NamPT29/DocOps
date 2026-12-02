@@ -588,6 +588,9 @@ def api_get_submission(sub_id: int, current_user: dict = Depends(get_current_use
     except Exception:
         raise
 
+READ_ONLY_FOR_INPUT_STATUSES = {'pending_review', 'completed'}
+
+
 @router.put('/submissions/{sub_id}/view', response_model=SubmissionViewResponse)
 def api_claim_submission_view(
     sub_id: int,
@@ -598,17 +601,38 @@ def api_claim_submission_view(
     submission = repository.get(sub_id)
     if not submission:
         raise HTTPException(status_code=404, detail='Không tìm thấy hồ sơ')
-    if (
-        current_user.get('role') != 'admin'
-        and not repository.is_active_input_assignee(
-            submission,
-            current_user.get('id'),
-        )
-        and not ReviewWorkflowService.can_review_submission(submission, current_user, db)
-    ):
+    is_admin = current_user.get('role') == 'admin'
+    is_input_assignee = repository.is_active_input_assignee(submission, current_user.get('id'))
+    can_review = ReviewWorkflowService.can_review_submission(submission, current_user, db)
+    if not is_admin and not is_input_assignee and not can_review:
         raise HTTPException(status_code=403, detail='Không có quyền xem hồ sơ này')
 
-    presence = SubmissionViewRepository(db).claim(submission.id, current_user['id'])
+    # Người nhập mở bản đã nộp (chờ duyệt, hoàn thành) chỉ để xem: không giữ khóa chỉnh sửa,
+    # để người kiểm vẫn mở và kiểm được dù người nhập đang mở.
+    if not is_admin and not can_review and submission.status in READ_ONLY_FOR_INPUT_STATUSES:
+        viewer_name = LookupRepository(db).username_map({current_user['id']}).get(current_user['id'], '')
+        return {
+            'status': 'ok',
+            'is_being_viewed': False,
+            'viewing_user_id': current_user['id'],
+            'viewing_user_name': viewer_name,
+            'viewer_is_current_user': True,
+            'lease_token': '',
+            'expires_in_seconds': VIEWER_PRESENCE_TIMEOUT_SECONDS,
+        }
+
+    views = SubmissionViewRepository(db)
+    presence = views.claim(submission.id, current_user['id'])
+    # Người nhập còn giữ khóa từ lúc mở bản (trước khi nộp hoặc bản cũ): người kiểm lấy lại khóa.
+    if (
+        presence.viewer_user_id != current_user['id']
+        and can_review
+        and submission.status == 'pending_review'
+        and presence.viewer_user_id in (submission.created_by_user_id, submission.submitted_by_user_id)
+    ):
+        views.release(submission.id, presence.viewer_user_id)
+        db.flush()
+        presence = views.claim(submission.id, current_user['id'])
     if presence.viewer_user_id != current_user['id']:
         raise HTTPException(
             status_code=409,
