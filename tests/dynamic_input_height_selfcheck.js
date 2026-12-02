@@ -49,7 +49,8 @@ assert(submissionSource.includes("resizeDynamicFormInputs(document.getElementByI
 assert(adminPanelSource.includes("#dataForm input, #dataForm textarea, #dataForm select"));
 assert(adminPanelSource.includes("resizeDynamicFormInputs(document.getElementById('dataForm'))"));
 assert(employeeHtml.includes('class="index-form-scroll"'));
-assert.match(employeeCss, /\.index-form-scroll\s*{[^}]*overflow-y:\s*auto;[^}]*overflow-x:\s*hidden;/s);
+// Cột biểu mẫu cuộn cùng trang (TG4d) nhưng vẫn không được cuộn ngang khi ô nhập giãn dài.
+assert.match(employeeCss, /\.index-form-scroll\s*{[^}]*overflow-x:\s*clip;[^}]*overflow-y:\s*visible;/s);
 assert.match(employeeHtml, /<script src="js\/form_renderer\.js\?v=[^"]+"><\/script>/);
 
 console.log('Dynamic input height self-check: OK');

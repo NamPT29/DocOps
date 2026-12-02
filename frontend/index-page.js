@@ -35,6 +35,7 @@
         openQueueFolder: () => openQueueFolder(null),
         togglePdfLink: () => togglePdfLink(),
         toggleEntryFocus: () => toggleEntryFocus(),
+        togglePdfToolbar: () => togglePdfToolbar(),
         submitDataDraft: () => submitData('draft'),
         submitDataPendingReview: () => submitData('pending_review'),
         resetFormData: () => resetFormData(),
@@ -66,6 +67,7 @@
         document.addEventListener('change', event => dispatchAction(changeActions, event));
         showAdminReturnLink();
         if (typeof restoreEntryFocus === 'function') restoreEntryFocus();
+        if (typeof restorePdfToolbarButton === 'function') restorePdfToolbarButton();
     }
 
     if (document.readyState === 'loading') {

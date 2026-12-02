@@ -95,8 +95,37 @@ assert.equal(elements.queueProgress.textContent, '');
 assert.equal(elements.queueProgressBar.style.width, '0%');
 
 // 5. PDF mở vừa bề ngang, ẩn cột ảnh thu nhỏ.
-assert.equal(vm.runInContext('PDF_VIEW_FRAGMENT', sandbox), '#view=FitH&navpanes=0');
-assert(source.includes('iframe.src = currentPdfObjectUrl + PDF_VIEW_FRAGMENT;'));
+// Mặc định ẩn thanh công cụ PDF để trang rộng 100% khung; bấm nút thì hiện lại, nạp lại PDF bằng URL mới, nhớ lựa chọn.
+assert.equal(vm.runInContext('pdfViewFragment()', sandbox), '#toolbar=0&navpanes=0&view=FitH');
+const pdfFrame = createElement('iframe');
+elements.pdfIframe = pdfFrame;
+elements.pdfToolbarBtn = createElement('button');
+let urlSeq = 0;
+const revoked = [];
+sandbox.URL = { createObjectURL() { urlSeq += 1; return `blob:pdf-${urlSeq}`; }, revokeObjectURL(url) { revoked.push(url); } };
+vm.runInContext(`currentPdfBlob = { size: 1 }; showPdfBlob(document.getElementById('pdfIframe'));`, sandbox);
+assert.equal(pdfFrame.src, 'blob:pdf-1#toolbar=0&navpanes=0&view=FitH');
+vm.runInContext('restorePdfToolbarButton()', sandbox);
+assert.equal(elements.pdfToolbarBtn.textContent, 'Hiện công cụ PDF');
+vm.runInContext('togglePdfToolbar()', sandbox);
+assert.equal(pdfFrame.src, 'blob:pdf-2#view=FitH', 'bật công cụ phải nạp lại bằng URL mới');
+assert.deepEqual(revoked, ['blob:pdf-1']);
+assert.equal(elements.pdfToolbarBtn.textContent, 'Ẩn công cụ PDF');
+assert.equal(store.entryPdfToolbar, '1');
+vm.runInContext('pdfToolbarShown = null', sandbox);
+assert.equal(vm.runInContext('pdfViewFragment()', sandbox), '#view=FitH', 'mở lại trang phải nhớ lựa chọn');
+vm.runInContext('togglePdfToolbar()', sandbox);
+assert.equal(pdfFrame.src, 'blob:pdf-3#toolbar=0&navpanes=0&view=FitH');
+storageBroken = true;
+vm.runInContext('pdfToolbarShown = null', sandbox);
+assert.equal(vm.runInContext('pdfViewFragment()', sandbox), '#toolbar=0&navpanes=0&view=FitH', 'bộ nhớ bị chặn thì về mặc định');
+vm.runInContext('togglePdfToolbar()', sandbox);
+assert.equal(pdfFrame.src, 'blob:pdf-4#view=FitH', 'bộ nhớ bị chặn vẫn bật/tắt được trong phiên');
+storageBroken = false;
+assert(source.includes('        currentPdfBlob = blob;\n        showPdfBlob(iframe);'));
+const indexPageSource = fs.readFileSync('frontend/index-page.js', 'utf8');
+assert(indexPageSource.includes('togglePdfToolbar: () => togglePdfToolbar(),'));
+assert(indexPageSource.includes("if (typeof restorePdfToolbarButton === 'function') restorePdfToolbarButton();"));
 
 // 6. Bố cục: khung tiến độ có trong trang, thanh nút lưu dính đáy cột biểu mẫu, PDF rộng hơn danh sách.
 const html = fs.readFileSync('frontend/index.html', 'utf8');
@@ -163,9 +192,9 @@ assert(source.includes(`btn.innerHTML = '<i class="fas fa-sync-alt"></i> Làm m�
 
 // 11. Không cố định chiều cao màn: trang cuộn, khung PDF ghim dưới thanh trên và cao gần hết màn hình,
 // biểu mẫu không có thanh cuộn riêng.
-const desktop = pageCss.slice(pageCss.indexOf('@media (min-width: 992px)'));
+const desktop = pageCss.slice(pageCss.indexOf('@media (min-width: 992px)'), pageCss.indexOf('/* Mobile/Tablet Layout */'));
 assert.match(desktop, /\.index-sticky-pane\s*\{[^}]*top:\s*68px;[^}]*height:\s*calc\(100vh - 104px\);/);
-assert.match(desktop, /\.index-form-scroll\s*\{[^}]*height:\s*auto;[^}]*overflow:\s*visible;/);
+assert.match(desktop, /\.index-form-scroll\s*\{[^}]*height:\s*auto;[^}]*overflow-x:\s*clip;\s*overflow-y:\s*visible;/);
 assert.doesNotMatch(pageCss, /entry-pane-offset/);
 
 console.log('Entry layout self-check: OK');

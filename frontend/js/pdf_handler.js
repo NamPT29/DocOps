@@ -2,8 +2,45 @@ let formDataCache = {};
 let uploadedFilesQueue = [];
 let iframeCurrentIndex = -1;
 let currentPdfObjectUrl = null;
-// Mở PDF vừa khít bề ngang khung xem và ẩn cột ảnh thu nhỏ để chữ to, dễ đọc.
-const PDF_VIEW_FRAGMENT = '#view=FitH&navpanes=0';
+let currentPdfBlob = null;
+// Mặc định ẩn thanh công cụ của trình xem PDF (kèm cột ảnh thu nhỏ): Chrome tính "vừa bề ngang" lúc cột ảnh
+// đang mở rồi không tính lại, nên trang chỉ còn khoảng một nửa khung. Ẩn đi thì trang rộng 100% khung.
+const PDF_TOOLBAR_STORAGE_KEY = 'entryPdfToolbar';
+let pdfToolbarShown = null;
+
+function isPdfToolbarShown() {
+    if (pdfToolbarShown === null) {
+        try { pdfToolbarShown = localStorage.getItem(PDF_TOOLBAR_STORAGE_KEY) === '1'; } catch (_) { pdfToolbarShown = false; }
+    }
+    return pdfToolbarShown;
+}
+
+function pdfViewFragment() {
+    return isPdfToolbarShown() ? '#view=FitH' : '#toolbar=0&navpanes=0&view=FitH';
+}
+
+function restorePdfToolbarButton() {
+    const button = document.getElementById('pdfToolbarBtn');
+    if (!button) return;
+    const shown = isPdfToolbarShown();
+    button.textContent = shown ? 'Ẩn công cụ PDF' : 'Hiện công cụ PDF';
+    button.setAttribute('aria-pressed', shown ? 'true' : 'false');
+}
+
+function showPdfBlob(iframe) {
+    if (!iframe || !currentPdfBlob) return;
+    // Tạo URL mới để trình xem nạp lại với tham số mới (chỉ đổi phần sau dấu # thì không nạp lại).
+    if (currentPdfObjectUrl) URL.revokeObjectURL(currentPdfObjectUrl);
+    currentPdfObjectUrl = URL.createObjectURL(currentPdfBlob);
+    iframe.src = currentPdfObjectUrl + pdfViewFragment();
+}
+
+function togglePdfToolbar() {
+    pdfToolbarShown = !isPdfToolbarShown();
+    try { localStorage.setItem(PDF_TOOLBAR_STORAGE_KEY, pdfToolbarShown ? '1' : '0'); } catch (_) { /* chỉ là tiện ích */ }
+    restorePdfToolbarButton();
+    showPdfBlob(document.getElementById('pdfIframe'));
+}
 let activeDocumentRelativePath = null;
 let activeDocumentFolderPath = null;
 let activeQueueFolderKey = null;
@@ -439,9 +476,8 @@ async function selectFileFromQueue(index, { allowSubmissionNavigation = true } =
         if (!response) return;
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const blob = await response.blob();
-        if (currentPdfObjectUrl) URL.revokeObjectURL(currentPdfObjectUrl);
-        currentPdfObjectUrl = URL.createObjectURL(blob);
-        iframe.src = currentPdfObjectUrl + PDF_VIEW_FRAGMENT;
+        currentPdfBlob = blob;
+        showPdfBlob(iframe);
     } catch (error) {
         placeholder.textContent = 'Không thể tải tài liệu.';
         console.error('Lỗi tải tài liệu:', error);

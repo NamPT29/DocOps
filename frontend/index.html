@@ -8,7 +8,7 @@
     <link href="vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <!-- FontAwesome for Icons -->
     <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css">
-    <link rel="stylesheet" href="css/index-page.css?v=1.05">
+    <link rel="stylesheet" href="css/index-page.css?v=1.06">
     <link rel="stylesheet" href="css/windows-ui.css?v=14">
 </head>
 <body class="app-shell">
@@ -143,6 +143,8 @@
                                     <div class="index-pdf-toolbar">
                                         <button type="button" class="btn btn-outline-secondary btn-sm" id="entryFocusBtn" data-action="toggleEntryFocus" aria-pressed="false">Ẩn danh sách tệp (PDF to)</button>
                                         <span id="pdfCurrentName" class="index-pdf-current-name"></span>
+                                        <span class="index-pdf-zoom-hint">Phóng to: Ctrl + lăn chuột</span>
+                                        <button type="button" class="btn btn-outline-secondary btn-sm" id="pdfToolbarBtn" data-action="togglePdfToolbar" aria-pressed="false" title="Hiện thanh công cụ của trình xem PDF (lật trang, xoay, tải về)">Hiện công cụ PDF</button>
                                     </div>
                                     <div class="border rounded bg-light d-flex align-items-center justify-content-center" id="pdfViewerContainer">
                                         <p class="text-muted text-center" id="pdfPlaceholder">Chưa có tài liệu nào được tải lên.<br>Vui lòng chọn tệp PDF hoặc hình ảnh ở cột bên trái.</p>
@@ -344,10 +346,10 @@
 
     <!-- Bootstrap JS Bundle -->
     <script src="vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
-    <script src="index-page.js?v=1.02"></script>
+    <script src="index-page.js?v=1.03"></script>
     <script src="auth.js?v=102.07"></script>
     <script src="js/pdf_link_state.js?v=1.00"></script>
-    <script src="js/pdf_handler.js?v=101.03"></script>
+    <script src="js/pdf_handler.js?v=101.04"></script>
     <script src="js/form_renderer.js?v=101.02"></script>
     <script src="js/submission.js?v=100.07"></script>
     <script src="js/project_workspace.js?v=1.00"></script>
