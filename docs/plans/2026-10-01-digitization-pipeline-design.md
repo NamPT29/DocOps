@@ -18,6 +18,7 @@ nghiệp vụ lấy theo BA (mã FR/BR/NFR ghi trong ngoặc).
 | Chuẩn hóa | Làm sạch tên/đường dẫn + chuyển PDF/A + ký số từng PDF (ngoài hệ thống) + đóng gói SIP |
 | Bàn giao | Gói PDF/A đã ký + metadata + SHA-256 + biên bản tự sinh; nghiệm thu; khóa |
 | Chỉnh lý | Excel mục lục, mỗi dòng một hồ sơ; so khớp thư mục hồ sơ với scan là bắt buộc (BR-01) |
+| Check scan, check nhập liệu | **Một vòng** (02/12, PM). Check nhập liệu xét ngưỡng lỗi của hộp (BR-07); không lấy mẫu, không check chéo vòng 2. QC-01 v0.2.1 bỏ tỷ lệ mẫu 30% và định mức CS-2, CN-2 |
 
 ## Kiến trúc nền (Phase 0, đã xong)
 
@@ -89,7 +90,7 @@ Giao diện: Tab **Dự án → Thao tác → Quy trình số hóa** (`frontend/
 ## Chính sách dự án (03/10, FR-PRJ-01/03, revision `0008_project_policies`)
 
 - Bảng `project_policies` (một dòng mỗi dự án, mọi cột cho phép NULL): QC-08 (ngưỡng lỗi của hộp
-  BR-07, tỷ lệ lấy mẫu check vòng 2, hạn xử lý hộp), QC-02/03 (mã cơ quan, ký hiệu hồ sơ), QC-01
+  BR-07, hạn xử lý hộp), QC-02/03 (mã cơ quan, ký hiệu hồ sơ), QC-01
   (chuẩn xuất `NN-SIP` / `DANG-HD40`), QC-07/09 (hệ số giấy xấu, ngoài giờ, Chủ nhật).
 - NULL = theo QC-01 hiện hành (`project_policy_service.QC01_DEFAULTS`, `QC_VERSION`). Các bước sau
   đọc giá trị áp dụng bằng `get_effective_policy(db, project_id=...)`.
@@ -130,8 +131,8 @@ Giao diện: Tab **Dự án → Thao tác → Quy trình số hóa** (`frontend/
   tài khoản **bị khóa** để thu hồi (`account_policy.access_block_message`).
 - 04/10: hạn xử lý hộp tính theo **ngày lịch**, đủ `box_deadline_days × 24` giờ kể từ lúc giao
   (mặc định 48 giờ), không trừ cuối tuần/ngày lễ.
-- KPI, check vòng 2, chi trả: kết quả đã tính phải **lưu kèm giá trị tham số tại thời điểm tính**
-  (ngưỡng, tỷ lệ mẫu, hệ số), để đổi QC-01 hay chính sách dự án không làm đổi số liệu cũ.
+- KPI, check nhập liệu, chi trả: kết quả đã tính phải **lưu kèm giá trị tham số tại thời điểm tính**
+  (ngưỡng, hệ số), để đổi QC-01 hay chính sách dự án không làm đổi số liệu cũ.
 - Đóng gói: mã cơ quan **bắt buộc** khi sinh mã hồ sơ (QC-03).
 - 07/10 WorkLog/KPI (FR-KPI-01): thống kê nhân sự hiện bỏ qua tài khoản Admin
   (`personnel_statistics_repository`), nên sản lượng Admin tự nhập chưa được tính.
@@ -246,6 +247,13 @@ migration `0011_scan_packages`), giao diện `frontend/js/project_scan_submit.js
 - **Check nhập hộp (BR-07)**:
   + Chặn các bước tiếp theo (Chuẩn hóa, Bàn giao) nếu tỷ lệ trường lỗi của toàn hộp vượt ngưỡng cho phép.
   + "Trả lại cả hộp": hệ thống không tự đổi trạng thái của các báo cáo thành `rejected`, mà chỉ ĐÁNH DẤU hộp vượt ngưỡng. Admin sẽ quyết định "Duyệt" kèm lý do để cho phép hộp đi tiếp.
+  + **Chỉ một vòng** (02/12, PM: check vòng 2 "không cần thiết"): người kiểm bấm "Chốt kết quả"; đạt ngưỡng thì hộp đi
+    tiếp, không đạt thì trả lại hoặc Admin duyệt kèm lý do. Đã bỏ lấy mẫu và check chéo vòng 2: API
+    `/entry-qc/round2/*`, hàm lấy mẫu, tham số chính sách "tỷ lệ lấy mẫu" và "bật check vòng 2", giao diện vòng 2.
+  + Giữ lại trong CSDL vì schema đóng băng (không còn dùng): bảng `case_entry_qc_samplings`,
+    `case_entry_qc_sample_items`, cột `project_policies.sample_rate_percent`, `entry_qc_round2_enabled`, migration
+    `0015_entry_qc_round2`. Kết quả vòng 2 cũ (nếu có) không hiện; phiếu đã nằm trong mẫu cũ vẫn không xóa được
+    (409 `entry_qc_sampled`, giữ khóa ngoại).
 
 ## Sheet "Chấm công theo ngày" trong file Excel xuất (07/10, T1, WorkLog/KPI)
 
@@ -418,7 +426,7 @@ Excel 5 sheet: "Tổng hợp" (mỗi mã: số dòng theo từng kết quả) v�
 - Khi khóa, mọi thao tác sửa hồ sơ nhập của dự án trả 423 `project_handed_over` ("Dự án đã bàn giao, không sửa được hồ
   sơ. Admin mở khóa nếu cần sửa."), không ghi gì: lưu hồ sơ mới cho văn bản (`POST /api/submit`), sửa, sửa khi kiểm tra,
   duyệt, đánh dấu đã kiểm, mở lại duyệt, người nhập xác nhận sửa, đánh dấu lỗi, xóa, thao tác hàng loạt (một hồ sơ khóa
-  thì chặn cả lệnh), check phiếu mẫu vòng 2, thêm PDF vào dự án (tạo và hoàn tất phiên tải), xóa PDF dự án. Đồng bộ bìa
+  thì chặn cả lệnh), thêm PDF vào dự án (tạo và hoàn tất phiên tải), xóa PDF dự án. Đồng bộ bìa
   bỏ qua hồ sơ của dự án đã khóa. Nhân bản (`POST /api/submissions/{id}/copy`) vốn luôn trả 409, nhân bản thật đi qua
   `POST /api/submit` nên đã bị chặn.
 - Không chặn: xem hồ sơ, giữ chỗ xem (`PUT/DELETE /api/submissions/{id}/view`), xuất Excel, kế hoạch chuẩn hóa, đối
@@ -483,7 +491,7 @@ QC-01: kết quả đã tính lưu kèm giá trị tham số tại thời điể
 | 03/10 | Tài khoản CTV có hạn, cấu hình Project/WorkType/chính sách, import mục lục |
 | 04/10 | Giao nhận hồ sơ giấy, giao/thu hồi hộp (hạn 2 ngày), Nộp S |
 | 05/10 | So khớp đường dẫn, Check scan (mở từng file, rework, S/CS) |
-| 06/10 | Check nhập 1 và 2 (mẫu 30%), làm sạch, thông báo |
+| 06/10 | Check nhập liệu (một vòng; vòng 2 mẫu 30% đã bỏ ngày 02/12), làm sạch, thông báo |
 | 07/10 | WorkLog/KPI, PDF/A, ký số (xuất/nạp lại), đóng gói |
 | 08/10 | Đối soát R1–R4, dashboard, nghiệm thu, test tải, test khôi phục |
 | 09/10 | Chạy thử 1–2 hộp với vài CTV |
