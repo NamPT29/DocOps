@@ -16,7 +16,7 @@ from fastapi import HTTPException
 from server.models import ProjectPolicy
 from server.repositories.project_policy_repository import ProjectPolicyRepository
 
-QC_VERSION = "QC-01 v0.1.1"
+QC_VERSION = "QC-01 v0.2"
 
 EXPORT_PROFILES = {
     "NN-SIP": "Khối Nhà nước (NN-SIP)",

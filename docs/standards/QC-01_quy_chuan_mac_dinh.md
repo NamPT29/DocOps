@@ -1,4 +1,4 @@
-# QC-01. Quy chuẩn mặc định cho dự án số hóa (v0.1, 04/10/2026)
+# QC-01. Quy chuẩn mặc định cho dự án số hóa (v0.2, 02/12/2026)
 
 **Mục đích:** các câu hỏi nghiệp vụ chưa có câu trả lời chính thức được chốt tạm bằng giá trị mặc định ở đây, để hệ thống làm được ngay.
 Khi có thông tin thật (từ Duy Vũ hoặc khách hàng), chỉ cần **sửa giá trị trong tài liệu này và nâng phiên bản**.
@@ -19,7 +19,7 @@ Quy ước:
 | QC-05 | Ngày văn bản | **1 ô** `dd/mm/yyyy`; cho phép thiếu ngày/tháng (xem mục "Ngày thiếu thông tin") | Mẫu | Không |
 | QC-06 | Tính sản lượng scan | **Quy đổi A4** = A4×1 + A3×2 + A2×4 + A1×8 + A0×16, vượt khổ >10% tính lên 1 khổ | Mẫu | Không |
 | QC-07 | Giấy xấu | Đánh dấu ở **cấp hộp** khi chỉnh lý (người chỉnh lý đề xuất, Admin duyệt). Hệ số đơn giá **1,3** | Giả định | Hệ số: có |
-| QC-08 | Kiểm tra chất lượng | Ngưỡng lỗi 5%; check vòng 2 lấy mẫu 30%; hạn xử lý hộp 2 ngày | BA v1.0 | Có |
+| QC-08 | Kiểm tra chất lượng | Ngưỡng lỗi 5%; check nhập liệu một vòng; hạn xử lý hộp 2 ngày | BA v1.0 | Có |
 | QC-09 | Chấm công | NS / CC / NS.OT / CC.OT; tối đa 4 việc/người/ngày; ≤ 14 giờ/ngày; hệ số OT 1,2; Chủ nhật 1,4 | Mẫu | Hệ số: có |
 | QC-10 | Định mức công việc | Theo bảng QC-10 bên dưới | Mẫu + giả định | Có |
 | QC-11 | Dữ liệu OCR cho đồ án | Dùng metadata đã bàn giao làm nhãn, **chỉ trên máy nội bộ**, chờ Duy Vũ cho phép | Giả định | — |
@@ -109,7 +109,7 @@ Hai hồ sơ xuất, chọn khi tạo dự án:
 
 ## QC-08. Kiểm tra chất lượng và hạn xử lý (chi tiết)
 - **Ngưỡng lỗi của hộp (BR-07)**: 5%. Khác với "tỷ lệ lỗi tối đa của biểu mẫu" (xếp *một báo cáo* vào loại lỗi); hai ngưỡng tồn tại song song, đặt tên phân biệt.
-- **Tỷ lệ lấy mẫu check vòng 2**: 30%.
+- **Check nhập liệu chỉ một vòng**: hộp đạt ngưỡng lỗi thì chuyển bước tiếp; không đạt thì trả lại hoặc Admin duyệt kèm lý do. Không lấy mẫu, không check chéo vòng 2.
 - **Hạn xử lý hộp**: 2 ngày **lịch**, tính đủ 48 giờ kể từ lúc giao (không trừ thứ Bảy, Chủ nhật, ngày lễ), vì CTV làm cả cuối tuần. *(giả định)*
 - Giới hạn nhập: tỷ lệ 0–100; hạn 1–365 ngày; hệ số > 0 và ≤ 10 (chặn gõ nhầm "13" thay vì "1,3").
 
@@ -139,7 +139,7 @@ Hai hồ sơ xuất, chọn khi tạo dự án:
 | SC-A3-1 / SC-A3-2 | Scan A3 thường / xấu | trang | 1.500 / 900 | Giả định |
 | CS-1 / CS-2 | Check scan vòng 1 / 2 | trang | 6.000 / 10.000 | Giả định |
 | NL-1 / NL-2 | Nhập liệu tài liệu thường / xấu | văn bản | 250 / 150 | Giả định |
-| CN-1 / CN-2 | Check nhập liệu vòng 1 / 2 | văn bản | 600 / 1.500 | Giả định |
+| CN-1 | Check nhập liệu | văn bản | 600 | Giả định |
 | CH | Chuẩn hóa, đóng gói | hồ sơ | 200 | Giả định |
 | BG | Bàn giao, nghiệm thu | lần | — (chấm công) | Mẫu |
 
@@ -183,3 +183,4 @@ Dùng file mẫu `docs/standards/Mau_Muc_luc_chinh_ly.xlsx`:
 |---|---|---|
 | 0.1 | 04/10/2026 | Bản đầu, chốt tạm theo mẫu đã phân tích và giả định |
 | 0.1.1 | 04/10/2026 | Chốt cách áp mặc định, giới hạn nhập, hạn xử lý theo ngày lịch, mã cơ quan bắt buộc ở bước đóng gói |
+| 0.2 | 02/12/2026 | Bỏ check nhập liệu vòng 2: bỏ tỷ lệ lấy mẫu 30% (QC-08) và định mức CN-2 (QC-10); check nhập liệu còn một vòng |

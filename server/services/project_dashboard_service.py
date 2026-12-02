@@ -43,7 +43,7 @@ NORMS = (
     {"code": "CS-1", "label": "Check scan vòng 1", "unit": "trang", "per_8h": 6000, "source": "Giả định"},
     {"code": "NL-1", "label": "Nhập liệu tài liệu thường", "unit": "văn bản", "per_8h": 250, "source": "Giả định"},
     {"code": "NL-2", "label": "Nhập liệu tài liệu xấu", "unit": "văn bản", "per_8h": 150, "source": "Giả định"},
-    {"code": "CN-1", "label": "Check nhập liệu vòng 1", "unit": "văn bản", "per_8h": 600, "source": "Giả định"},
+    {"code": "CN-1", "label": "Check nhập liệu", "unit": "văn bản", "per_8h": 600, "source": "Giả định"},
     {"code": "CH", "label": "Chuẩn hóa, đóng gói", "unit": "hồ sơ", "per_8h": 200, "source": "Giả định"},
 )
 
