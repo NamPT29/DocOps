@@ -124,6 +124,89 @@ function filterSubmissionsByQuality(submissions, filterValue) {
         : items;
 }
 
+// Trang nhân viên: bảng "Hồ sơ đã nhập" chia nhóm theo folder chứa PDF (vd "001/0001").
+// Trang nhân viên mặc định 100 bản mỗi trang để một folder ít bị cắt sang trang sau.
+const INPUT_SUBMISSIONS_PAGE_SIZES = [20, 50, 100];
+let inputSubmissionsPageSize = 100;
+
+function isInputSubmissionsPage() {
+    return !String(window.location?.pathname || '').includes('admin.html');
+}
+
+function submissionFolderOf(sub) {
+    const path = String(sub?.pdf_relative_path || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    const cut = path.lastIndexOf('/');
+    return cut > 0 ? path.slice(0, cut) : '';
+}
+
+function sortSubmissionsByFolder(list) {
+    const byName = (a, b) => a.localeCompare(b, 'vi', { numeric: true });
+    return list
+        .map((sub, index) => ({ sub, index, folder: submissionFolderOf(sub) }))
+        .sort((a, b) => {
+            if (a.folder !== b.folder) {
+                if (!a.folder) return 1;  // hồ sơ không liên kết PDF xếp cuối
+                if (!b.folder) return -1;
+                return byName(a.folder, b.folder);
+            }
+            return byName(String(a.sub.pdf_relative_path || ''), String(b.sub.pdf_relative_path || ''))
+                || a.index - b.index;
+        })
+        .map(item => item.sub);
+}
+
+function buildSubmissionFolderRow(folder, subs) {
+    const tr = document.createElement('tr');
+    tr.className = 'submission-folder-row';
+    const checkCell = document.createElement('td');
+    checkCell.className = 'text-center';
+    const draftIds = subs.filter(sub => sub.status === 'draft').map(sub => Number(sub.id));
+    const label = folder ? folder.split('/').join(' / ') : 'Không liên kết PDF';
+    if (draftIds.length > 0) {
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.className = 'form-check-input submission-folder-checkbox';
+        checkbox.dataset.adminGeneratedChange = 'toggle-submission-folder';
+        checkbox.dataset.submissionIds = draftIds.join(',');
+        checkbox.setAttribute('aria-label', `Chọn các bản nháp của folder ${label}`);
+        checkCell.appendChild(checkbox);
+    }
+    const titleCell = document.createElement('td');
+    titleCell.colSpan = 8;
+    const icon = document.createElement('i');
+    icon.className = 'fas fa-folder-open text-warning me-2';
+    const name = document.createElement('span');
+    name.className = 'fw-semibold';
+    name.textContent = label;
+    const count = document.createElement('span');
+    count.className = 'text-muted small ms-2';
+    count.textContent = `${subs.length} bản nhập · ${draftIds.length} bản nháp chưa nộp`;
+    titleCell.appendChild(icon);
+    titleCell.appendChild(name);
+    titleCell.appendChild(count);
+    tr.appendChild(checkCell);
+    tr.appendChild(titleCell);
+    return tr;
+}
+
+function submissionsPaginationOptions() {
+    if (!isInputSubmissionsPage()) return {};
+    return {
+        pageSize: inputSubmissionsPageSize,
+        pageSizes: INPUT_SUBMISSIONS_PAGE_SIZES,
+        onPageSizeChange: size => { inputSubmissionsPageSize = size; },
+    };
+}
+
+function toggleSubmissionFolderSelection(ids, checked) {
+    ids.forEach(id => {
+        if (!selectableSubmissionStatuses.has(id)) return;
+        if (checked) selectedSubmissionIds.add(id);
+        else selectedSubmissionIds.delete(id);
+    });
+    updateBulkSubmissionActions();
+}
+
 async function fetchSubmissions(page = 1) {
     submissionsCurrentPage = Math.max(1, Number(page) || 1);
     selectedSubmissionIds.clear();
@@ -131,7 +214,7 @@ async function fetchSubmissions(page = 1) {
     updateBulkSubmissionActions();
     let url = new URL('/api/submissions', window.location.origin);
     url.searchParams.set('page', submissionsCurrentPage);
-    url.searchParams.set('page_size', submissionsPageSize);
+    url.searchParams.set('page_size', isInputSubmissionsPage() ? inputSubmissionsPageSize : submissionsPageSize);
     // On the input page an admin lists only their own work (BA 3.3).
     if (!window.location.pathname.includes('admin.html')) url.searchParams.set('mine', 'true');
 
@@ -167,11 +250,21 @@ async function fetchSubmissions(page = 1) {
             ? 'Trang này không có hồ sơ nào có trường bị sửa.'
             : 'Chưa có dữ liệu';
         tbody.innerHTML = `<tr><td colspan="9" class="text-center">${emptyMessage}</td></tr>`;
-        renderSubmissionsPagination(res.pagination, 'submissionsPagination', fetchSubmissions);
+        renderSubmissionsPagination(res.pagination, 'submissionsPagination', fetchSubmissions, submissionsPaginationOptions());
         return;
     }
 
-    displayedSubmissions.forEach(sub => {
+    const groupByFolder = isInputSubmissionsPage();
+    const orderedSubmissions = groupByFolder ? sortSubmissionsByFolder(displayedSubmissions) : displayedSubmissions;
+    let currentFolder = null;
+    orderedSubmissions.forEach(sub => {
+        if (groupByFolder && submissionFolderOf(sub) !== currentFolder) {
+            currentFolder = submissionFolderOf(sub);
+            tbody.appendChild(buildSubmissionFolderRow(
+                currentFolder,
+                orderedSubmissions.filter(item => submissionFolderOf(item) === currentFolder),
+            ));
+        }
         const tr = document.createElement('tr');
         const safeId = Number(sub.id);
         const safeCreatedAt = escapeHTML(sub.created_at);
@@ -217,7 +310,7 @@ async function fetchSubmissions(page = 1) {
         tbody.appendChild(tr);
     });
     updateBulkSubmissionActions();
-    renderSubmissionsPagination(res.pagination, 'submissionsPagination', fetchSubmissions);
+    renderSubmissionsPagination(res.pagination, 'submissionsPagination', fetchSubmissions, submissionsPaginationOptions());
 }
 
 function updateBulkSubmissionActions() {
@@ -234,6 +327,12 @@ function updateBulkSubmissionActions() {
         checkbox.checked = checked;
         const row = checkbox.closest('tr');
         if (row) row.classList.toggle('table-success', checked);
+    });
+    document.querySelectorAll('.submission-folder-checkbox').forEach(checkbox => {
+        const ids = String(checkbox.dataset.submissionIds || '').split(',').filter(Boolean).map(Number);
+        const picked = ids.filter(id => selectedSubmissionIds.has(id)).length;
+        checkbox.checked = ids.length > 0 && picked === ids.length;
+        checkbox.indeterminate = picked > 0 && picked < ids.length;
     });
     if (countElement) {
         countElement.textContent = `Đã chọn: ${count}`;
@@ -499,7 +598,7 @@ function renderSubmissionsPagination(pagination, containerId, onPageChange, opti
     const sizeSelector = document.createElement('select');
     sizeSelector.className = 'form-select form-select-sm d-inline-block w-auto me-3';
     const sizeValue = Number(options.pageSize) || submissionsPageSize;
-    [5, 10, 15, 20].forEach(size => {
+    (Array.isArray(options.pageSizes) ? options.pageSizes : [5, 10, 15, 20]).forEach(size => {
         const option = document.createElement('option');
         option.value = size;
         option.textContent = `${size} / trang`;
@@ -1155,5 +1254,10 @@ if (typeof document.addEventListener === 'function') {
     document.addEventListener('change', event => {
         const trigger = event.target?.closest?.('[data-admin-generated-change="toggle-submission-selection"]');
         if (trigger) toggleSubmissionSelection(Number(trigger.dataset.submissionId), trigger.checked);
+        const folderTrigger = event.target?.closest?.('[data-admin-generated-change="toggle-submission-folder"]');
+        if (folderTrigger) {
+            const ids = String(folderTrigger.dataset.submissionIds || '').split(',').filter(Boolean).map(Number);
+            toggleSubmissionFolderSelection(ids, folderTrigger.checked);
+        }
     });
 }

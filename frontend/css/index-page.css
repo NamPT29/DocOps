@@ -362,3 +362,11 @@ label[for="reviewConfirmCheckbox"] {
     white-space: nowrap;
     min-width: 0;
 }
+
+/* Tab "Hồ sơ đã nhập": dòng tiêu đề của từng folder hồ sơ. */
+#submissionsTableBody .submission-folder-row > td {
+    background: var(--app-surface-muted, #f1f4f8);
+    border-top: 2px solid var(--app-border-strong, #c5cfdb);
+    padding-top: 0.55rem;
+    padding-bottom: 0.55rem;
+}
