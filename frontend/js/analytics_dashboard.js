@@ -171,7 +171,8 @@
     function errorStatus(rate, threshold) {
         if (rate === null || rate === undefined) return { key: 'none', label: 'Chưa có dữ liệu kiểm' };
         if (threshold === null || threshold === undefined) return { key: 'none', label: 'Chưa có ngưỡng' };
-        return Number(rate) <= Number(threshold)
+        // Cùng quy tắc với Check nhập liệu (BR-07): đạt khi tỉ lệ lỗi NHỎ HƠN ngưỡng; bằng ngưỡng là không đạt.
+        return Number(rate) < Number(threshold)
             ? { key: 'ok', label: 'Đạt ngưỡng' }
             : { key: 'bad', label: 'Vượt ngưỡng' };
     }

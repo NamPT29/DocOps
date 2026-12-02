@@ -9,7 +9,7 @@ const source = fs.readFileSync(path.join(root, 'frontend', 'js', 'analytics_dash
 const html = fs.readFileSync(path.join(root, 'frontend', 'admin.html'), 'utf8');
 
 // ----------------------------------------------------------------- trang admin nạp đúng file
-assert.match(html, /src="js\/analytics_dashboard\.js\?v=1\.00"/);
+assert.match(html, /src="js\/analytics_dashboard\.js\?v=1\.01"/);
 assert.match(html, /href="css\/analytics\.css\?v=1\.00"/);
 assert.match(html, /id="analytics-tab"[^>]*data-bs-target="#analytics-pane"[^>]*data-admin-action="fetch-analytics"/);
 assert.ok(html.indexOf('js/analytics_dashboard.js') < html.indexOf('admin-page.js'), 'nạp trước admin-page.js');
@@ -142,7 +142,8 @@ assert.deepEqual(plain(api.niceAxis(103)).ticks, [0, 50, 100, 150]);
 assert.deepEqual(plain(api.niceAxis(3)).ticks, [0, 1, 2, 3]);
 
 assert.equal(api.errorStatus(2, 5).key, 'ok');
-assert.equal(api.errorStatus(5, 5).key, 'ok');
+assert.equal(api.errorStatus(5, 5).key, 'bad', 'bằng ngưỡng là không đạt, như cổng Check nhập liệu');
+assert.equal(api.errorStatus(4.99, 5).key, 'ok');
 assert.equal(api.errorStatus(5.01, 5).key, 'bad');
 assert.equal(api.errorStatus(null, 5).key, 'none');
 
