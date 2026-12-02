@@ -228,6 +228,39 @@ function submissionsPaginationOptions() {
     };
 }
 
+// Đường dẫn PDF của các bản nháp đang hiện, để kiểm hồ sơ còn tệp chưa nhập trước khi nộp duyệt.
+const submissionPdfPathById = new Map();
+
+// Các tệp chưa nhập của từng hồ sơ sắp nộp (so với hàng chờ của màn nhập): {folder: [tên tệp]}.
+function unenteredFilesBySubmissionFolder(submissionIds) {
+    const folders = new Set(submissionIds
+        .map(id => submissionFolderOf({ pdf_relative_path: submissionPdfPathById.get(id) }))
+        .filter(Boolean));
+    const queue = typeof uploadedFilesQueue !== 'undefined' && Array.isArray(uploadedFilesQueue) ? uploadedFilesQueue : [];
+    const result = {};
+    queue.forEach(file => {
+        if (file.temporary_view === true || file.completed === true) return;
+        const folder = submissionFolderOf({ pdf_relative_path: file.relative_path });
+        if (!folders.has(folder)) return;
+        const name = String(file.relative_path || file.name || '').replace(/\\/g, '/').split('/').pop();
+        (result[folder] = result[folder] || []).push(name);
+    });
+    Object.values(result).forEach(names => names.sort((a, b) => a.localeCompare(b, 'vi', { numeric: true })));
+    return result;
+}
+
+function bulkSubmitConfirmMessage(submissionIds) {
+    const missing = unenteredFilesBySubmissionFolder(submissionIds);
+    const folders = Object.keys(missing).sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }));
+    const head = `Nộp duyệt ${submissionIds.length} bản nhập đã chọn?`;
+    if (folders.length === 0) return head;
+    const lines = folders.map(folder => `• ${folder.split('/').join(' / ')}: ${missing[folder].join(', ')}`);
+    const total = folders.reduce((sum, folder) => sum + missing[folder].length, 0);
+    return `CẢNH BÁO: còn ${total} tệp chưa nhập trong hồ sơ sắp nộp:\n${lines.join('\n')}\n\n`
+        + 'Nộp duyệt bây giờ thì các tệp này chưa có dữ liệu. Bấm OK để vẫn nộp, Cancel để quay lại nhập tiếp.\n\n'
+        + head;
+}
+
 function toggleSubmissionFolderSelection(ids, checked) {
     ids.forEach(id => {
         if (!selectableSubmissionStatuses.has(id)) return;
@@ -241,6 +274,7 @@ async function fetchSubmissions(page = 1) {
     submissionsCurrentPage = Math.max(1, Number(page) || 1);
     selectedSubmissionIds.clear();
     selectableSubmissionStatuses.clear();
+    submissionPdfPathById.clear();
     updateBulkSubmissionActions();
     let url = new URL('/api/submissions', window.location.origin);
     url.searchParams.set('page', submissionsCurrentPage);
@@ -309,6 +343,9 @@ async function fetchSubmissions(page = 1) {
         const canDelete = sub.status === 'draft' || (currentUser && currentUser.role === 'admin');
         const canSelect = sub.status === 'draft';
         if (canSelect) selectableSubmissionStatuses.set(safeId, sub.status);
+        // Trang nhân viên chỉ nộp cả hồ sơ: chọn bằng ô ở dòng folder, không có ô chọn từng bản.
+        const showRowCheckbox = canSelect && !groupByFolder;
+        if (canSelect) submissionPdfPathById.set(safeId, String(sub.pdf_relative_path || ''));
         if (sub.has_errors) {
             tr.classList.add('table-danger');
         }
@@ -322,7 +359,7 @@ async function fetchSubmissions(page = 1) {
 
         tr.innerHTML = `
             <td class="text-center">
-                ${canSelect ? `<input type="checkbox" class="form-check-input submission-select-checkbox" value="${safeId}" data-admin-generated-change="toggle-submission-selection" data-submission-id="${safeId}" aria-label="Chọn hồ sơ ${safeId}">` : ''}
+                ${showRowCheckbox ? `<input type="checkbox" class="form-check-input submission-select-checkbox" value="${safeId}" data-admin-generated-change="toggle-submission-selection" data-submission-id="${safeId}" aria-label="Chọn hồ sơ ${safeId}">` : ''}
             </td>
             <td class="text-center fw-semibold">${Number(sub.serial_number) || ''}</td>
             <td><span class="badge bg-secondary">${safeTemplate}</span></td>
@@ -413,7 +450,10 @@ async function runBulkSubmissionAction(action) {
     if (submissionIds.length === 0) return;
     if (!['delete', 'submit_for_review'].includes(action)) return;
     const actionLabel = action === 'delete' ? 'xóa' : 'nộp duyệt';
-    if (!confirm(`Bạn có chắc muốn ${actionLabel} ${submissionIds.length} hồ sơ đã chọn?`)) return;
+    const question = action === 'submit_for_review'
+        ? bulkSubmitConfirmMessage(submissionIds)
+        : `Bạn có chắc muốn ${actionLabel} ${submissionIds.length} hồ sơ đã chọn?`;
+    if (!confirm(question)) return;
 
     const res = await apiCall('/api/submissions/bulk-action', {
         method: 'POST',
@@ -1152,7 +1192,8 @@ async function editSubmission(id, isCopied = false) {
     window.reviewEditMode = reviewEditMode;
     window.reviewApproved = canReview && ['pending_input_confirmation', 'completed'].includes(res.submission_status);
     const isLocked = !isAdmin && !reviewEditMode && res.submission_status !== 'draft';
-    const canSubmitFromEnteredReport = !canReview && res.submission_status === 'draft';
+    // Nộp duyệt theo cả hồ sơ ở tab "Hồ sơ đã nhập"; form của từng bản chỉ lưu nháp, không nộp lẻ.
+    const canSubmitFromEnteredReport = false;
 
     if (isLocked) {
         if (actionBtns) actionBtns.classList.add('d-none');

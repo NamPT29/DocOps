@@ -85,8 +85,9 @@ const sandbox = {
     console,
 };
 
+const source = fs.readFileSync('frontend/js/admin_panel.js', 'utf8');
 vm.createContext(sandbox);
-vm.runInContext(fs.readFileSync('frontend/js/admin_panel.js', 'utf8'), sandbox, {
+vm.runInContext(source, sandbox, {
     filename: 'frontend/js/admin_panel.js',
 });
 
@@ -178,12 +179,47 @@ vm.runInContext(fs.readFileSync('frontend/js/admin_panel.js', 'utf8'), sandbox, 
     sandbox.toggleSubmissionFolderSelection([5, 1], false);
     assert.equal(vm.runInContext('selectedSubmissionIds', sandbox).size, 0);
 
+    // Chỉ nộp cả hồ sơ: không có ô chọn từng bản ở trang nhân viên; form từng bản không có nút Nộp duyệt.
+    assert.equal(tableBody.children.some(child => String(child.innerHTML || '').includes('submission-select-checkbox')), false);
+    assert(source.includes('    const canSubmitFromEnteredReport = false;'));
+
+    // Nộp hồ sơ còn tệp chưa nhập: hỏi lại, liệt kê tệp chưa nhập theo hồ sơ (so với hàng chờ màn nhập).
+    vm.runInContext(`var uploadedFilesQueue = [
+        { relative_path: '001/0002/0000289.pdf', completed: true },
+        { relative_path: '001/0002/0000291.pdf', completed: false },
+        { relative_path: '001/0002/0000290.pdf', completed: false },
+        { relative_path: '001/0010/0000301.pdf', completed: false },
+        { relative_path: '001/0003/0000400.pdf', completed: false },
+        { relative_path: '001/0002/tam.pdf', completed: false, temporary_view: true },
+    ];`, sandbox);
+    const warn = sandbox.bulkSubmitConfirmMessage([4]);
+    assert.match(warn, /^CẢNH BÁO: còn 2 tệp chưa nhập trong hồ sơ sắp nộp:\n• 001 \/ 0002: 0000290\.pdf, 0000291\.pdf\n/);
+    assert.doesNotMatch(warn, /0000400|0000301|tam\.pdf|0000289/, 'chỉ tệp chưa nhập của hồ sơ đang nộp');
+    assert.match(warn, /Nộp duyệt 1 bản nhập đã chọn\?$/);
+    const two = sandbox.bulkSubmitConfirmMessage([4, 5]);
+    assert.match(two, /còn 3 tệp chưa nhập/);
+    assert.match(two, /• 001 \/ 0002: 0000290\.pdf, 0000291\.pdf\n• 001 \/ 0010: 0000301\.pdf/);
+    vm.runInContext('uploadedFilesQueue.forEach(file => { file.completed = true; });', sandbox);
+    assert.equal(sandbox.bulkSubmitConfirmMessage([4, 5]), 'Nộp duyệt 2 bản nhập đã chọn?', 'nhập đủ thì hỏi bình thường');
+    // Nút Nộp duyệt dùng đúng câu hỏi cảnh báo trên.
+    vm.runInContext('uploadedFilesQueue[1].completed = false;', sandbox);
+    const asked = [];
+    sandbox.confirm = message => { asked.push(message); return false; };
+    sandbox.toggleSubmissionFolderSelection([4], true);
+    await sandbox.bulkSubmitSelectedSubmissions();
+    assert.equal(asked.length, 1);
+    assert.match(asked[0], /^CẢNH BÁO: còn 1 tệp chưa nhập/);
+    assert.equal(urls.some(url => url.includes('bulk-action')), false, 'Cancel thì không nộp');
+    sandbox.toggleSubmissionFolderSelection([4], false);
+
     // Trang admin giữ bảng phẳng như cũ.
     sandbox.window.location.pathname = '/admin.html';
     tableBody.children = [];
     urls.length = 0;
     await sandbox.fetchSubmissions();
     assert.equal(tableBody.children.some(child => child.className === 'submission-folder-row'), false);
+    assert.equal(tableBody.children.some(child => String(child.innerHTML || '').includes('submission-select-checkbox')), true,
+        'trang admin vẫn có ô chọn từng bản');
     assert.equal(new URL(urls[0]).searchParams.get('page_size'), '20');
     assert.equal(Object.keys(sandbox.submissionsPaginationOptions()).length, 0, 'trang admin giữ ô 5–20 bản/trang');
 
