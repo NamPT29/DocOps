@@ -197,4 +197,35 @@ assert.match(desktop, /\.index-sticky-pane\s*\{[^}]*top:\s*68px;[^}]*height:\s*c
 assert.match(desktop, /\.index-form-scroll\s*\{[^}]*height:\s*auto;[^}]*overflow-x:\s*clip;\s*overflow-y:\s*visible;/);
 assert.doesNotMatch(pageCss, /entry-pane-offset/);
 
+// 12. Danh sách chia theo hồ sơ trong hộp (dùng đúng getCoverFolder của form_renderer.js).
+const rendererContext = vm.createContext({ console, window: {}, document: { getElementById() { return null; } } });
+vm.runInContext(fs.readFileSync('frontend/js/form_renderer.js', 'utf8'), rendererContext);
+sandbox.getCoverFolder = rendererContext.getCoverFolder;
+const BOX = 'project/1/hc1/1997/001';
+vm.runInContext(`
+    uploadedFilesQueue = [
+        { name: 'BIA.pdf', folder_group: '${BOX}', relative_path: 'hc1/1997/001/10/BIA.pdf', completed: true },
+        { name: 'a.pdf', folder_group: '${BOX}', relative_path: 'hc1/1997/001/2/a.pdf', completed: true },
+        { name: 'b.pdf', folder_group: '${BOX}', relative_path: 'hc1/1997/001/2/b.pdf', completed: false },
+        { name: 'c.pdf', folder_group: 'project/1/hc1/1997/002', relative_path: 'hc1/1997/002/c.pdf', completed: false, template_name: 'Mau' },
+    ];
+    activeQueueFolderKey = null;
+    iframeCurrentIndex = -1;
+    renderFileQueue();
+`, sandbox);
+const folderRows = elements.fileQueueList.children;
+const rowText = row => [row.children[1].children[0].textContent, row.children[1].children[1].textContent, row.children[2].textContent];
+assert.deepEqual(folderRows.map(rowText), [
+    ['2', 'Hộp 001', '1/2'],
+    ['10', 'Hộp 001', '1/1'],
+    ['002', 'Mau', '0/1'],
+], 'mỗi hồ sơ một dòng, ghi hộp, xếp số tự nhiên (2 trước 10); PDF ngay trong hộp giữ dòng hộp');
+vm.runInContext(`openQueueFolder(getQueueFolderKey(uploadedFilesQueue[1]));`, sandbox);
+assert.equal(elements.queueExplorerCurrentFolder.textContent, ' / 001 / 2');
+assert.equal(elements.queueProgress.textContent, 'Đã nhập 1/2');
+assert.equal(elements.fileQueueList.children.length, 3, 'nút quay lại + 2 tệp của hồ sơ 2');
+assert.equal(vm.runInContext(`getQueueFolderPath(uploadedFilesQueue[0])`, sandbox), `${BOX}/10`);
+delete sandbox.getCoverFolder;
+assert.equal(vm.runInContext(`getQueueFolderPath(uploadedFilesQueue[0])`, sandbox), BOX, 'trang không có form_renderer.js: giữ thư mục hộp');
+
 console.log('Entry layout self-check: OK');

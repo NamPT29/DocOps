@@ -67,8 +67,27 @@ function getQueueDocumentName(file) {
     return getQueuePathTail(file?.name || file?.relative_path) || 'Tài liệu không tên';
 }
 
-function getQueueFolderKey(file) {
+// Thư mục hiện trong danh sách tệp: dự án theo hộp thì chia tới từng thư mục hồ sơ trong hộp
+// (cùng quy tắc thư mục bìa getCoverFolder ở form_renderer.js); trang không nạp form_renderer.js
+// thì giữ thư mục hộp.
+function getQueueFolderPath(file) {
     const folderPath = normalizeQueuePath(file?.folder_group);
+    if (!folderPath || folderPath === '__ROOT__') return folderPath;
+    return typeof getCoverFolder === 'function' ? normalizeQueuePath(getCoverFolder(file)) : folderPath;
+}
+
+// Nhãn thư mục: hồ sơ trong hộp ghi "Hộp <hộp> / <hồ sơ>", còn lại ghi tên thư mục cuối.
+function getQueueFolderLabel(folderPath, boxPath) {
+    const path = normalizeQueuePath(folderPath);
+    const box = normalizeQueuePath(boxPath);
+    if (box && path !== box && path.startsWith(`${box}/`)) {
+        return { name: path.slice(box.length + 1), box: getQueuePathTail(box) };
+    }
+    return { name: getQueuePathTail(path), box: '' };
+}
+
+function getQueueFolderKey(file) {
+    const folderPath = getQueueFolderPath(file);
     if (!folderPath || folderPath === '__ROOT__') return null;
     return `${file.template_id || 0}::${folderPath}`;
 }
@@ -304,7 +323,8 @@ function renderFileQueue() {
         if (!folders.has(key)) {
             folders.set(key, {
                 key,
-                path: normalizeQueuePath(file.folder_group),
+                path: getQueueFolderPath(file),
+                boxPath: normalizeQueuePath(file.folder_group),
                 templateName: file.template_name || 'Không xác định',
                 entries: [],
             });
@@ -313,9 +333,11 @@ function renderFileQueue() {
     });
 
     if (activeQueueFolderKey && !folders.has(activeQueueFolderKey)) activeQueueFolderKey = null;
-    if (breadcrumb) breadcrumb.textContent = activeQueueFolderKey
-        ? ` / ${getQueuePathTail(folders.get(activeQueueFolderKey).path)}`
-        : '';
+    if (breadcrumb) {
+        const active = activeQueueFolderKey ? folders.get(activeQueueFolderKey) : null;
+        const label = active ? getQueueFolderLabel(active.path, active.boxPath) : null;
+        breadcrumb.textContent = label ? ` / ${label.box ? `${label.box} / ` : ''}${label.name}` : '';
+    }
     const progress = document.getElementById('queueProgress');
     if (progress) {
         const scope = activeQueueFolderKey
@@ -328,7 +350,7 @@ function renderFileQueue() {
 
     if (!activeQueueFolderKey) {
         Array.from(folders.values())
-            .sort((a, b) => a.path.localeCompare(b.path, 'vi'))
+            .sort((a, b) => a.path.localeCompare(b.path, 'vi', { numeric: true }))
             .forEach(folder => {
                 const btn = document.createElement('button');
                 btn.type = 'button';
@@ -342,10 +364,11 @@ function renderFileQueue() {
                 labels.className = 'text-truncate flex-grow-1';
                 const name = document.createElement('span');
                 name.className = 'd-block fw-semibold text-truncate';
-                name.textContent = getQueuePathTail(folder.path) || '(folder gốc)';
+                const label = getQueueFolderLabel(folder.path, folder.boxPath);
+                name.textContent = label.name || '(folder gốc)';
                 const template = document.createElement('small');
                 template.className = 'd-block text-muted text-truncate';
-                template.textContent = folder.templateName;
+                template.textContent = label.box ? `Hộp ${label.box}` : folder.templateName;
                 const count = document.createElement('span');
                 count.className = 'badge bg-secondary rounded-pill';
                 const done = folder.entries.filter(entry => isQueueFileCompleted(entry.file)).length;
@@ -459,7 +482,7 @@ async function selectFileFromQueue(index, { allowSubmissionNavigation = true } =
     saveQueueState();
     activeQueueFolderKey = getQueueFolderKey(file);
     activeDocumentFolderPath = file.folder_group && file.folder_group !== '__ROOT__'
-        ? normalizeQueuePath(file.folder_group)
+        ? getQueueFolderPath(file)
         : null;
     const iframe = document.getElementById('pdfIframe');
     const placeholder = document.getElementById('pdfPlaceholder');
