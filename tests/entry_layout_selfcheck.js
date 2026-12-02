@@ -34,6 +34,7 @@ const elements = {
     fileQueueList: createElement('div'),
     queueExplorerCurrentFolder: createElement('span'),
     queueProgress: createElement('div'),
+    queueProgressBar: createElement('div'),
     entryPdfRow: createElement('div'),
     entryFocusBtn: createElement('button'),
     pdfCurrentName: createElement('span'),
@@ -75,6 +76,7 @@ vm.runInContext(`
     renderFileQueue();
 `, sandbox);
 assert.equal(elements.queueProgress.textContent, 'Đã nhập 2/3');
+assert.equal(elements.queueProgressBar.style.width, '67%');
 const badges = elements.fileQueueList.children.map(row => row.children[row.children.length - 1]);
 assert.deepEqual(badges.map(badge => badge.textContent), ['1/2', '1/1']);
 assert.match(badges[0].className, /bg-secondary/);
@@ -83,10 +85,14 @@ assert.match(badges[1].className, /bg-success/);
 // 3. Mở một folder: dòng tiến độ chỉ tính tệp trong folder đó.
 vm.runInContext(`openQueueFolder(getQueueFolderKey(uploadedFilesQueue[0]));`, sandbox);
 assert.equal(elements.queueProgress.textContent, 'Đã nhập 1/2');
+assert.equal(elements.queueProgressBar.style.width, '50%');
+const backRow = elements.fileQueueList.children[0];
+assert.match(backRow.className, /\bqueue-back-item\b/);
 
 // 4. Hàng chờ rỗng: không hiện dòng tiến độ.
 vm.runInContext(`uploadedFilesQueue = []; activeQueueFolderKey = null; renderFileQueue();`, sandbox);
 assert.equal(elements.queueProgress.textContent, '');
+assert.equal(elements.queueProgressBar.style.width, '0%');
 
 // 5. PDF mở vừa bề ngang, ẩn cột ảnh thu nhỏ.
 assert.equal(vm.runInContext('PDF_VIEW_FRAGMENT', sandbox), '#view=FitH&navpanes=0');
@@ -144,5 +150,15 @@ assert.match(html, /class="col-lg-4 index-entry-right"/);
 const indexPage = fs.readFileSync('frontend/index-page.js', 'utf8');
 assert(indexPage.includes('toggleEntryFocus: () => toggleEntryFocus(),'));
 assert(indexPage.includes("if (typeof restoreEntryFocus === 'function') restoreEntryFocus();"));
+
+// 10. Cân đối: 2 nút chính cùng một hàng, thẻ dự án một hàng, Bìa mới là nút phụ cạnh Lưu nháp.
+assert.match(html, /<div class="index-sidebar-actions">/);
+assert.match(pageCss, /\.index-sidebar-actions\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*1fr 1fr;/);
+assert.match(html, /id="queueProgressBar"/);
+assert.match(html, /class="btn btn-outline-secondary btn-sm" id="clearFormBtn"/);
+assert.doesNotMatch(html, /class="d-grid[^"]*" id="formActionBar"/, 'd-grid có !important sẽ phá bố cục flex của thanh nút');
+assert.match(pageCss, /\.index-form-actions\s*\{[^}]*display:\s*flex;/);
+assert.match(pageCss, /#employeeProjectCard \.col-md-7\s*\{\s*display:\s*flex;/);
+assert(source.includes(`btn.innerHTML = '<i class="fas fa-sync-alt"></i> Làm mới';`));
 
 console.log('Entry layout self-check: OK');

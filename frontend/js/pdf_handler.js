@@ -176,6 +176,12 @@ function isQueueFileCompleted(file) {
     return reviewStatus.length > 0 ? reviewStatus === 'completed' : file?.completed === true;
 }
 
+function queueProgressPercent(files) {
+    const list = Array.isArray(files) ? files : [];
+    if (list.length === 0) return 0;
+    return Math.round((list.filter(isQueueFileCompleted).length * 100) / list.length);
+}
+
 function queueProgressText(files) {
     const list = Array.isArray(files) ? files : [];
     const done = list.filter(isQueueFileCompleted).length;
@@ -279,6 +285,8 @@ function renderFileQueue() {
             ? folders.get(activeQueueFolderKey).entries.map(entry => entry.file)
             : uploadedFilesQueue;
         progress.textContent = scope.length > 0 ? queueProgressText(scope) : '';
+        const bar = document.getElementById('queueProgressBar');
+        if (bar) bar.style.width = `${queueProgressPercent(scope)}%`;
     }
 
     if (!activeQueueFolderKey) {
@@ -321,8 +329,8 @@ function renderFileQueue() {
     } else {
         const back = document.createElement('button');
         back.type = 'button';
-        back.className = 'list-group-item list-group-item-action fw-semibold text-primary';
-        back.innerHTML = '<i class="fas fa-level-up-alt me-2"></i>Quay lại danh sách folder';
+        back.className = 'list-group-item list-group-item-action fw-semibold text-primary queue-back-item';
+        back.innerHTML = '<i class="fas fa-level-up-alt me-2"></i>Về danh sách folder';
         back.onclick = () => openQueueFolder(null);
         fileQueueList.appendChild(back);
         folders.get(activeQueueFolderKey).entries.forEach(({ file, index }) => {
@@ -572,7 +580,7 @@ async function fetchMyQueue() {
             }
         }
         
-        if(btn) btn.innerHTML = '<i class="fas fa-download"></i> Tải tài liệu được giao';
+        if(btn) btn.innerHTML = '<i class="fas fa-sync-alt"></i> Làm mới';
     } catch (err) {
         console.error(err);
         alert('Lỗi tải tài liệu: ' + err.message);

@@ -8,8 +8,8 @@
     <link href="vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <!-- FontAwesome for Icons -->
     <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css">
-    <link rel="stylesheet" href="css/index-page.css?v=1.03">
-    <link rel="stylesheet" href="css/windows-ui.css?v=13">
+    <link rel="stylesheet" href="css/index-page.css?v=1.04">
+    <link rel="stylesheet" href="css/windows-ui.css?v=14">
 </head>
 <body class="app-shell">
     <nav class="navbar navbar-expand-lg navbar-dark shadow-sm">
@@ -110,29 +110,32 @@
                             <div class="row" id="entryPdfRow">
                                 <!-- File List Sidebar -->
                                 <div class="col-md-3" id="fileSidebar">
-                                    <div class="mb-3 d-flex flex-column gap-2">
-                                        <button class="btn btn-success fw-bold w-100" data-action="refreshEmployeeProjectQueue" id="btnFetchQueue">
-                                            <i class="fas fa-sync-alt"></i> Làm mới tài liệu
+                                    <div class="index-sidebar-actions">
+                                        <button type="button" class="btn btn-success btn-sm fw-semibold" data-action="refreshEmployeeProjectQueue" id="btnFetchQueue" title="Làm mới tài liệu được giao">
+                                            <i class="fas fa-sync-alt"></i> Làm mới
                                         </button>
-                                        <button type="button" class="btn btn-primary fw-bold w-100" id="ocrStartButton">Nhận dạng</button>
-                                        <button type="button" class="btn btn-outline-primary fw-bold w-100" id="ocrResumeButton" hidden>Tiếp tục OCR</button>
-                                        <button type="button" class="btn btn-outline-secondary w-100" id="ocrPauseButton" hidden>Tạm dừng OCR</button>
-                                        <button type="button" class="btn btn-outline-secondary btn-sm w-100" id="ocrRetryButton">Nhận dạng lại PDF đang mở</button>
-                                        <div id="ocrQueueStatus" class="small text-muted" role="status">OCR trên máy này; kết quả cần được kiểm tra trước khi lưu nháp.</div>
+                                        <button type="button" class="btn btn-primary btn-sm fw-semibold" id="ocrStartButton">Nhận dạng</button>
+                                        <button type="button" class="btn btn-outline-primary btn-sm fw-semibold" id="ocrResumeButton" hidden>Tiếp tục OCR</button>
+                                        <button type="button" class="btn btn-outline-secondary btn-sm" id="ocrPauseButton" hidden>Tạm dừng OCR</button>
+                                        <button type="button" class="btn btn-link btn-sm index-sidebar-wide" id="ocrRetryButton">Nhận dạng lại PDF đang mở</button>
+                                        <div id="ocrQueueStatus" class="small text-muted index-sidebar-wide" role="status">OCR trên máy này; kết quả cần được kiểm tra trước khi lưu nháp.</div>
                                     </div>
-                                    <div class="border rounded bg-light mb-2 p-1 d-flex align-items-center" id="queueExplorerBreadcrumb">
+                                    <div class="border rounded bg-light mb-1 p-1 d-flex align-items-center" id="queueExplorerBreadcrumb">
                                         <button type="button" class="btn btn-sm btn-link text-decoration-none p-1 fw-semibold" data-action="openQueueFolder" title="Về danh sách folder">
                                             <i class="fas fa-home"></i> Tài liệu
                                         </button>
                                         <span id="queueExplorerCurrentFolder" class="small text-muted text-truncate"></span>
                                     </div>
-                                    <div id="queueProgress" class="index-queue-progress" role="status"></div>
+                                    <div class="index-queue-progress-wrap">
+                                        <div id="queueProgress" class="index-queue-progress" role="status"></div>
+                                        <div class="index-queue-bar"><div id="queueProgressBar" class="index-queue-bar-fill"></div></div>
+                                    </div>
                                     <div class="index-file-queue-scroll">
                                         <div class="list-group" id="fileQueueList">
                                             <!-- Files will be dynamically inserted here -->
                                         </div>
                                     </div>
-                                    <div class="small text-muted mt-2" id="fileQueueHint">Nhãn xanh "Đã nhập" và chữ gạch ngang: tài liệu đã có hồ sơ (nháp hoặc đã nộp). Muốn sửa hoặc nộp duyệt, mở tab "Hồ sơ đã nhập".</div>
+                                    <div class="small text-muted mt-1" id="fileQueueHint" title="Nhãn xanh &quot;Đã nhập&quot; và chữ gạch ngang: tài liệu đã có hồ sơ (nháp hoặc đã nộp).">Gạch ngang = đã có hồ sơ. Sửa, nộp duyệt ở tab "Hồ sơ đã nhập".</div>
                                 </div>
                                 
                                 <!-- PDF Viewer -->
@@ -161,7 +164,7 @@
                             </div>
                             
                             <form id="dataForm">
-                                <div class="d-flex justify-content-between align-items-center mb-3 p-2 bg-light border rounded">
+                                <div class="d-flex justify-content-between align-items-center mb-2 p-2 bg-light border rounded">
                                     <h5 class="text-primary mb-0"><i class="fas fa-edit"></i> Dữ liệu hồ sơ</h5>
                                     <div class="d-flex gap-1 flex-wrap justify-content-end">
                                         <span id="folderLinkBadge" class="btn btn-outline-secondary btn-sm disabled" title="Folder/hồ sơ chứa PDF đang mở">
@@ -188,7 +191,7 @@
                                     </div>
                                     <small id="reviewConfirmationHelp" class="text-muted d-block mt-2">Nhấn “Lưu kết quả kiểm tra”; hồ sơ không đổi sẽ hoàn thành ngay.</small>
                                 </div>
-                                <div class="d-grid gap-2 mt-3 index-form-actions" id="formActionBar">
+                                <div class="mt-3 index-form-actions" id="formActionBar">
                                     <div class="row g-2" id="actionButtonsRow">
                                         <div class="col-12" id="draftButtonContainer">
                                             <button type="button" class="btn btn-secondary w-100" id="draftBtn" data-action="submitDataDraft"><i class="fas fa-save"></i> Lưu nháp</button>
@@ -200,9 +203,9 @@
                                     <div class="alert alert-info mt-2 mb-0" id="readonlyNotice">
                                         <i class="fas fa-lock"></i> Hồ sơ đang ở bước xử lý khác. (Chỉ xem)
                                     </div>
-                                    <button type="button" class="btn btn-warning btn-sm mt-2" id="clearFormBtn" data-action="resetFormData">Bìa mới (Xóa toàn bộ)</button>
-                                    <button type="button" class="btn btn-outline-danger btn-sm mt-2 d-none" id="cancelEditBtn" data-action="cancelEdit">Quay lại danh sách</button>
-                                    <button type="button" class="btn btn-success mt-3 d-none" id="reviewNextButton" data-action="goToNextReviewSubmission"><i class="fas fa-arrow-right"></i> Hồ sơ tiếp theo</button>
+                                    <button type="button" class="btn btn-outline-secondary btn-sm" id="clearFormBtn" data-action="resetFormData" title="Xóa toàn bộ dữ liệu đang nhập để bắt đầu bìa mới">Bìa mới</button>
+                                    <button type="button" class="btn btn-outline-danger btn-sm d-none" id="cancelEditBtn" data-action="cancelEdit">Quay lại danh sách</button>
+                                    <button type="button" class="btn btn-success d-none" id="reviewNextButton" data-action="goToNextReviewSubmission"><i class="fas fa-arrow-right"></i> Hồ sơ tiếp theo</button>
                                 </div>
                             </form>
                         </div>
@@ -344,7 +347,7 @@
     <script src="index-page.js?v=1.02"></script>
     <script src="auth.js?v=102.07"></script>
     <script src="js/pdf_link_state.js?v=1.00"></script>
-    <script src="js/pdf_handler.js?v=101.02"></script>
+    <script src="js/pdf_handler.js?v=101.03"></script>
     <script src="js/form_renderer.js?v=101.02"></script>
     <script src="js/submission.js?v=100.07"></script>
     <script src="js/project_workspace.js?v=1.00"></script>
