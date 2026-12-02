@@ -402,7 +402,6 @@ class ProjectPolicyRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     error_threshold_percent: Any = None
-    sample_rate_percent: Any = None
     box_deadline_days: Any = None
     organ_code: Any = None
     file_notation: Any = None
@@ -410,7 +409,6 @@ class ProjectPolicyRequest(BaseModel):
     bad_paper_factor: Any = None
     overtime_factor: Any = None
     sunday_factor: Any = None
-    entry_qc_round2_enabled: Any = None
 
 
 @router.get("/{project_id}/policy")

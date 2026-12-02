@@ -148,7 +148,6 @@ def seed(root: Path, password: str) -> dict:
     from server.models import (
         ProjectCase, ProjectDocumentAsset, ProjectPolicy, Submission, Template, User,
     )
-    from server.models_entry_qc import CaseEntryQcSampleItem, CaseEntryQcSampling
     from server.routers import submissions
     from server.routers.auth import hash_password
     from server.services import arrangement_catalog_service as catalog
@@ -280,13 +279,6 @@ def seed(root: Path, password: str) -> dict:
         submissions.api_confirm_submission_review(sid, submissions.ReviewContentRequest(data={}), lease,
                                                   actor["nvb"], db)
     qc.finalize_round1(db, done.id, done_case.id, actor["admin"])
-    qc.sample_round2(db, done.id, done_case.id, actor["admin"])
-    sampled = (db.query(CaseEntryQcSampleItem.submission_id)
-               .join(CaseEntryQcSampling, CaseEntryQcSampling.id == CaseEntryQcSampleItem.sampling_id)
-               .filter(CaseEntryQcSampling.case_id == done_case.id).all())
-    for (submission_id,) in sampled:
-        qc.check_round2_item(db, done.id, done_case.id, submission_id, {}, actor["admin"])
-    qc.finalize_round2(db, done.id, done_case.id, actor["admin"])
     for stage in ("normalization", "handover"):
         move(done, done_case, stage, "start")
         move(done, done_case, stage, "complete")

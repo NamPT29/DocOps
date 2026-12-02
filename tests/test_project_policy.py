@@ -18,7 +18,6 @@ from server.services import project_policy_service as policy_service
 
 DEFAULTS = {
     "error_threshold_percent": 5.0,
-    "sample_rate_percent": 30.0,
     "box_deadline_days": 2,
     "organ_code": None,
     "file_notation": None,
@@ -26,7 +25,6 @@ DEFAULTS = {
     "bad_paper_factor": 1.3,
     "overtime_factor": 1.2,
     "sunday_factor": 1.4,
-    "entry_qc_round2_enabled": True,
 }
 
 
@@ -108,7 +106,7 @@ def test_admin_overrides_some_fields_and_the_rest_follow_qc01(world):
         "export_profile": "DANG-HD40",
         "sunday_factor": 1.5,
     }
-    assert policy["overrides"]["sample_rate_percent"] is None
+    assert policy["overrides"]["box_deadline_days"] is None
     assert policy["updated_by"] == "pm"
     row = world["db"].get(ProjectPolicy, world["project"].id)
     assert row.error_threshold_percent == Decimal("4.5")
@@ -125,22 +123,22 @@ def test_empty_values_return_to_the_defaults(world):
 def test_a_new_qc01_version_reaches_only_fields_left_empty(world, monkeypatch):
     _put(world, error_threshold_percent=4)
     monkeypatch.setitem(policy_service.QC01_DEFAULTS, "error_threshold_percent", Decimal("3"))
-    monkeypatch.setitem(policy_service.QC01_DEFAULTS, "sample_rate_percent", Decimal("25"))
+    monkeypatch.setitem(policy_service.QC01_DEFAULTS, "box_deadline_days", 5)
 
     values = _get(world)["values"]
     assert values["error_threshold_percent"] == 4.0  # set by the admin, kept
-    assert values["sample_rate_percent"] == 25.0  # empty, follows QC-01
+    assert values["box_deadline_days"] == 5  # empty, follows QC-01
 
     effective = policy_service.get_effective_policy(world["db"], project_id=world["project"].id)
-    assert effective["sample_rate_percent"] == Decimal("25")
-    assert effective["box_deadline_days"] == 2
+    assert effective["box_deadline_days"] == 5
+    assert effective["error_threshold_percent"] == Decimal("4")
 
 
 @pytest.mark.parametrize(
     ("field", "value", "message"),
     [
         ("error_threshold_percent", 100.5, "từ 0 đến 100"),
-        ("sample_rate_percent", -1, "từ 0 đến 100"),
+        ("error_threshold_percent", -1, "từ 0 đến 100"),
         ("error_threshold_percent", 1.234, "tối đa 2 chữ số thập phân"),
         ("error_threshold_percent", "abc", "phải là số"),
         ("box_deadline_days", 0, "từ 1 đến 365"),
@@ -165,13 +163,12 @@ def test_limits_are_checked_field_by_field(world, field, value, message):
 def test_range_bounds_are_inclusive(world):
     policy = _put(
         world,
-        error_threshold_percent=0,
-        sample_rate_percent=100,
+        error_threshold_percent=100,
         box_deadline_days=365,
         bad_paper_factor=10,
         overtime_factor=0.01,
     )
-    assert policy["values"]["sample_rate_percent"] == 100.0
+    assert policy["values"]["error_threshold_percent"] == 100.0
     assert policy["values"]["box_deadline_days"] == 365
     assert policy["values"]["overtime_factor"] == 0.01
 
@@ -184,24 +181,19 @@ def test_unknown_project_and_unknown_fields_are_rejected(world):
         projects.ProjectPolicyRequest(error_rate=5)
 
 
-def test_entry_qc_round2_enabled_values(world):
-    # true -> true
-    policy = _put(world, entry_qc_round2_enabled=True)
-    assert policy["values"]["entry_qc_round2_enabled"] is True
-    # false -> false
-    policy = _put(world, entry_qc_round2_enabled=False)
-    assert policy["values"]["entry_qc_round2_enabled"] is False
-    # null -> follows QC-01 (True)
-    policy = _put(world, entry_qc_round2_enabled=None)
-    assert policy["values"]["entry_qc_round2_enabled"] is True
-    assert policy["overrides"]["entry_qc_round2_enabled"] is None
+def test_round2_settings_are_gone(world):
+    # Check nhập vòng 2 đã bỏ (TG18): không còn tham số, gửi lên thì bị từ chối như trường lạ.
+    assert "sample_rate_percent" not in _get(world)["values"]
+    assert "entry_qc_round2_enabled" not in _get(world)["values"]
+    for field in ("sample_rate_percent", "entry_qc_round2_enabled"):
+        with pytest.raises(ValueError):
+            projects.ProjectPolicyRequest(**{field: 1})
 
 
 def test_full_payload_can_be_saved(world):
     # Send all fields as they would be from the form
     payload = {
         "error_threshold_percent": 3.0,
-        "sample_rate_percent": 15.0,
         "box_deadline_days": 1,
         "organ_code": "T123",
         "file_notation": "LT",
@@ -209,15 +201,9 @@ def test_full_payload_can_be_saved(world):
         "bad_paper_factor": 1.1,
         "overtime_factor": 1.5,
         "sunday_factor": 1.2,
-        "entry_qc_round2_enabled": False,
     }
     policy = _put(world, **payload)
     assert policy["values"] == payload
-    
-    with pytest.raises(HTTPException) as error:
-        _put(world, entry_qc_round2_enabled="abc")
-    assert error.value.status_code == 400
-    assert "đúng/sai" in error.value.detail or "đúng/sai (true/false)" in error.value.detail
 
 
 def test_policy_keys_match_request_model():

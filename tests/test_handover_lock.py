@@ -24,7 +24,7 @@ from server.models import (
 )
 from server.routers import project_uploads
 from server.routers.auth import get_current_user
-from server.services import entry_qc_service, handover_lock_service
+from server.services import handover_lock_service
 from server.services.project_service import list_projects
 from server.services.submission_service import SubmissionService
 
@@ -197,13 +197,6 @@ def test_view_lease_and_unlinked_submissions_are_not_blocked(db, world, client):
     response = client.put(f"/api/submissions/{world.legacy.id}/errors", json={"wrong_sections": ["Bìa"]})
     assert response.status_code != 423, "hồ sơ không gắn file dự án không bị khóa"
     assert client.get(f"/api/submissions/{world.draft.id}").status_code == 200, "xem vẫn được"
-
-
-def test_round2_check_is_blocked(db, world, monkeypatch):
-    monkeypatch.setattr(entry_qc_service, "_check_round2_item_access", lambda *args: (None, None, world.completed))
-    with pytest.raises(HTTPException) as error:
-        entry_qc_service.check_round2_item(db, world.locked.id, 1, world.completed.id, {"col_0": "x"}, as_user(world.admin))
-    assert error.value.status_code == 423
 
 
 def test_cover_sync_skips_locked_project(db, world):

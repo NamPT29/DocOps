@@ -22,12 +22,9 @@ assert.ok(entryIndex > workflowIndex && workflowIndex >= 0, 'project_entry_qc.js
 assert.ok(scripts.some(src => /^js\/project_workflow\.js\?v=[\d.]+$/.test(src)), 'project_workflow.js version check');
 
 assert.match(workflowSource, /typeof openEntryQc === 'function'/, 'Check nhập button is rendered for entry_qc column');
-assert.match(workflowSource, /entry_qc_round2_required/, 'Must check entry_qc_round2_required');
-assert.match(workflowSource, /entry_qc_round2_pending/, 'Must check entry_qc_round2_pending');
-assert.match(workflowSource, /entry_qc_round2_failed/, 'Must check entry_qc_round2_failed');
-
-assert.doesNotMatch(source, /round2\.sampled/, 'Không dùng round2.sampled');
-assert.doesNotMatch(source, /round2\.items/, 'Không dùng round2.items');
+// Check nhập vòng 2 đã bỏ (TG18): giao diện không còn lấy mẫu, check chéo, chốt/duyệt vòng 2.
+assert.doesNotMatch(workflowSource, /entry_qc_round2/, 'Không còn mã chặn vòng 2');
+assert.doesNotMatch(source, /round2|Vòng 2|vòng 2|openRound2Item/i, 'Không còn giao diện vòng 2');
 assert.doesNotMatch(source, /\.checked_at\b/, 'Không dùng item.checked_at');
 assert.doesNotMatch(source, /sample\.rate_percent\b/, 'Không dùng sample.rate_percent');
 
@@ -155,7 +152,7 @@ sandbox.scanSubmitErrorText = (data, fallback) => data && data.detail && data.de
 vm.runInNewContext(formatter + '\n' + errorFormatter + '\n' + source, sandbox);
 
 async function runTest() {
-    // (a) status done, chưa chốt -> có 'Chốt vòng 1'
+    // (a) status done, chưa chốt -> có 'Chốt kết quả'
     routes = {
         'GET /api/projects/1/workflow/cases/2/entry-qc': () => ({
             status: 'ok', data: { gate: { blocked: false }, entry_qc_status: 'done', live: null, rounds: [] }
@@ -166,12 +163,12 @@ async function runTest() {
     let overlay = body.children[body.children.length - 1];
     let txt = text(overlay);
     assert.match(txt, /Xong/, 'Has status done');
-    assert.match(txt, /Chốt vòng 1/, 'Has button Chốt vòng 1');
+    assert.match(txt, /Chốt kết quả/, 'Has button Chốt kết quả');
     assert.doesNotMatch(txt, /Duyệt kèm lý do/);
     
     // click chot, confirm = false -> no POST
     confirmResult = false;
-    let btnChot = find(overlay, n => n.tagName === 'BUTTON' && n.textContent === 'Chốt vòng 1')[0];
+    let btnChot = find(overlay, n => n.tagName === 'BUTTON' && n.textContent === 'Chốt kết quả')[0];
     requests.length = 0;
     await btnChot.listeners.click();
     assert.equal(requests.length, 0, 'No API call if confirm false');
@@ -197,7 +194,7 @@ async function runTest() {
     await sandbox.openEntryQc(2, 'Box 2');
     overlay = body.children[body.children.length - 1];
     txt = text(overlay);
-    assert.doesNotMatch(txt, /Chốt vòng 1/);
+    assert.doesNotMatch(txt, /Chốt kết quả/);
     assert.doesNotMatch(txt, /Duyệt kèm lý do/);
 
     // (c) vòng 1 không đạt, chưa duyệt -> có 'Duyệt kèm lý do' + cảnh báo gate
@@ -216,7 +213,7 @@ async function runTest() {
     await sandbox.openEntryQc(2, 'Box 3');
     overlay = body.children[body.children.length - 1];
     txt = text(overlay);
-    assert.doesNotMatch(txt, /Chốt vòng 1/);
+    assert.doesNotMatch(txt, /Chốt kết quả/);
     assert.match(txt, /Duyệt kèm lý do/);
     assert.match(txt, /Gate is blocked/);
     
@@ -267,7 +264,7 @@ async function runTest() {
     await sandbox.openEntryQc(2, 'Box 4');
     overlay = body.children[body.children.length - 1];
     txt = text(overlay);
-    assert.doesNotMatch(txt, /Chốt vòng 1/);
+    assert.doesNotMatch(txt, /Chốt kết quả/);
     assert.doesNotMatch(txt, /Duyệt kèm lý do/);
     assert.match(txt, /Lý do: OK la/);
     
@@ -286,7 +283,7 @@ async function runTest() {
     await sandbox.openEntryQc(2, 'Box 5');
     overlay = body.children[body.children.length - 1];
     txt = text(overlay);
-    assert.doesNotMatch(txt, /Chốt vòng 1/);
+    assert.doesNotMatch(txt, /Chốt kết quả/);
     assert.doesNotMatch(txt, /Duyệt kèm lý do/);
     // edge case (f) rate 5, threshold 5, would_pass false
     routes = {
@@ -307,300 +304,6 @@ async function runTest() {
     assert.match(txt, /Phiếu đã kiểm 10\/10; Phiếu lỗi 2/, 'Số liệu hiện tại đếm theo phiếu, tử và mẫu cùng đơn vị');
     assert.doesNotMatch(txt, /Biên bản đã kiểm/);
     
-    // --- ROUND 2 TESTS ---
-    // (r2a) chưa bật
-    routes = {
-        'GET /api/projects/1/workflow/cases/2/entry-qc': () => ({
-            status: 'ok', data: { gate: { blocked: false }, entry_qc_status: 'done', live: null, rounds: [{ round: 1, passed: true }], round2: { enabled: false } }
-        })
-    };
-    body.replaceChildren();
-    await sandbox.openEntryQc(2, 'Box 7');
-    overlay = body.children[body.children.length - 1];
-    txt = text(overlay);
-    assert.match(txt, /Dự án không bật Check vòng 2/);
-    assert.doesNotMatch(txt, /Lấy mẫu vòng 2/);
-    
-    // (r2b) chưa xong vòng 1
-    routes = {
-        'GET /api/projects/1/workflow/cases/2/entry-qc': () => ({
-            status: 'ok', data: { gate: { blocked: false }, entry_qc_status: 'done', live: null, rounds: [], round2: { enabled: true, sampling: null } }
-        })
-    };
-    body.replaceChildren();
-    await sandbox.openEntryQc(2, 'Box 8');
-    overlay = body.children[body.children.length - 1];
-    txt = text(overlay);
-    assert.match(txt, /Cần xong vòng 1 trước khi lấy mẫu/);
-    assert.doesNotMatch(txt, /Lấy mẫu vòng 2/);
-    
-    // (r2c) lấy mẫu được (đã xong vòng 1)
-    routes = {
-        'GET /api/projects/1/workflow/cases/2/entry-qc': () => ({
-            status: 'ok', data: { gate: { blocked: false }, entry_qc_status: 'done', live: null, rounds: [{ round: 1, passed: true }], round2: { enabled: true, sampling: null } }
-        }),
-        'POST /api/projects/1/workflow/cases/2/entry-qc/round2/sample': () => ({ status: 'ok', data: {} })
-    };
-    body.replaceChildren();
-    await sandbox.openEntryQc(2, 'Box 9');
-    overlay = body.children[body.children.length - 1];
-    txt = text(overlay);
-    assert.match(txt, /Lấy mẫu vòng 2/);
-    
-    let btnSample = find(overlay, n => n.tagName === 'BUTTON' && n.textContent === 'Lấy mẫu vòng 2')[0];
-    confirmResult = false;
-    requests.length = 0;
-    await btnSample.listeners.click();
-    assert.equal(requests.length, 0);
-    
-    confirmResult = true;
-    refreshCount = 0;
-    await btnSample.listeners.click();
-    assert.equal(requests[0].method, 'POST');
-    assert.equal(requests[0].url, '/api/projects/1/workflow/cases/2/entry-qc/round2/sample');
-    assert.equal(refreshCount, 1);
-    
-    // (r2d) đang check dở (không có Chốt vòng 2)
-    routes = {
-        'GET /api/projects/1/workflow/cases/2/entry-qc': () => ({
-            status: 'ok', data: { 
-                gate: { blocked: false }, entry_qc_status: 'done', live: null, rounds: [{ round: 1, passed: true }], 
-                round2: { enabled: true, sampling: { sample_size: 2, population_count: 10, sample_rate_percent: 20, items: [
-                    { report_name: 'Rep 1', checked: false },
-                    { report_name: 'Rep 2', checked: true, checked_by_name: 'Admin', changed_field_count: 1, visible_field_count: 5 }
-                ] } }
-            }
-        })
-    };
-    body.replaceChildren();
-    await sandbox.openEntryQc(2, 'Box 10');
-    overlay = body.children[body.children.length - 1];
-    txt = text(overlay);
-    assert.match(txt, /Mẫu: 2\/10 phiếu \(tỷ lệ 20%\)/);
-    assert.match(txt, /Chưa check/);
-    assert.match(txt, /Đã check/);
-    assert.match(txt, /1\/5 trường sửa/);
-    assert.doesNotMatch(txt, /Chốt vòng 2/);
-    
-    // (r2e) đủ check chưa chốt
-    routes = {
-        'GET /api/projects/1/workflow/cases/2/entry-qc': () => ({
-            status: 'ok', data: { 
-                gate: { blocked: false }, entry_qc_status: 'done', live: null, rounds: [{ round: 1, passed: true }], 
-                round2: { enabled: true, sampling: { sample_size: 2, population_count: 10, sample_rate_percent: 20, items: [
-                    { report_name: 'Rep 1', checked: true, checked_by_name: 'Admin', changed_field_count: 0, visible_field_count: 5 },
-                    { report_name: 'Rep 2', checked: true, checked_by_name: 'Admin', changed_field_count: 1, visible_field_count: 5 }
-                ] } }
-            }
-        }),
-        'POST /api/projects/1/workflow/cases/2/entry-qc/round2': () => ({ status: 'ok', data: {} })
-    };
-    body.replaceChildren();
-    await sandbox.openEntryQc(2, 'Box 11');
-    overlay = body.children[body.children.length - 1];
-    txt = text(overlay);
-    assert.match(txt, /Chốt vòng 2/);
-    
-    let btnR2Chot = find(overlay, n => n.tagName === 'BUTTON' && n.textContent === 'Chốt vòng 2')[0];
-    confirmResult = false;
-    requests.length = 0;
-    await btnR2Chot.listeners.click();
-    assert.equal(requests.length, 0);
-    
-    confirmResult = true;
-    refreshCount = 0;
-    await btnR2Chot.listeners.click();
-    assert.equal(requests[0].method, 'POST');
-    assert.equal(requests[0].url, '/api/projects/1/workflow/cases/2/entry-qc/round2');
-    assert.equal(refreshCount, 1);
-    
-    // (r2f) vòng 2 không đạt chưa duyệt
-    routes = {
-        'GET /api/projects/1/workflow/cases/2/entry-qc': () => ({
-            status: 'ok', data: { 
-                gate: { blocked: false }, entry_qc_status: 'done', live: null, rounds: [{ round: 1, passed: true }, { round: 2, passed: false, rate_percent: 15, threshold_percent: 5 }], 
-                round2: { enabled: true, sampling: { sample_size: 2, population_count: 10, sample_rate_percent: 20, items: [] } }
-            }
-        }),
-        'POST /api/projects/1/workflow/cases/2/entry-qc/round2/resolve': () => ({ status: 'ok', data: {} })
-    };
-    body.replaceChildren();
-    await sandbox.openEntryQc(2, 'Box 12');
-    overlay = body.children[body.children.length - 1];
-    txt = text(overlay);
-    assert.match(txt, /Vòng 2: 15% \/ ngưỡng 5% - Không đạt/);
-    assert.match(txt, /Duyệt vòng 2 kèm lý do/);
-    assert.doesNotMatch(txt, /Chốt vòng 2/);
-    
-    let btnR2Duyet = find(overlay, n => n.tagName === 'BUTTON' && n.textContent === 'Duyệt vòng 2 kèm lý do')[0];
-    promptResult = '  duyet r2  ';
-    requests.length = 0;
-    refreshCount = 0;
-    await btnR2Duyet.listeners.click();
-    assert.equal(requests[0].method, 'POST');
-    assert.equal(requests[0].url, '/api/projects/1/workflow/cases/2/entry-qc/round2/resolve');
-    assert.equal(requests[0].body.reason, 'duyet r2');
-    assert.equal(refreshCount, 1);
-    
-    // (r2g) vòng 2 đã duyệt
-    routes = {
-        'GET /api/projects/1/workflow/cases/2/entry-qc': () => ({
-            status: 'ok', data: { 
-                gate: { blocked: false }, entry_qc_status: 'done', live: null, rounds: [{ round: 1, passed: true }, { round: 2, passed: false, resolution: 'approved', resolution_reason: 'OK r2' }], 
-                round2: { enabled: true, sampling: { sample_size: 2, population_count: 10, sample_rate_percent: 20, items: [] } }
-            }
-        })
-    };
-    body.replaceChildren();
-    await sandbox.openEntryQc(2, 'Box 13');
-    overlay = body.children[body.children.length - 1];
-    txt = text(overlay);
-    assert.match(txt, /Lý do: OK r2/);
-    assert.doesNotMatch(txt, /Duyệt vòng 2 kèm lý do/);
-    
-    // (r2h) vòng 2 đạt
-    routes = {
-        'GET /api/projects/1/workflow/cases/2/entry-qc': () => ({
-            status: 'ok', data: { 
-                gate: { blocked: false }, entry_qc_status: 'done', live: null, rounds: [{ round: 1, passed: true }, { round: 2, passed: true, rate_percent: 2, threshold_percent: 5 }], 
-                round2: { enabled: true, sampling: { sample_size: 2, population_count: 10, sample_rate_percent: 20, items: [] } }
-            }
-        })
-    };
-    body.replaceChildren();
-    await sandbox.openEntryQc(2, 'Box 14');
-    overlay = body.children[body.children.length - 1];
-    txt = text(overlay);
-    assert.match(txt, /Vòng 2: 2% \/ ngưỡng 5% - Đạt/);
-    assert.doesNotMatch(txt, /Duyệt vòng 2 kèm lý do/);
-
-    // (r2i) test openRound2Item
-    let reloadCalled = false;
-    const dummyReload = async () => { reloadCalled = true; };
-    createdUrls.length = 0;
-    revokedUrls.length = 0;
-    
-    routes = {
-        'GET /api/projects/1/workflow/cases/2/entry-qc/round2/items/99': () => ({
-            status: 'ok', data: {
-                submission_id: 99,
-                report_name: 'Phieu 99',
-                checked: false,
-                fields: [
-                    {name: 'f1', label: 'Field 1', type: 'text', value: 'old1'},
-                    {name: 'f2', label: 'Field 2', type: 'dropdown', options: ['A', 'B'], value: 'C'},
-                    {name: 'f3', label: 'Field 3', type: 'dropdown', options: ['X', 'Y'], value: 'Y'},
-                    {name: 'f4', label: 'Field 4', type: 'dropdown', options: ['1', '2'], value: null},
-                    {name: 'f5', label: 'Field 5', type: 'dropdown', options: ['M', 'N'], value: ''}
-                ],
-                pdf_url: '/api/pdf/99'
-            }
-        }),
-        'GET /api/pdf/99': () => { return { _status: 200, _body: 'pdf_blob_data', blob: async () => 'pdf_blob_data', ok: true }; },
-        'PUT /api/projects/1/workflow/cases/2/entry-qc/round2/items/99': () => ({ status: 'ok', data: {} })
-    };
-    
-    await sandbox.openRound2Item(1, 2, 99, dummyReload);
-    let r2Overlay = body.children[body.children.length - 1];
-    let r2Txt = text(r2Overlay);
-    assert.match(r2Txt, /Check vòng 2: Phieu 99/);
-    assert.match(r2Txt, /Field 1/);
-    assert.match(r2Txt, /Lưu kết quả check/);
-    assert.equal(createdUrls.length, 1);
-    
-    let iframe = find(r2Overlay, n => n.tagName === 'IFRAME')[0];
-    assert.ok(iframe.src.startsWith('blob:test-'));
-    
-    let inputs = find(r2Overlay, n => n.tagName === 'INPUT');
-    let selects = find(r2Overlay, n => n.tagName === 'SELECT');
-    assert.equal(inputs.length, 1);
-    assert.equal(selects.length, 4);
-    assert.equal(inputs[0].value, 'old1');
-    
-    assert.equal(selects[0].value, 'C');
-    assert.equal(selects[0].children[0].value, '');
-    assert.equal(selects[0].children.length, 4);
-    
-    assert.equal(selects[1].value, 'Y');
-    assert.equal(selects[1].children[0].value, '');
-    assert.equal(selects[1].children.length, 3);
-    
-    assert.equal(selects[2].value, '');
-    assert.equal(selects[2].children[0].value, '');
-    assert.equal(selects[2].children.length, 3);
-    
-    assert.equal(selects[3].value, '');
-    assert.equal(selects[3].children[0].value, '');
-    assert.equal(selects[3].children.length, 3);
-    
-    let btnSaveR2 = find(r2Overlay, n => n.tagName === 'BUTTON' && n.textContent === 'Lưu kết quả check')[0];
-    confirmResult = false;
-    requests.length = 0;
-    await btnSaveR2.listeners.click();
-    assert.equal(requests.length, 0);
-    
-    confirmResult = true;
-    refreshCount = 0;
-    await btnSaveR2.listeners.click();
-    assert.equal(requests.length, 1);
-    assert.equal(requests[0].method, 'PUT');
-    assert.deepEqual(requests[0].body, { data: { f1: 'old1', f2: 'C', f3: 'Y', f4: '', f5: '' } });
-    
-    requests.length = 0;
-    inputs[0].value = 'new1';
-    selects[1].value = 'X';
-    await btnSaveR2.listeners.click();
-    assert.equal(requests.length, 1);
-    assert.deepEqual(requests[0].body, { data: { f1: 'new1', f2: 'C', f3: 'X', f4: '', f5: '' } });
-    assert.equal(reloadCalled, true);
-    assert.equal(refreshCount, 2);
-    
-    assert.equal(revokedUrls.length, 2);
-    assert.equal(revokedUrls[0], iframe.src);
-    
-    routes = {
-        'GET /api/projects/1/workflow/cases/2/entry-qc/round2/items/100': () => ({
-            status: 'ok', data: {
-                submission_id: 100,
-                report_name: 'Phieu 100',
-                checked: true,
-                checked_by_name: 'Admin',
-                changed_field_count: 1,
-                visible_field_count: 2,
-                fields: [
-                    {name: 'f1', label: 'Field 1', type: 'text', value: 'old1'}
-                ],
-                pdf_url: '/api/pdf/100'
-            }
-        }),
-        'GET /api/pdf/100': () => { return { _status: 200, _body: 'pdf_blob_data', blob: async () => 'pdf_blob_data', ok: true }; }
-    };
-    
-    await sandbox.openRound2Item(1, 2, 100, dummyReload);
-    r2Overlay = body.children[body.children.length - 1];
-    r2Txt = text(r2Overlay);
-    assert.match(r2Txt, /Check vòng 2: Phieu 100/);
-    assert.match(r2Txt, /Đã check bởi Admin: 1\/2 trường sửa/);
-    assert.doesNotMatch(r2Txt, /Lưu kết quả check/);
-    inputs = find(r2Overlay, n => n.tagName === 'INPUT');
-    assert.equal(inputs[0].disabled, true);
-    
-    let btnCloseR2 = find(r2Overlay, n => n.tagName === 'BUTTON' && n.textContent === 'Đóng')[0];
-    await btnCloseR2.listeners.click();
-    assert.equal(revokedUrls.length, 3);
-    
-    routes = {
-        'GET /api/projects/1/workflow/cases/2/entry-qc/round2/items/101': () => ({
-            _status: 409, _body: { status: 'error', detail: { code: 'self_review', message: 'Không được tự check' } }
-        })
-    };
-    await sandbox.openRound2Item(1, 2, 101, dummyReload);
-    r2Overlay = body.children[body.children.length - 1];
-    r2Txt = text(r2Overlay);
-    assert.match(r2Txt, /Không được tự check/);
-    assert.doesNotMatch(r2Txt, /Lưu kết quả check/);
-    assert.equal(find(r2Overlay, n => n.tagName === 'INPUT').length, 0);
-
     // C3c: dùng ở index.html cho người kiểm tra không phải Admin.
     // (1) Không có WORKFLOW_STATUS_LABELS (project_workflow.js) -> nhãn dự phòng; vòng 1 vượt ngưỡng ->
     //     KHÔNG có nút "Duyệt kèm lý do", chỉ lời nhắc chờ Admin; giờ naive UTC hiện giờ Việt Nam.
@@ -616,7 +319,6 @@ async function runTest() {
                 entry_qc_status: 'done', live: null,
                 rounds: [{ round: 1, passed: false, rate_percent: 10, threshold_percent: 5,
                            created_at: '2026-10-07T07:29:58', created_by_name: 'Kiểm tra A' }],
-                round2: { enabled: true, sampling: null },
             }
         }),
     };

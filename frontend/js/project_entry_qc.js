@@ -120,7 +120,7 @@ async function openEntryQc(caseId, caseName) {
             data.rounds.forEach(r => {
                 const li = _entryQcElement('li', 'list-group-item');
                 const pText = r.passed ? 'Đạt' : 'Không đạt';
-                const mainStr = `Vòng ${r.round}: ${r.rate_percent}% / ngưỡng ${r.threshold_percent}% - ${pText}`;
+                const mainStr = `Kết quả: ${r.rate_percent}% / ngưỡng ${r.threshold_percent}% - ${pText}`;
                 
                 const mDiv = _entryQcElement('div', 'fw-bold', mainStr);
                 if (r.passed) mDiv.classList.add('text-success');
@@ -155,85 +155,8 @@ async function openEntryQc(caseId, caseName) {
             }
         }
         
-        // Vòng 2
-        const r2Div = _entryQcElement('div', 'card mb-3');
-        const r2Header = _entryQcElement('div', 'card-header fw-bold', 'Vòng 2 (Check chéo)');
-        const r2Body = _entryQcElement('div', 'card-body');
-        
         const round1 = (data.rounds || []).find(r => r.round === 1);
-        const round1Done = round1 && (round1.passed || round1.resolution);
-        const round2 = (data.rounds || []).find(r => r.round === 2);
-        
-        let canFinalizeRound2 = false;
-        let canResolveRound2 = false;
-        let canSampleRound2 = false;
-        
-        if (data.round2) {
-            if (!data.round2.enabled) {
-                r2Body.appendChild(_entryQcElement('div', 'text-muted', 'Dự án không bật Check vòng 2.'));
-            } else {
-                if (data.round2.sampling === null) {
-                    if (round1Done) {
-                        canSampleRound2 = true;
-                    } else {
-                        r2Body.appendChild(_entryQcElement('div', 'text-muted', 'Cần xong vòng 1 trước khi lấy mẫu.'));
-                    }
-                } else {
-                    const sample = data.round2.sampling;
-                    const items = sample.items || [];
-                    
-                    r2Body.appendChild(_entryQcElement('div', 'fw-bold mb-2', `Mẫu: ${sample.sample_size}/${sample.population_count} phiếu (tỷ lệ ${sample.sample_rate_percent}%)`));
-                    
-                    if (items.length > 0) {
-                        const table = _entryQcElement('table', 'table table-sm table-bordered');
-                        const thead = _entryQcElement('thead', 'table-light');
-                        const htr = _entryQcElement('tr', '');
-                        ['Tên biên bản', 'Trạng thái', 'Người check', 'Trường sửa', 'Thao tác'].forEach(t => htr.appendChild(_entryQcElement('th', '', t)));
-                        thead.appendChild(htr);
-                        
-                        const tbody = _entryQcElement('tbody', '');
-                        let allChecked = true;
-                        
-                        items.forEach(item => {
-                            const tr = _entryQcElement('tr', '');
-                            tr.appendChild(_entryQcElement('td', '', item.report_name));
-                            if (item.checked === true) {
-                                tr.appendChild(_entryQcElement('td', 'text-success', 'Đã check'));
-                                tr.appendChild(_entryQcElement('td', '', item.checked_by_name || '—'));
-                                tr.appendChild(_entryQcElement('td', '', `${item.changed_field_count}/${item.visible_field_count} trường sửa`));
-                            } else {
-                                allChecked = false;
-                                tr.appendChild(_entryQcElement('td', 'text-warning', 'Chưa check'));
-                                tr.appendChild(_entryQcElement('td', '', '—'));
-                                tr.appendChild(_entryQcElement('td', '', '—'));
-                            }
-                            
-                            const tdAction = _entryQcElement('td', '');
-                            const btnAction = _entryQcElement('button', 'btn btn-sm btn-outline-primary', item.checked ? 'Xem' : 'Check');
-                            btnAction.addEventListener('click', () => openRound2Item(projectId, caseId, item.submission_id, render));
-                            tdAction.appendChild(btnAction);
-                            tr.appendChild(tdAction);
-                            
-                            tbody.appendChild(tr);
-                        });
-                        
-                        table.append(thead, tbody);
-                        r2Body.appendChild(table);
-                        
-                        if (allChecked && !round2) {
-                            canFinalizeRound2 = true;
-                        }
-                    }
-                }
-            }
-            r2Div.append(r2Header, r2Body);
-            contentBox.appendChild(r2Div);
-            
-            if (round2 && round2.passed === false && !round2.resolution) {
-                canResolveRound2 = true;
-            }
-        }
-        
+
         // 5. Buttons (footer)
         footer.replaceChildren();
         
@@ -243,9 +166,9 @@ async function openEntryQc(caseId, caseName) {
         
         
         if (data.entry_qc_status === 'done' && !round1) {
-            const chotBtn = _entryQcElement('button', 'btn btn-primary ms-2', 'Chốt vòng 1');
+            const chotBtn = _entryQcElement('button', 'btn btn-primary ms-2', 'Chốt kết quả');
             chotBtn.addEventListener('click', async () => {
-                if (!window.confirm(`Chốt kết quả vòng 1 cho hộp ${caseName}? Sau khi chốt không sửa được.`)) return;
+                if (!window.confirm(`Chốt kết quả Check nhập liệu cho hộp ${caseName}? Sau khi chốt không sửa được.`)) return;
                 chotBtn.disabled = true;
                 const r = await authFetch(`/api/projects/${projectId}/workflow/cases/${caseId}/entry-qc/round1`, { method: 'POST' });
                 if (!r) {
@@ -265,7 +188,7 @@ async function openEntryQc(caseId, caseName) {
             footer.appendChild(chotBtn);
         }
         
-        const waitingAdmin = (round1 && round1.passed === false && !round1.resolution) || canResolveRound2;
+        const waitingAdmin = round1 && round1.passed === false && !round1.resolution;
         if (waitingAdmin && !_entryQcIsAdmin()) {
             footer.appendChild(_entryQcElement('span', 'text-muted small me-auto', 'Hộp vượt ngưỡng lỗi: chờ Admin duyệt kèm lý do.'));
         }
@@ -303,86 +226,6 @@ async function openEntryQc(caseId, caseName) {
             });
             footer.appendChild(resolveBtn);
         }
-        
-        if (canSampleRound2) {
-            const sampleBtn = _entryQcElement('button', 'btn btn-primary ms-2', 'Lấy mẫu vòng 2');
-            sampleBtn.addEventListener('click', async () => {
-                if (!window.confirm('Lấy mẫu ngẫu nhiên cho vòng 2? Sau khi lấy không đổi được.')) return;
-                sampleBtn.disabled = true;
-                const r = await authFetch(`/api/projects/${projectId}/workflow/cases/${caseId}/entry-qc/round2/sample`, { method: 'POST' });
-                if (!r) {
-                    sampleBtn.disabled = false;
-                    return;
-                }
-                const rData = await r.json().catch(() => ({}));
-                if (!r.ok || rData.status !== 'ok') {
-                    errorBox.textContent = scanSubmitErrorText(rData, 'Lỗi khi lấy mẫu.');
-                    errorBox.classList.remove('d-none');
-                    sampleBtn.disabled = false;
-                } else {
-                    await render();
-                    if (typeof refreshProjectWorkflow === 'function') refreshProjectWorkflow();
-                }
-            });
-            footer.appendChild(sampleBtn);
-        }
-        
-        if (canFinalizeRound2) {
-            const r2ChotBtn = _entryQcElement('button', 'btn btn-primary ms-2', 'Chốt vòng 2');
-            r2ChotBtn.addEventListener('click', async () => {
-                if (!window.confirm('Chốt kết quả vòng 2?')) return;
-                r2ChotBtn.disabled = true;
-                const r = await authFetch(`/api/projects/${projectId}/workflow/cases/${caseId}/entry-qc/round2`, { method: 'POST' });
-                if (!r) {
-                    r2ChotBtn.disabled = false;
-                    return;
-                }
-                const rData = await r.json().catch(() => ({}));
-                if (!r.ok || rData.status !== 'ok') {
-                    errorBox.textContent = scanSubmitErrorText(rData, 'Lỗi khi chốt.');
-                    errorBox.classList.remove('d-none');
-                    r2ChotBtn.disabled = false;
-                } else {
-                    await render();
-                    if (typeof refreshProjectWorkflow === 'function') refreshProjectWorkflow();
-                }
-            });
-            footer.appendChild(r2ChotBtn);
-        }
-        
-        if (canResolveRound2 && _entryQcIsAdmin()) {
-            const r2ResolveBtn = _entryQcElement('button', 'btn btn-warning ms-2', 'Duyệt vòng 2 kèm lý do');
-            r2ResolveBtn.addEventListener('click', async () => {
-                let reason = window.prompt('Nhập lý do duyệt:');
-                if (reason === null) return;
-                reason = reason.trim();
-                if (!reason) return;
-                if (reason.length > 500) {
-                    window.alert('Lý do quá dài (tối đa 500 ký tự).');
-                    return;
-                }
-                r2ResolveBtn.disabled = true;
-                const r = await authFetch(`/api/projects/${projectId}/workflow/cases/${caseId}/entry-qc/round2/resolve`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ reason })
-                });
-                if (!r) {
-                    r2ResolveBtn.disabled = false;
-                    return;
-                }
-                const rData = await r.json().catch(() => ({}));
-                if (!r.ok || rData.status !== 'ok') {
-                    errorBox.textContent = scanSubmitErrorText(rData, 'Lỗi khi duyệt.');
-                    errorBox.classList.remove('d-none');
-                    r2ResolveBtn.disabled = false;
-                } else {
-                    await render();
-                    if (typeof refreshProjectWorkflow === 'function') refreshProjectWorkflow();
-                }
-            });
-            footer.appendChild(r2ResolveBtn);
-        }
     }
     
     content.append(header, bodyContainer, footer);
@@ -391,160 +234,4 @@ async function openEntryQc(caseId, caseName) {
     document.body.appendChild(overlay);
     
     await render();
-}
-
-async function openRound2Item(projectId, caseId, submissionId, reload) {
-    const overlay = _entryQcElement('div', 'modal text-dark');
-    overlay.style.display = 'block';
-    overlay.style.backgroundColor = 'rgba(0,0,0,0.5)';
-    overlay.style.zIndex = '1060';
-    
-    const dialog = _entryQcElement('div', 'modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable');
-    const content = _entryQcElement('div', 'modal-content');
-    
-    const header = _entryQcElement('div', 'modal-header');
-    const title = _entryQcElement('h5', 'modal-title', 'Đang tải...');
-    const closeBtn = _entryQcElement('button', 'btn-close');
-    header.append(title, closeBtn);
-    
-    const bodyContainer = _entryQcElement('div', 'modal-body');
-    const errorBox = _entryQcElement('div', 'alert alert-danger d-none');
-    bodyContainer.appendChild(errorBox);
-    
-    const row = _entryQcElement('div', 'row d-none');
-    const colLeft = _entryQcElement('div', 'col-md-6');
-    const colRight = _entryQcElement('div', 'col-md-6');
-    row.append(colLeft, colRight);
-    bodyContainer.appendChild(row);
-    
-    const footer = _entryQcElement('div', 'modal-footer');
-    const closeBtn2 = _entryQcElement('button', 'btn btn-secondary', 'Đóng');
-    footer.appendChild(closeBtn2);
-    
-    let objectUrl = null;
-    const closeOverlay = () => {
-        if (objectUrl) URL.revokeObjectURL(objectUrl);
-        overlay.remove();
-    };
-    closeBtn.addEventListener('click', closeOverlay);
-    closeBtn2.addEventListener('click', closeOverlay);
-    
-    content.append(header, bodyContainer, footer);
-    dialog.appendChild(content);
-    overlay.appendChild(dialog);
-    document.body.appendChild(overlay);
-    
-    const res = await authFetch(`/api/projects/${projectId}/workflow/cases/${caseId}/entry-qc/round2/items/${submissionId}`);
-    if (!res) {
-        title.textContent = 'Lỗi';
-        return;
-    }
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || data.status !== 'ok') {
-        title.textContent = 'Không thể xem phiếu';
-        errorBox.textContent = scanSubmitErrorText(data, 'Lỗi tải phiếu.');
-        errorBox.classList.remove('d-none');
-        return;
-    }
-    
-    const item = data.data;
-    title.textContent = `Check vòng 2: ${item.report_name}`;
-    row.classList.remove('d-none');
-    
-    const pdfRes = await authFetch(item.pdf_url);
-    if (!pdfRes || !pdfRes.ok) {
-        colLeft.appendChild(_entryQcElement('div', 'alert alert-warning', 'Không mở được PDF.'));
-    } else {
-        const blob = await pdfRes.blob();
-        objectUrl = URL.createObjectURL(blob);
-        const iframe = _entryQcElement('iframe', 'w-100 h-100');
-        iframe.style.minHeight = '500px';
-        iframe.src = objectUrl;
-        colLeft.appendChild(iframe);
-    }
-    
-    const form = _entryQcElement('div', '');
-    if (item.checked) {
-        const infoDiv = _entryQcElement('div', 'alert alert-info', `Đã check bởi ${item.checked_by_name}: ${item.changed_field_count}/${item.visible_field_count} trường sửa`);
-        form.appendChild(infoDiv);
-    }
-    
-    const inputs = {};
-    item.fields.forEach(f => {
-        const grp = _entryQcElement('div', 'mb-2');
-        grp.appendChild(_entryQcElement('label', 'form-label fw-bold', f.label || f.name));
-        
-        let input;
-        if (f.type === 'dropdown') {
-            input = _entryQcElement('select', 'form-select');
-            const emptyOpt = _entryQcElement('option', '', '— Chưa chọn —');
-            emptyOpt.value = '';
-            input.appendChild(emptyOpt);
-            
-            let found = false;
-            (f.options || []).forEach(opt => {
-                const o = _entryQcElement('option', '', opt);
-                o.value = opt;
-                if (opt === f.value) {
-                    o.selected = true;
-                    found = true;
-                }
-                input.appendChild(o);
-            });
-            if (f.value !== null && f.value !== undefined && f.value !== '' && !found) {
-                const o = _entryQcElement('option', '', f.value);
-                o.value = f.value;
-                o.selected = true;
-                input.appendChild(o);
-            }
-            if (!f.value) emptyOpt.selected = true;
-        } else {
-            input = _entryQcElement('input', 'form-control');
-            input.type = 'text';
-            input.value = (f.value !== null && f.value !== undefined) ? f.value : '';
-        }
-        
-        if (item.checked) input.disabled = true;
-        
-        grp.appendChild(input);
-        form.appendChild(grp);
-        inputs[f.name] = input;
-    });
-    colRight.appendChild(form);
-    
-    if (!item.checked) {
-        const saveBtn = _entryQcElement('button', 'btn btn-primary', 'Lưu kết quả check');
-        saveBtn.addEventListener('click', async () => {
-            if (!window.confirm('Lưu kết quả check phiếu này? Sau khi lưu không sửa được.')) return;
-            
-            saveBtn.disabled = true;
-            errorBox.classList.add('d-none');
-            
-            const payload = { data: {} };
-            for (const [name, el] of Object.entries(inputs)) {
-                payload.data[name] = el.value;
-            }
-            
-            const r = await authFetch(`/api/projects/${projectId}/workflow/cases/${caseId}/entry-qc/round2/items/${submissionId}`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            });
-            if (!r) {
-                saveBtn.disabled = false;
-                return;
-            }
-            const rData = await r.json().catch(() => ({}));
-            if (!r.ok || rData.status !== 'ok') {
-                errorBox.textContent = scanSubmitErrorText(rData, 'Lỗi khi lưu.');
-                errorBox.classList.remove('d-none');
-                saveBtn.disabled = false;
-            } else {
-                closeOverlay();
-                await reload();
-                if (typeof refreshProjectWorkflow === 'function') refreshProjectWorkflow();
-            }
-        });
-        footer.insertBefore(saveBtn, closeBtn2);
-    }
 }

@@ -105,11 +105,8 @@ const STATUS_LABELS = {
     done: "Xong",
     
     // entry_qc gate codes
-    entry_qc_not_finalized: "Chưa chốt vòng 1",
-    entry_qc_failed: "Vòng 1 vượt ngưỡng, chờ Admin duyệt",
-    entry_qc_round2_required: "Cần lấy mẫu vòng 2",
-    entry_qc_round2_pending: "Vòng 2 chưa chốt",
-    entry_qc_round2_failed: "Vòng 2 vượt ngưỡng, chờ Admin duyệt"
+    entry_qc_not_finalized: "Chưa chốt Check nhập",
+    entry_qc_failed: "Check nhập vượt ngưỡng, chờ Admin duyệt",
 };
 
 function renderMyWorkTable(items) {

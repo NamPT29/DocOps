@@ -3,10 +3,8 @@ from server.models import (
     ProjectDocumentAsset,
     Submission,
     SubmissionQualityAssessment,
-    ProjectReportUnit,
-    Project,
 )
-from server.models_entry_qc import CaseEntryQcResult, CaseEntryQcSampling, CaseEntryQcSampleItem
+from server.models_entry_qc import CaseEntryQcResult
 from server.repositories.workflow_repository import WorkflowRepository
 
 
@@ -73,93 +71,3 @@ class EntryQcRepository:
             .first()
         )
         return row is not None
-
-    def get_completed_submissions(self, project_id, case_id):
-        return (
-            self.session.query(Submission)
-            .join(ProjectDocumentAsset, ProjectDocumentAsset.assigned_document_id == Submission.assigned_document_id)
-            .filter(
-                ProjectDocumentAsset.project_id == project_id,
-                ProjectDocumentAsset.case_id == case_id,
-                Submission.status == 'completed'
-            )
-            .order_by(Submission.id)
-            .all()
-        )
-
-    def add_sampling(self, sampling: CaseEntryQcSampling) -> CaseEntryQcSampling:
-        self.session.add(sampling)
-        return sampling
-
-    def add_sample_items(self, items: list[CaseEntryQcSampleItem]):
-        self.session.add_all(items)
-
-    def get_sampling(self, case_id: int, round_num: int) -> CaseEntryQcSampling | None:
-        return (
-            self.session.query(CaseEntryQcSampling)
-            .filter(
-                CaseEntryQcSampling.case_id == case_id,
-                CaseEntryQcSampling.round == round_num
-            )
-            .first()
-        )
-
-    def get_sample_items_with_info(self, sampling_id: int):
-        return (
-            self.session.query(
-                CaseEntryQcSampleItem,
-                ProjectReportUnit.display_name.label("report_name")
-            )
-            .join(Submission, Submission.id == CaseEntryQcSampleItem.submission_id)
-            .join(ProjectDocumentAsset, ProjectDocumentAsset.assigned_document_id == Submission.assigned_document_id)
-            .join(ProjectReportUnit, ProjectReportUnit.id == ProjectDocumentAsset.report_unit_id)
-            .filter(CaseEntryQcSampleItem.sampling_id == sampling_id)
-            .order_by(CaseEntryQcSampleItem.id)
-            .all()
-        )
-
-    def get_sample_item_for_update(self, case_id: int, round_num: int, submission_id: int) -> CaseEntryQcSampleItem | None:
-        return (
-            self.session.query(CaseEntryQcSampleItem)
-            .join(CaseEntryQcSampling, CaseEntryQcSampling.id == CaseEntryQcSampleItem.sampling_id)
-            .filter(
-                CaseEntryQcSampling.case_id == case_id,
-                CaseEntryQcSampling.round == round_num,
-                CaseEntryQcSampleItem.submission_id == submission_id
-            )
-            .with_for_update()
-            .first()
-        )
-
-    def get_submission(self, submission_id: int) -> Submission | None:
-        return self.session.get(Submission, submission_id)
-
-    def get_quality_assessment(self, submission_id: int):
-        from server.models import SubmissionQualityAssessment
-        return self.session.query(SubmissionQualityAssessment).filter_by(submission_id=submission_id).first()
-
-    def get_sample_items(self, sampling_id: int) -> list[CaseEntryQcSampleItem]:
-        return self.session.query(CaseEntryQcSampleItem).filter_by(sampling_id=sampling_id).all()
-
-    def get_sample_item(self, case_id: int, round_num: int, submission_id: int) -> CaseEntryQcSampleItem | None:
-        return (
-            self.session.query(CaseEntryQcSampleItem)
-            .join(CaseEntryQcSampling, CaseEntryQcSampling.id == CaseEntryQcSampleItem.sampling_id)
-            .filter(
-                CaseEntryQcSampling.case_id == case_id,
-                CaseEntryQcSampling.round == round_num,
-                CaseEntryQcSampleItem.submission_id == submission_id
-            )
-            .first()
-        )
-
-    def get_project(self, project_id: int):
-        return self.session.get(Project, project_id)
-
-    def get_report_name(self, assigned_document_id: int) -> str:
-        asset = self.session.query(ProjectDocumentAsset).filter_by(assigned_document_id=assigned_document_id).first()
-        if asset and asset.report_unit_id:
-            unit = self.session.get(ProjectReportUnit, asset.report_unit_id)
-            if unit:
-                return unit.display_name
-        return "Unknown"

@@ -207,7 +207,7 @@ async function runTests() {
         assert.deepEqual(table[0].cells.slice(0, 3), ['Hộp 1', 'Chỉnh lý', 'Chờ']);
         assert.deepEqual(table[2].cells.slice(0, 3), ['Hộp 3', 'Scan', 'Bị trả lại']);
         assert.deepEqual(table[5].cells.slice(0, 3), ['Hộp 6', 'Check scan', 'Đang làm']);
-        assert.deepEqual(table[6].cells.slice(0, 3), ['Hộp 8', 'Check nhập', 'Chưa chốt vòng 1']);
+        assert.deepEqual(table[6].cells.slice(0, 3), ['Hộp 8', 'Check nhập', 'Chưa chốt Check nhập']);
     }
     // Người chỉ làm quy trình: hiện lại thanh tab, ẩn thông báo "chưa phân công", mở luôn tab này;
     // auth.js ẩn lại thanh tab sau đó thì applyMyWorkVisibility hiện lại.
