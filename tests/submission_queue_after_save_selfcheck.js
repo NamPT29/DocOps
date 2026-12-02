@@ -95,8 +95,8 @@ vm.runInContext(`
 
     const employeeHtml = fs.readFileSync('frontend/index.html', 'utf8');
     const adminHtml = fs.readFileSync('frontend/admin.html', 'utf8');
-    assert(employeeHtml.includes('js/submission.js?v=100.09'));
-    assert(adminHtml.includes('js/submission.js?v=100.09'));
+    assert(employeeHtml.includes('js/submission.js?v=100.10'));
+    assert(adminHtml.includes('js/submission.js?v=100.10'));
     console.log('Submission queue after save self-check: OK');
 })().catch(error => {
     console.error(error);

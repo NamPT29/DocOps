@@ -1138,6 +1138,8 @@ async function editSubmission(id, isCopied = false) {
     // Set editing state
     currentEditingId = id;
     isEditingFromList = true;
+    // Bản trước có thể đã khóa các ô (chờ người nhập xác nhận, kiểm duyệt); mở khóa rồi mới áp quy tắc của bản này.
+    if (typeof restoreEditableForm === 'function') restoreEditableForm();
 
     // Handle readonly state
     const actionBtns = document.getElementById('actionButtonsRow');

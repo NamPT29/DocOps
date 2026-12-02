@@ -305,8 +305,22 @@ async function submitData(targetStatus = 'draft') {
     }
 }
 
+// Đưa form về trạng thái nhập bình thường: bản "Chờ người nhập xác nhận" hay bản kiểm duyệt khóa các ô
+// và ẩn nút; thoát bản đó hoặc mở bản khác phải mở khóa lại, nếu không tệp kế tiếp không gõ được.
+function restoreEditableForm() {
+    document.querySelectorAll('#dataForm input, #dataForm textarea, #dataForm select').forEach(input => {
+        input.disabled = false;
+    });
+    document.querySelectorAll('.clear-category-btn').forEach(button => button.classList.remove('d-none'));
+    const pdfLinkButton = document.getElementById('pdfLinkBtn');
+    if (pdfLinkButton) pdfLinkButton.classList.remove('d-none');
+    window.inputCorrectionMode = false;
+    window.inputCorrectionFields = [];
+}
+
 function cancelEdit() {
     if (typeof stopSubmissionView === 'function') stopSubmissionView();
+    restoreEditableForm();
     currentEditingId = null;
     // Form bị xóa trắng: file kế tiếp phải nạp lại bìa của thư mục.
     window.coverFormScope = undefined;

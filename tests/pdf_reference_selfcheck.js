@@ -199,6 +199,20 @@ assert.equal(uploadedFilesQueue.length, 2, 'Xem lại hồ sơ phải gộp bả
 assert.equal(uploadedFilesQueue[1].relative_path, 'tlm/001/0002/001.pdf');
 assert.equal(iframeCurrentIndex, 1);
 
+// Dự án theo hộp: hai hồ sơ trong cùng hộp (cùng folder_group) đều có "1.pdf"; mở bản của hồ sơ 1
+// không được coi tệp của hồ sơ 2 là trùng rồi xóa khỏi danh sách (TG14).
+uploadedFilesQueue = [
+    { name: '1.pdf', uuid: 'u-hs1', url: '/api/files/u-hs1', relative_path: '3/1/1.pdf', folder_group: 'project/1/3' },
+    { name: '1.pdf', uuid: 'u-hs2', url: '/api/files/u-hs2', relative_path: '3/2/1.pdf', folder_group: 'project/1/3' },
+];
+addFileToQueueAndSelect('1.pdf', 'u-hs1', '/api/files/u-hs1', {
+    relative_path: '3/1/1.pdf',
+    folder_group: 'project/1/3',
+});
+assert.deepEqual(Array.from(uploadedFilesQueue, file => file.relative_path), ['3/1/1.pdf', '3/2/1.pdf'],
+    'tệp cùng tên ở hồ sơ khác không bị xóa');
+assert.equal(iframeCurrentIndex, 0);
+
 const pathInput = {
     value: '',
     dispatchEvent() {},

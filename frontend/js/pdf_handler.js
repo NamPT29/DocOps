@@ -697,8 +697,11 @@ function addFileToQueueAndSelect(attachedPdf, attachedPdfUuid, attachedPdfUrl, m
             (attachedPdfUuid && file.uuid === attachedPdfUuid)
             || normalizePdfUrl(file.url) === normalizedResolvedUrl
             || (targetRelativePath && normalizeQueuePath(file.relative_path) === targetRelativePath)
+            // Cùng hộp + cùng tên chỉ dùng khi thiếu đường dẫn: hai hồ sơ trong một hộp có thể cùng
+            // có "1.pdf", coi là trùng sẽ xóa nhầm tệp của hồ sơ kia khỏi danh sách.
             || (
                 targetFolderPath
+                && !(targetRelativePath && normalizeQueuePath(file.relative_path))
                 && normalizeQueuePath(file.folder_group) === targetFolderPath
                 && getQueueDocumentName(file) === targetDocumentName
             )
