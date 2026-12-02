@@ -1,6 +1,12 @@
 (() => {
     'use strict';
 
+    // Thay trang hiện tại trong lịch sử: Back không quay lại trang đăng nhập hay trang vừa chuyển hướng.
+    function navigateReplace(url) {
+        if (typeof window.location.replace === 'function') window.location.replace(url);
+        else window.location.href = url;
+    }
+
     // Immediate auth check prevents protected-page flicker before app startup.
     const token = localStorage.getItem('token');
     const userStr = localStorage.getItem('user');
@@ -10,11 +16,11 @@
     const isAdminInputMode = urlParams.get('mode') === 'input';
     let isAdmin = false;
     if (!token || !userStr) {
-        window.location.href = '/login.html';
+        navigateReplace('/login.html');
     } else {
         isAdmin = JSON.parse(userStr).role === 'admin';
         if (isAdmin && !hasCheckId && !isAdminInputMode) {
-            window.location.href = '/admin.html';
+            navigateReplace('/admin.html');
         }
     }
 

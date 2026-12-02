@@ -1,3 +1,9 @@
+// Thay trang hiện tại trong lịch sử: Back không quay lại trang đăng nhập hay trang vừa chuyển hướng.
+function navigateReplace(url) {
+    if (typeof window.location.replace === 'function') window.location.replace(url);
+    else window.location.href = url;
+}
+
 function showLoginError(message) {
     const error = document.getElementById('loginError');
     if (!error) return;
@@ -46,7 +52,7 @@ async function doLogin() {
             if (Number.isFinite(closeGraceSeconds) && closeGraceSeconds > 0) {
                 localStorage.setItem('sessionCloseGraceSeconds', String(closeGraceSeconds));
             }
-            window.location.href = data.user.role === 'admin' ? '/admin.html' : '/index.html';
+            navigateReplace(data.user.role === 'admin' ? '/admin.html' : '/index.html');
             return;
         }
         showLoginError(data.message || data.detail || 'Không thể đăng nhập');

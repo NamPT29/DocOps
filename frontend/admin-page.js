@@ -69,13 +69,13 @@ async function initializeAdminPage() {
     const token = localStorage.getItem('token');
     const userStr = localStorage.getItem('user');
     if (!token || !userStr) {
-        window.location.href = '/login.html';
+        navigateReplace('/login.html');
         return;
     }
 
     const user = JSON.parse(userStr);
     if (user.role !== 'admin') {
-        window.location.href = '/index.html';
+        navigateReplace('/index.html');
         return;
     }
 

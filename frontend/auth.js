@@ -1,3 +1,9 @@
+// Thay trang hiện tại trong lịch sử: Back không quay lại trang đăng nhập hay trang vừa chuyển hướng.
+function navigateReplace(url) {
+    if (typeof window.location.replace === 'function') window.location.replace(url);
+    else window.location.href = url;
+}
+
 let currentUser = null;
 let currentToken = null;
 let adminUserData = [];
@@ -67,7 +73,7 @@ function expireLocalSession(message = 'Phiên đăng nhập đã hết hạn. Vu
     if (explicitLogoutInProgress) return;
     clearLocalSession(message);
     if (!window.location.pathname.includes('login.html')) {
-        window.location.href = '/login.html';
+        navigateReplace('/login.html');
     }
 }
 
@@ -250,7 +256,7 @@ function checkAuth() {
     } else {
         // Redirect to login if not already on login
         if (!window.location.pathname.includes('login.html')) {
-            window.location.href = '/login.html';
+            navigateReplace('/login.html');
         }
     }
 }
@@ -372,9 +378,9 @@ async function doLogin() {
             localStorage.setItem('sessionLastActivityAt', String(Date.now()));
             persistSessionPolicy(data);
             if (data.user.role === 'admin') {
-                window.location.href = '/admin.html';
+                navigateReplace('/admin.html');
             } else {
-                window.location.href = '/index.html';
+                navigateReplace('/index.html');
             }
         } else {
             document.getElementById('loginError').innerText = data.message;
@@ -416,7 +422,7 @@ function doLogout() {
     localStorage.removeItem('sessionLastActivityAt');
     localStorage.removeItem('sessionIdleTimeoutMinutes');
     localStorage.removeItem('sessionCloseGraceSeconds');
-    window.location.href = '/login.html';
+    navigateReplace('/login.html');
 }
 
 async function authFetch(url, options = {}) {
