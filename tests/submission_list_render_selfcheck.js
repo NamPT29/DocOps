@@ -128,10 +128,34 @@ vm.runInContext(fs.readFileSync('frontend/js/admin_panel.js', 'utf8'), sandbox, 
     const folderRows = tableBody.children.filter(child => child.className === 'submission-folder-row');
     const titleOf = folderRow => folderRow.children[1].children.map(child => child.textContent).join('|');
     assert.deepEqual(folderRows.map(titleOf), [
-        '|001 / 0002|2 bản nhập · 1 bản nháp chưa nộp',
-        '|001 / 0010|2 bản nhập · 2 bản nháp chưa nộp',
-        '|Không liên kết PDF|1 bản nhập · 1 bản nháp chưa nộp',
+        '||001 / 0002|2 bản nhập · 1 bản nháp chưa nộp',
+        '||001 / 0010|2 bản nhập · 2 bản nháp chưa nộp',
+        '||Không liên kết PDF|1 bản nhập · 1 bản nháp chưa nộp',
     ]);
+    // Mặc định thu gọn: chỉ thấy dòng folder, các bản nhập bị ẩn; mũi tên chỉ sang phải.
+    const fileRows = () => tableBody.children.filter(child => child.className !== 'submission-folder-row');
+    const hidden = child => child.classList.contains('d-none');
+    assert.equal(fileRows().every(hidden), true, 'mặc định chỉ hiện dòng folder');
+    const chevronOf = folderRow => folderRow.children[1].children[0].className;
+    assert.match(chevronOf(folderRows[0]), /fa-chevron-right/);
+    assert.equal(folderRows[0].attributes['aria-expanded'], 'false');
+    // Bấm tên folder (ô thứ hai, không phải ô chọn) mở đúng các bản của folder đó.
+    const toggleCell = folderRows[0].children[1];
+    assert.equal(toggleCell.dataset.adminGeneratedAction, 'toggle-submission-folder-open');
+    assert.equal(toggleCell.dataset.folder, '001/0002');
+    sandbox.toggleSubmissionFolderOpen('001/0002');
+    const visibleIds = () => fileRows().filter(child => !hidden(child))
+        .map(child => Number(/data-submission-id="(\d+)"/.exec(child.innerHTML)[1]));
+    assert.deepEqual(visibleIds(), [4, 2]);
+    assert.match(chevronOf(folderRows[0]), /fa-chevron-down/);
+    assert.equal(folderRows[0].attributes['aria-expanded'], 'true');
+    // Bảng tải lại (sau khi lưu, nộp, xóa) vẫn giữ folder đang mở.
+    tableBody.children = [];
+    await sandbox.fetchSubmissions();
+    assert.deepEqual(visibleIds(), [4, 2]);
+    // Bấm lần nữa thì thu gọn.
+    sandbox.toggleSubmissionFolderOpen('001/0002');
+    assert.deepEqual(visibleIds(), []);
     const order = tableBody.children
         .filter(child => child.className !== 'submission-folder-row')
         .map(child => Number(/data-submission-id="(\d+)"/.exec(child.innerHTML)[1]));

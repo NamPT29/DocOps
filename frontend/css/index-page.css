@@ -370,3 +370,12 @@ label[for="reviewConfirmCheckbox"] {
     padding-top: 0.55rem;
     padding-bottom: 0.55rem;
 }
+
+#submissionsTableBody .submission-folder-toggle {
+    cursor: pointer;
+    user-select: none;
+}
+
+#submissionsTableBody .submission-folder-row:hover > td {
+    background: var(--app-primary-subtle, #e8eef7);
+}

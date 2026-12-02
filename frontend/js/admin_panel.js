@@ -155,9 +155,31 @@ function sortSubmissionsByFolder(list) {
         .map(item => item.sub);
 }
 
+// Folder đang mở trong bảng "Hồ sơ đã nhập"; mặc định thu gọn, giữ trạng thái khi bảng tải lại.
+const expandedSubmissionFolders = new Set();
+
+function setSubmissionFolderChevron(folderRow, open) {
+    const chevron = folderRow?.children?.[1]?.children?.[0];
+    if (chevron) chevron.className = `fas ${open ? 'fa-chevron-down' : 'fa-chevron-right'} submission-folder-chevron me-2`;
+    if (typeof folderRow?.setAttribute === 'function') folderRow.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+
+function toggleSubmissionFolderOpen(folder) {
+    const open = !expandedSubmissionFolders.has(folder);
+    if (open) expandedSubmissionFolders.add(folder);
+    else expandedSubmissionFolders.delete(folder);
+    const tbody = document.getElementById('submissionsTableBody');
+    Array.from(tbody?.children || []).forEach(row => {
+        if (row.dataset?.submissionFolder !== folder) return;
+        if (String(row.className || '').includes('submission-folder-row')) setSubmissionFolderChevron(row, open);
+        else row.classList.toggle('d-none', !open);
+    });
+}
+
 function buildSubmissionFolderRow(folder, subs) {
     const tr = document.createElement('tr');
     tr.className = 'submission-folder-row';
+    tr.dataset.submissionFolder = folder;
     const checkCell = document.createElement('td');
     checkCell.className = 'text-center';
     const draftIds = subs.filter(sub => sub.status === 'draft').map(sub => Number(sub.id));
@@ -173,6 +195,13 @@ function buildSubmissionFolderRow(folder, subs) {
     }
     const titleCell = document.createElement('td');
     titleCell.colSpan = 8;
+    // Bấm vào tên folder để mở/thu gọn các bản nhập của folder (ô chọn ở cột đầu không bị ảnh hưởng).
+    titleCell.className = 'submission-folder-toggle';
+    titleCell.dataset.adminGeneratedAction = 'toggle-submission-folder-open';
+    titleCell.dataset.folder = folder;
+    titleCell.title = 'Bấm để mở hoặc thu gọn các bản nhập của folder';
+    const chevron = document.createElement('i');
+    titleCell.appendChild(chevron);
     const icon = document.createElement('i');
     icon.className = 'fas fa-folder-open text-warning me-2';
     const name = document.createElement('span');
@@ -186,6 +215,7 @@ function buildSubmissionFolderRow(folder, subs) {
     titleCell.appendChild(count);
     tr.appendChild(checkCell);
     tr.appendChild(titleCell);
+    setSubmissionFolderChevron(tr, expandedSubmissionFolders.has(folder));
     return tr;
 }
 
@@ -266,6 +296,10 @@ async function fetchSubmissions(page = 1) {
             ));
         }
         const tr = document.createElement('tr');
+        if (groupByFolder) {
+            tr.dataset.submissionFolder = currentFolder;
+            if (!expandedSubmissionFolders.has(currentFolder)) tr.classList.add('d-none');
+        }
         const safeId = Number(sub.id);
         const safeCreatedAt = escapeHTML(sub.created_at);
         const safeTemplate = escapeHTML(sub.template);
@@ -1229,6 +1263,7 @@ const ADMIN_GENERATED_PAGINATION_ACTIONS = Object.freeze({
 });
 
 const ADMIN_GENERATED_CLICK_ACTIONS = Object.freeze({
+    'toggle-submission-folder-open': trigger => toggleSubmissionFolderOpen(trigger.dataset.folder || ''),
     paginate: trigger => {
         const action = ADMIN_GENERATED_PAGINATION_ACTIONS[trigger.dataset.pageFunction];
         if (action) return action(Number(trigger.dataset.page));
