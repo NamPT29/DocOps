@@ -161,4 +161,11 @@ assert.match(pageCss, /\.index-form-actions\s*\{[^}]*display:\s*flex;/);
 assert.match(pageCss, /#employeeProjectCard \.col-md-7\s*\{\s*display:\s*flex;/);
 assert(source.includes(`btn.innerHTML = '<i class="fas fa-sync-alt"></i> Làm mới';`));
 
+// 11. Không cố định chiều cao màn: trang cuộn, khung PDF ghim dưới thanh trên và cao gần hết màn hình,
+// biểu mẫu không có thanh cuộn riêng.
+const desktop = pageCss.slice(pageCss.indexOf('@media (min-width: 992px)'));
+assert.match(desktop, /\.index-sticky-pane\s*\{[^}]*top:\s*68px;[^}]*height:\s*calc\(100vh - 104px\);/);
+assert.match(desktop, /\.index-form-scroll\s*\{[^}]*height:\s*auto;[^}]*overflow:\s*visible;/);
+assert.doesNotMatch(pageCss, /entry-pane-offset/);
+
 console.log('Entry layout self-check: OK');
