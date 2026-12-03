@@ -140,7 +140,7 @@ def test_codes_and_paths_follow_qc03_qc04(db, world):
 
     base = f"{ROOT}/H05.02.02/2006/VV/Phong_BYT/H05.02.02.2006.12"
     assert rows["0001/012/2.pdf"] == {
-        "box": 1, "folder": "012", "relative_path": "0001/012/2.pdf", "kind": "Văn bản", "number": 1,
+        "year": None, "box": 1, "folder": "012", "relative_path": "0001/012/2.pdf", "kind": "Văn bản", "number": 1,
         "dossier_code": "H05.02.02.2006.12", "document_code": "H05.02.02.2006.12.0000001",
         "target_path": f"{base}/H05.02.02.2006.12.0000001.pdf", "entry_status": "Hoàn thành", "problems": [],
     }
@@ -225,10 +225,10 @@ def test_workbook_has_summary_and_plan_sheets(db, world):
     assert summary["Số file còn vấn đề"] == 7
     sheet = workbook["Kế hoạch đổi tên"]
     rows = list(sheet.iter_rows(values_only=True))
-    assert rows[0][:3] == ("Hộp", "Thư mục hồ sơ", "File hiện tại")
+    assert rows[0][:4] == ("Năm", "Hộp", "Thư mục hồ sơ", "File hiện tại")
     assert len(rows) == 11
-    by_path = {row[2]: row for row in rows[1:]}
-    assert by_path["0001/012/10.pdf"][6:] == (
+    by_path = {row[3]: row for row in rows[1:]}
+    assert by_path["0001/012/10.pdf"][7:] == (
         "H05.02.02.2006.12.0000002",
         f"{ROOT}/H05.02.02/2006/VV/Phong_BYT/H05.02.02.2006.12/H05.02.02.2006.12.0000002.pdf",
         "Chờ duyệt", PROBLEM_NOT_APPROVED,
@@ -272,3 +272,74 @@ def test_helpers():
     assert dossier_code("X", 2008, 5, "", None) == "X.2008.05"
     assert dossier_code("X", 2008, 100, "b", "HC") == "X.2008.100b.HC"
     assert plan_service.MAINTENANCE_ABBREVIATIONS == {"01": "VV", "02": "LD"}
+
+
+# --- QC-03/QC-04 v0.3: hộp đánh số lại mỗi năm, {Năm} là năm của hộp ---------------------
+
+
+def test_box_001_of_two_years_are_two_boxes_and_the_code_takes_the_box_year(db):
+    from server.services.handover_package_service import collect_package
+
+    admin = User(username="admin2", password="x", role="admin")
+    template = Template(name="T2", filename="t2.xlsx")
+    db.add_all([admin, template])
+    db.flush()
+    project = Project(
+        name="Bộ Y tế 2026", root_folder_name="Goc", template_id=template.id,
+        template_name_snapshot="T", template_filename_snapshot="t.xlsx", case_level=2,
+        report_mode="pdf", created_by_user_id=admin.id, status="new",
+    )
+    db.add(project)
+    db.flush()
+    db.add(ProjectPolicy(project_id=project.id, organ_code="H05"))
+    for year in (1997, 1998):
+        case_row = ProjectCase(project_id=project.id, case_key=f"{year}/001", display_name="001")
+        db.add(case_row)
+        db.flush()
+        report = ProjectReportUnit(project_id=project.id, case_id=case_row.id,
+                                   report_key=f"{year}/001", display_name="001")
+        db.add(report)
+        # Hồ sơ của hộp năm 1998 bắt đầu từ năm 1996: mã vẫn lấy năm của hộp.
+        row = dossier(project, case_row, 1, year=1996)
+        row.box_year = year
+        row.title = f"Hồ sơ {year}"
+        db.add(row)
+        db.flush()
+        document = AssignedDocument(original_filename=f"{year}.pdf", uuid_filename=f"u-{year}")
+        db.add(document)
+        db.flush()
+        db.add(Submission(template_id=template.id, assigned_document_id=document.id, data_json="{}", status="completed"))
+        db.add(ProjectDocumentAsset(
+            project_id=project.id, case_id=case_row.id, report_unit_id=report.id,
+            assigned_document_id=document.id, relative_path=f"{year}/001/01/1.pdf",
+            normalized_relative_path=f"{year}/001/01/1.pdf", original_filename="1.pdf",
+            storage_filename=f"s-{year}", content_sha256="0" * 64, byte_size=1, status="active",
+        ))
+    db.commit()
+
+    plan = build_plan(db, project_id=project.id)
+    rows = rows_by_path(plan)
+    root = "CSDL_SOHOA_Bo_Y_te_2026"
+    for year in (1997, 1998):
+        row = rows[f"{year}/001/01/1.pdf"]
+        assert (row["year"], row["box"], row["problems"]) == (year, 1, [])
+        assert row["dossier_code"] == f"H05.{year}.01"
+        assert row["target_path"] == f"{root}/H05/{year}/VV/Phong_BYT/H05.{year}.01/H05.{year}.01.0000001.pdf"
+    assert plan["summary"]["dossiers"] == 2
+    assert [row["year"] for row in plan["rows"]] == [1997, 1998], "xếp theo năm rồi hộp"
+
+    sheet = openpyxl.load_workbook(BytesIO(plan_workbook(plan)))["Kế hoạch đổi tên"]
+    assert [row[:2] for row in sheet.iter_rows(min_row=2, values_only=True)] == [(1997, 1), (1998, 1)]
+
+    package = collect_package(db, project.id)
+    assert package["skipped"] == []
+    assert sorted((items[0]["year"], items[0]["box"], items[0]["dossier"]["title"]) for items in package["ready"]) == [
+        (1997, 1, "Hồ sơ 1997"), (1998, 1, "Hồ sơ 1998"),
+    ], "hộp 001 của hai năm là hai hồ sơ, không gộp làm một"
+
+
+def test_rows_imported_before_the_year_column_keep_the_start_year(db, world):
+    project, _policy = world
+    assert {row.box_year for row in db.query(ArrangementDossier)} == {None}
+    rows = rows_by_path(build_plan(db, project_id=project.id))
+    assert rows["0001/012/2.pdf"]["dossier_code"] == "H05.02.02.2006.12"

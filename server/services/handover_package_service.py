@@ -217,7 +217,8 @@ def collect_package(db, project_id: int) -> dict:
     unassigned = []
     for row in plan["rows"]:
         if row["dossier_code"] and row["dossier"] is not None:
-            groups.setdefault((row["box"], row["folder"]), []).append(row)
+            # Một hộp là (năm, hộp): hộp 001 của hai năm là hai hộp khác nhau.
+            groups.setdefault((row["year"], row["box"], row["folder"]), []).append(row)
         else:
             unassigned.append(row)
     codes: dict[str, list] = {}
@@ -225,19 +226,22 @@ def collect_package(db, project_id: int) -> dict:
         codes.setdefault(rows[0]["dossier_code"], []).append(key)
 
     ready, skipped = [], []
-    for key, rows in sorted(groups.items(), key=lambda item: (item[0][0] or 0, item[1][0]["dossier_code"])):
+    for key, rows in sorted(groups.items(), key=lambda item: (item[0][0] or 0, item[0][1] or 0, item[1][0]["dossier_code"])):
         reasons = sorted({problem for row in rows for problem in row["problems"]})
         if len(codes[rows[0]["dossier_code"]]) > 1:
             reasons.append("Trùng mã hồ sơ với thư mục khác")
         if reasons:
-            skipped.append({"box": key[0], "folder": key[1], "dossier_code": rows[0]["dossier_code"], "reasons": reasons})
+            skipped.append({"year": key[0], "box": key[1], "folder": key[2],
+                            "dossier_code": rows[0]["dossier_code"], "reasons": reasons})
         else:
             ready.append(rows)
     unassigned_problems: dict[tuple, set] = {}
     for row in unassigned:
-        unassigned_problems.setdefault((row["box"], row["folder"]), set()).update(row["problems"])
-    for (box, folder), problems in sorted(unassigned_problems.items(), key=lambda item: (item[0][0] or 0, item[0][1])):
-        skipped.append({"box": box, "folder": folder, "dossier_code": "", "reasons": sorted(problems)})
+        unassigned_problems.setdefault((row["year"], row["box"], row["folder"]), set()).update(row["problems"])
+    for (year, box, folder), problems in sorted(
+        unassigned_problems.items(), key=lambda item: (item[0][0] or 0, item[0][1] or 0, item[0][2])
+    ):
+        skipped.append({"year": year, "box": box, "folder": folder, "dossier_code": "", "reasons": sorted(problems)})
 
     document_ids = {row["asset"].assigned_document_id for rows in ready for row in rows if row["asset"].assigned_document_id}
     raw = repository.latest_submission_data_by_document(document_ids)
@@ -265,6 +269,7 @@ def collect_package(db, project_id: int) -> dict:
                     "sha256": row["asset"].content_sha256,
                     "size": row["asset"].byte_size,
                     "entry": entries.get(row["asset"].assigned_document_id, {}),
+                    "year": row["year"],
                     "box": row["box"],
                     "folder": row["folder"],
                     "dossier": {
@@ -357,8 +362,8 @@ def _write_outputs(root_dir: Path, context: dict, packaged: list, pages: dict, r
         [row["relative_path"], row["target_path"], row["sha256"], row["size"], row["pages"], row["result"]]
         for row in results if row["result"] != "Lỗi"
     ], first=True)
-    _sheet(log, "Chưa đóng gói", ("Hộp", "Thư mục hồ sơ", "Mã hồ sơ", "Lý do"), [
-        [item["box"], item["folder"], item["dossier_code"], "; ".join(item["reasons"])]
+    _sheet(log, "Chưa đóng gói", ("Năm", "Hộp", "Thư mục hồ sơ", "Mã hồ sơ", "Lý do"), [
+        [item["year"], item["box"], item["folder"], item["dossier_code"], "; ".join(item["reasons"])]
         for item in context["skipped"] + failed
     ])
     _sheet(log, "Lỗi chép file", ("File hiện tại", "Đường dẫn bàn giao", "Lỗi"), [
@@ -467,7 +472,8 @@ def run_package(project_id: int, session_factory, *, requested_by: int | None = 
                 job = _write_job(project_id, job)
         packaged = [items for items in context["ready"] if items[0]["dossier_code"] not in failed_codes]
         failed = [
-            {"box": items[0]["box"], "folder": items[0]["folder"], "dossier_code": items[0]["dossier_code"],
+            {"year": items[0]["year"], "box": items[0]["box"], "folder": items[0]["folder"],
+             "dossier_code": items[0]["dossier_code"],
              "reasons": ["Lỗi chép file (xem sheet Lỗi chép file)"]}
             for items in context["ready"] if items[0]["dossier_code"] in failed_codes
         ]

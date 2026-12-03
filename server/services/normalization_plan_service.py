@@ -1,8 +1,9 @@
 """Kế hoạch chuẩn hóa (lát G1): mã hồ sơ, mã văn bản, đường dẫn bàn giao theo QC-03/QC-04.
 
 Chỉ đọc: không đổi tên, không chép file. Admin tải Excel về để soát trước khi đóng gói (G2).
-Nguồn: file nhập liệu đang dùng của dự án (`project_document_assets`, cấu trúc <Hộp>/<Hồ sơ>/*.pdf
-tính từ cấp hộp), mục lục chỉnh lý (`arrangement_dossiers`) và chính sách dự án (mã cơ quan, ký hiệu).
+Nguồn: file nhập liệu đang dùng của dự án (`project_document_assets`, cấu trúc <Năm>/<Hộp>/<Hồ sơ>/*.pdf,
+hộp ở cấp hộp), mục lục chỉnh lý (`arrangement_dossiers`) và chính sách dự án (mã cơ quan, ký hiệu).
+Một hộp là (năm, hộp) vì mỗi năm đánh số hộp lại từ 001; {Năm} trong mã hồ sơ là năm của hộp (QC-03 v0.3).
 """
 import re
 import unicodedata
@@ -16,8 +17,8 @@ from openpyxl.utils import get_column_letter
 from server.repositories.normalization_repository import NormalizationRepository
 from server.services.arrangement_catalog_parser import (
     CatalogValueError,
+    box_identity_of_case_key,
     box_number_from_folder,
-    box_number_of_case_key,
     parse_dossier_number,
 )
 from server.services.project_policy_service import get_effective_policy
@@ -38,7 +39,7 @@ PROBLEM_NOT_IN_CATALOG = "Thư mục hồ sơ không có trong mục lục"
 PROBLEM_MAINTENANCE = "Thời hạn bảo quản không có trong danh mục QC-13"
 PROBLEM_NOT_APPROVED = "Văn bản chưa hoàn thành nhập liệu"
 PLAN_COLUMNS = (
-    ("Hộp", 10), ("Thư mục hồ sơ", 14), ("File hiện tại", 40), ("Loại", 9), ("STT", 6),
+    ("Năm", 8), ("Hộp", 10), ("Thư mục hồ sơ", 14), ("File hiện tại", 40), ("Loại", 9), ("STT", 6),
     ("Mã hồ sơ", 26), ("Mã văn bản", 34), ("Đường dẫn bàn giao", 90), ("Nhập liệu", 22), ("Vấn đề", 60),
 )
 _UNSAFE = re.compile(r"[^A-Za-z0-9._-]+")
@@ -63,9 +64,9 @@ def is_cover_file(filename: str) -> bool:
     return "bia" in ascii_name(filename).casefold()
 
 
-def dossier_code(organ_code: str, start_year: int, number: int, suffix: str, notation: str | None) -> str:
+def dossier_code(organ_code: str, year: int, number: int, suffix: str, notation: str | None) -> str:
     """QC-03: {Mã cơ quan}.{Năm}.{Số HS 2 chữ số}[.{Ký hiệu}]; hậu tố chữ (12a) giữ sau số."""
-    code = f"{organ_code}.{start_year}.{number:02d}{suffix or ''}"
+    code = f"{organ_code}.{year}.{number:02d}{suffix or ''}"
     return f"{code}.{notation}" if notation else code
 
 
@@ -73,8 +74,17 @@ def handover_root(project) -> str:
     return f"CSDL_SOHOA_{ascii_name(project.name) or project.id}"
 
 
-def _case_box_number(case_row) -> int | None:
-    return box_number_of_case_key(case_row.case_key) or box_number_from_folder(case_row.display_name)
+def code_year(dossier) -> int:
+    """QC-03/QC-04 v0.3: năm của hộp (cột Năm); hồ sơ nhập trước khi có cột Năm dùng năm bắt đầu."""
+    return dossier.box_year if dossier.box_year is not None else dossier.start_year
+
+
+def _case_box(case_row) -> tuple[int | None, int | None]:
+    """(năm, hộp) của một hộp; năm trống nếu thư mục trên hộp không phải năm."""
+    identity = box_identity_of_case_key(case_row.case_key)
+    if identity is not None:
+        return identity
+    return None, box_number_from_folder(case_row.display_name)
 
 
 def _location(asset, case_level: int) -> tuple[str | None, str]:
@@ -99,12 +109,12 @@ def build_plan(db, *, project_id: int, with_sources: bool = False) -> dict:
 
     cases = {case_row.id: case_row for case_row in repository.cases(project_id)}
     by_case: dict[int, dict] = {}
-    by_box: dict[int, dict] = {}
+    by_box: dict[tuple, dict] = {}
     for dossier in repository.active_dossiers(project_id):
         key = (dossier.dossier_number, (dossier.dossier_suffix or "").lower())
         if dossier.case_id is not None:
             by_case.setdefault(dossier.case_id, {})[key] = dossier
-        by_box.setdefault(dossier.box_number, {})[key] = dossier
+        by_box.setdefault((dossier.box_year, dossier.box_number), {})[key] = dossier
 
     assets = repository.active_assets(project_id)
     statuses = repository.latest_submission_status_by_document(
@@ -118,13 +128,14 @@ def build_plan(db, *, project_id: int, with_sources: bool = False) -> dict:
     def group_order(item):
         (case_id, folder), _files = item
         case_row = cases.get(case_id)
-        box = _case_box_number(case_row) if case_row else None
-        return (box is None, box or 0, natural_key(case_row.display_name if case_row else ""), natural_key(folder or ""))
+        year, box = _case_box(case_row) if case_row else (None, None)
+        return (box is None, year or 0, box or 0, natural_key(case_row.display_name if case_row else ""),
+                natural_key(folder or ""))
 
     rows = []
     for (case_id, folder), files in sorted(groups.items(), key=group_order):
         case_row = cases.get(case_id)
-        box = _case_box_number(case_row) if case_row else None
+        year, box = _case_box(case_row) if case_row else (None, None)
         common = []
         dossier = None
         if not organ_code:
@@ -137,7 +148,7 @@ def build_plan(db, *, project_id: int, with_sources: bool = False) -> dict:
             except CatalogValueError:
                 common.append(PROBLEM_BAD_FOLDER)
             else:
-                dossier = by_case.get(case_id, {}).get(key) or by_box.get(box, {}).get(key)
+                dossier = by_case.get(case_id, {}).get(key) or by_box.get((year, box), {}).get(key)
                 if dossier is None:
                     common.append(PROBLEM_NOT_IN_CATALOG)
         abbreviation = MAINTENANCE_ABBREVIATIONS.get(dossier.maintenance_code) if dossier else None
@@ -147,10 +158,10 @@ def build_plan(db, *, project_id: int, with_sources: bool = False) -> dict:
         base = ""
         if dossier is not None and organ_code:
             notation = ascii_name(dossier.file_notation) or default_notation
-            code = dossier_code(organ_code, dossier.start_year, dossier.dossier_number,
+            code = dossier_code(organ_code, code_year(dossier), dossier.dossier_number,
                                 (dossier.dossier_suffix or "").lower(), notation)
             if abbreviation:
-                base = "/".join([root, organ_code, str(dossier.start_year), abbreviation,
+                base = "/".join([root, organ_code, str(code_year(dossier)), abbreviation,
                                  ascii_name(dossier.fonds_code), code])
         number = 0
         for filename, asset in sorted(files, key=lambda item: natural_key(item[0])):
@@ -167,6 +178,7 @@ def build_plan(db, *, project_id: int, with_sources: bool = False) -> dict:
                 if status != "completed":
                     problems.append(PROBLEM_NOT_APPROVED)
             row = {
+                "year": year if year is not None else (dossier.box_year if dossier else None),
                 "box": box,
                 "folder": folder or "",
                 "relative_path": asset.relative_path,
@@ -195,7 +207,7 @@ def build_plan(db, *, project_id: int, with_sources: bool = False) -> dict:
             "files": len(rows),
             "documents": sum(1 for row in rows if row["kind"] == "Văn bản"),
             "covers": sum(1 for row in rows if row["kind"] == "Bìa"),
-            "dossiers": len({(row["box"], row["folder"]) for row in rows if row["dossier_code"]}),
+            "dossiers": len({(row["year"], row["box"], row["folder"]) for row in rows if row["dossier_code"]}),
             "ready": sum(1 for row in rows if not row["problems"]),
             "with_problems": sum(1 for row in rows if row["problems"]),
             "problems": problem_counts,
@@ -236,7 +248,7 @@ def plan_workbook(plan: dict) -> bytes:
     warn = PatternFill("solid", fgColor="FCE4D6")
     for row in plan["rows"]:
         sheet.append([
-            row["box"], row["folder"], row["relative_path"], row["kind"], row["number"],
+            row["year"], row["box"], row["folder"], row["relative_path"], row["kind"], row["number"],
             row["dossier_code"], row["document_code"], row["target_path"], row["entry_status"],
             "; ".join(row["problems"]),
         ])

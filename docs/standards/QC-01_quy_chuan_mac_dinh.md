@@ -39,7 +39,7 @@ Hai hồ sơ xuất, chọn khi tạo dự án:
 
 - **Mã hồ sơ:** `{Mã cơ quan}.{Năm}.{Số hồ sơ}[.{Ký hiệu}]`, ví dụ `H05.02.02.2008.01.HC`.
   - Mã cơ quan: Admin nhập khi tạo dự án (bắt buộc).
-  - Năm: năm của *Thời gian bắt đầu* hồ sơ.
+  - Năm: năm của hộp chứa hồ sơ (cột *Năm* của mục lục, cũng là thư mục năm `<Năm>\<Hộp>`, QC-16). Hồ sơ nhập từ mục lục cũ chưa có cột Năm thì dùng năm của *Thời gian bắt đầu*.
   - Số hồ sơ: lấy từ mục lục, bù 0 cho đủ 2 chữ số (`1` → `01`; từ 100 giữ nguyên).
   - Ký hiệu: tùy chọn, theo phông/nhóm (ví dụ `HC`).
 - **Mã văn bản:** mã hồ sơ + `.` + STT 7 chữ số, ví dụ `H05.02.02.2008.01.HC.0000001`. STT đánh theo **thứ tự tự nhiên** của tên file trong thư mục hồ sơ (QC-12).
@@ -51,6 +51,7 @@ Hai hồ sơ xuất, chọn khi tạo dự án:
 <Gốc>\<Cơ quan>\<Năm>\<THBQ viết tắt>\<Mã phông>\<Mã hồ sơ>\<Mã văn bản>[_signed].pdf
 ```
 - `<Gốc>` mặc định `CSDL_SOHOA_<Mã dự án>`.
+- `<Năm>` cùng năm với mã hồ sơ (QC-03): năm của hộp.
 - THBQ viết tắt theo danh mục QC-13 (`VV`, `LD`, ...).
 - Hậu tố `_signed` chỉ có sau khi file đã ký số.
 - Tên thư mục và tên file: chỉ chữ không dấu, số, `.`, `_`, `-`; không khoảng trắng.
@@ -188,4 +189,4 @@ Dùng file mẫu `docs/standards/Mau_Muc_luc_chinh_ly.xlsx`:
 | 0.1.1 | 04/10/2026 | Chốt cách áp mặc định, giới hạn nhập, hạn xử lý theo ngày lịch, mã cơ quan bắt buộc ở bước đóng gói |
 | 0.2 | 02/12/2026 | Bỏ check nhập liệu vòng 2: bỏ tỷ lệ lấy mẫu 30% (QC-08) và định mức CN-2 (QC-10); check nhập liệu còn một vòng |
 | 0.2.1 | 02/12/2026 | Bỏ định mức CS-2 (check scan vòng 2) ở QC-10; check scan còn một vòng (CS-1) |
-| 0.3 | 03/12/2026 | Mỗi năm đánh số hộp lại từ 001: QC-16 thêm cột Năm, khóa so khớp (Năm, Hộp số, Hồ sơ số), cấu trúc `<Năm>\<Hộp>\<Hồ sơ>` |
+| 0.3 | 03/12/2026 | Mỗi năm đánh số hộp lại từ 001: QC-16 thêm cột Năm, khóa so khớp (Năm, Hộp số, Hồ sơ số), cấu trúc `<Năm>\<Hộp>\<Hồ sơ>`; QC-03/QC-04 lấy {Năm} là năm của hộp (trước đây năm bắt đầu hồ sơ) |
