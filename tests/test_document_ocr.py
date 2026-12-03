@@ -1,0 +1,157 @@
+"""OCR đầu trang văn bản: tách trường và API POST /api/files/{uuid}/ocr (nhánh test_ocr, lát OCR1)."""
+import pytest
+from fastapi import HTTPException
+from fastapi.responses import FileResponse
+
+from server.routers import submissions
+from server.services import document_ocr_service
+from server.services.document_ocr_service import extract_fields
+
+
+def test_extract_multiline_resolution_header():
+    fields = extract_fields(
+        "CÔNG BÁO/Số 1129 + 1130/Ngày 08-12-2020 83\n"
+        "ỦY BAN THƯỜNG VỤ QUỐC HỘI\n"
+        "Số: 1072/NQ-UBTVQH14\n"
+        "Hà Nội, ngày 19 tháng 11 năm 2020\n"
+        "NGHỊ QUYẾT\n"
+        "Phê chuẩn kết quả bầu Chủ tịch Hội đồng nhân dân\n"
+        "tỉnh Trà Vinh khóa IX, nhiệm kỳ 2016 - 2021\n"
+        "ỦY BAN THƯỜNG VỤ QUỐC HỘI\n"
+        "Căn cứ Hiến pháp nước Cộng hòa xã hội chủ nghĩa Việt Nam;\n"
+    )
+    assert fields == {
+        "typeName": "Nghị quyết",
+        "code": "1072/NQ-UBTVQH14",
+        "issuedDate": "19/11/2020",
+        "organName": "ỦY BAN THƯỜNG VỤ QUỐC HỘI",
+        "subject": "Phê chuẩn kết quả bầu Chủ tịch Hội đồng nhân dân "
+        "tỉnh Trà Vinh khóa IX, nhiệm kỳ 2016 - 2021",
+    }
+
+
+def test_extract_official_letter_subject():
+    fields = extract_fields("CHÍNH PHỦ\nSố: 12/CP\nV/v gửi hồ sơ\nKính gửi: Bộ Nội vụ")
+    assert fields["typeName"] == "Công văn"
+    assert fields["organName"] == "CHÍNH PHỦ"
+    assert fields["subject"] == "gửi hồ sơ"
+    assert fields["issuedDate"] == ""
+
+
+# --- API POST /api/files/{uuid}/ocr (gộp nhánh test_ocr, lát OCR1) -----------------
+
+USER = {"id": 7, "username": "nv1", "full_name": "Nhân viên 1", "role": "user", "session_id": "s1"}
+
+
+@pytest.fixture()
+def ocr_api(monkeypatch, tmp_path):
+    pdf = tmp_path / "u-1.pdf"
+    pdf.write_bytes(b"%PDF-1.4\n")
+    calls = {"pdf": [], "limit": [], "ocr": []}
+
+    def fake_pdf(uuid_filename, current_user, db):
+        calls["pdf"].append((uuid_filename, current_user["id"]))
+        return FileResponse(str(pdf), media_type="application/pdf")
+
+    def fake_limit(scope, user_id, **_kwargs):
+        calls["limit"].append((scope, user_id))
+
+    def fake_ocr(path, *, from_image=False):
+        calls["ocr"].append((path, from_image))
+        return {"pipeline": "p", "method": "tesseract" if from_image else "text_layer", "seconds": 0.1,
+                "raw": "TOÀN VĂN TRANG ĐẦU", "fields": {"code": "12/QĐ"}, "page_confidence": None,
+                "field_confidence": {"code": None}}
+
+    monkeypatch.setattr(submissions, "api_get_pdf_file", fake_pdf)
+    monkeypatch.setattr(submissions, "enforce_heavy_api_rate_limit", fake_limit)
+    monkeypatch.setattr(document_ocr_service, "recognize_document", fake_ocr)
+    calls["path"] = str(pdf)
+    return calls
+
+
+def call(from_image=False):
+    return submissions.api_recognize_document("u-1.pdf", from_image=from_image, current_user=USER, db=None)
+
+
+def test_api_returns_fields_without_the_full_page_text(ocr_api):
+    result = call()
+    assert result == {"status": "ok", "data": {
+        "pipeline": "p", "method": "text_layer", "seconds": 0.1, "fields": {"code": "12/QĐ"},
+        "page_confidence": None, "field_confidence": {"code": None},
+    }}
+    assert ocr_api["pdf"] == [("u-1.pdf", 7)], "quyền xem PDF kiểm bằng API tải PDF có sẵn"
+    assert ocr_api["limit"] == [("document_ocr", 7)]
+    assert ocr_api["ocr"] == [(ocr_api["path"], False)]
+
+    assert call(from_image=True)["data"]["method"] == "tesseract"
+    assert ocr_api["ocr"][-1] == (ocr_api["path"], True)
+
+
+def test_api_refuses_before_ocr_when_the_pdf_is_not_allowed(ocr_api, monkeypatch):
+    def denied(*_args):
+        raise HTTPException(status_code=403, detail="Không có quyền")
+
+    monkeypatch.setattr(submissions, "api_get_pdf_file", denied)
+    with pytest.raises(HTTPException) as refused:
+        call()
+    assert refused.value.status_code == 403
+    assert ocr_api["ocr"] == [] and ocr_api["limit"] == []
+
+
+def test_api_refuses_images_and_rate_limits(ocr_api, monkeypatch, tmp_path):
+    image = tmp_path / "anh.png"
+    image.write_bytes(b"png")
+    monkeypatch.setattr(submissions, "api_get_pdf_file",
+                        lambda *_args: FileResponse(str(image), media_type="image/png"))
+    with pytest.raises(HTTPException) as not_pdf:
+        call()
+    assert not_pdf.value.status_code == 415
+
+    monkeypatch.setattr(submissions, "api_get_pdf_file",
+                        lambda *_args: FileResponse(ocr_api["path"], media_type="application/pdf"))
+
+    def too_fast(*_args, **_kwargs):
+        raise HTTPException(status_code=429, detail="Bạn thao tác quá nhanh.")
+
+    monkeypatch.setattr(submissions, "enforce_heavy_api_rate_limit", too_fast)
+    with pytest.raises(HTTPException) as limited:
+        call()
+    assert limited.value.status_code == 429
+    assert ocr_api["ocr"] == []
+
+
+@pytest.mark.parametrize(("error", "status", "message"), [
+    (ImportError("tesserocr"), 503, "chưa cài bộ nhận dạng OCR"),
+    (ValueError("bad pdf"), 422, "Không đọc được trang đầu"),
+    (RuntimeError("pdfium"), 422, "Không đọc được trang đầu"),
+])
+def test_api_maps_engine_errors(ocr_api, monkeypatch, error, status, message):
+    def broken(*_args, **_kwargs):
+        raise error
+
+    monkeypatch.setattr(document_ocr_service, "recognize_document", broken)
+    with pytest.raises(HTTPException) as failed:
+        call()
+    assert failed.value.status_code == status
+    assert message in failed.value.detail
+
+
+def test_only_input_users_may_call_the_ocr_route():
+    route = next(r for r in submissions.router.routes if r.path == "/api/files/{uuid_filename}/ocr")
+    assert route.methods == {"POST"}
+    dependencies = {dependency.call for dependency in route.dependant.dependencies}
+    assert submissions.get_input_user in dependencies
+
+
+def test_extract_ignores_an_impossible_date_and_reads_the_agency_before_the_motto():
+    fields = extract_fields(
+        "ỦY BAN NHÂN DÂN TỈNH MẪU CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM\n"
+        "Số: 07/BC-UBND\n"
+        "Tỉnh Mẫu, ngày 31 tháng 02 năm 2021\n"
+        "BÁO CÁO\n"
+        "Tình hình số hóa tài liệu (dữ liệu giả lập)\n"
+        "Căn cứ kế hoạch năm\n"
+    )
+    assert fields["organName"] == "ỦY BAN NHÂN DÂN TỈNH MẪU"
+    assert fields["issuedDate"] == "", "ngày 31/02 không tồn tại"
+    assert (fields["typeName"], fields["subject"]) == ("Báo cáo", "Tình hình số hóa tài liệu (dữ liệu giả lập)")

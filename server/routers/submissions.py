@@ -1277,3 +1277,26 @@ def api_get_pdf_file(
 
     return create_document_file_response(document, PDF_STORAGE_PATH)
 
+
+@router.post("/files/{uuid_filename}/ocr")
+def api_recognize_document(
+    uuid_filename: str,
+    from_image: bool = False,
+    current_user: dict = Depends(get_input_user),
+    db: Session = Depends(get_db),
+):
+    from server.services.document_ocr_service import recognize_document
+
+    response = api_get_pdf_file(uuid_filename, current_user, db)
+    if response.media_type != "application/pdf":
+        raise HTTPException(status_code=415, detail="Nhận dạng đầu trang yêu cầu file PDF")
+    enforce_heavy_api_rate_limit("document_ocr", current_user["id"])
+    try:
+        result = recognize_document(response.path, from_image=from_image)
+    except ImportError as exc:
+        raise HTTPException(status_code=503, detail="Máy chủ chưa cài bộ nhận dạng OCR") from exc
+    except (OSError, RuntimeError, ValueError, IndexError) as exc:
+        raise HTTPException(status_code=422, detail="Không đọc được trang đầu của PDF") from exc
+    result.pop("raw")
+    return {"status": "ok", "data": result}
+

@@ -1,10 +1,15 @@
 /*
  * Employee-side OCR queue.
  *
- * Recognition is deliberately opt-in (the employee presses "Nhận dạng"),
- * sequential, and local to the browser.  The server is used only for the
- * protected PDF download and a small liveness check; no OCR image or result
- * is uploaded by this module.
+ * Two opt-in recognisers share this panel:
+ * - "Nhận dạng" (region OCR): sequential and local to the browser. The server
+ *   is used only for the protected PDF download and a small liveness check;
+ *   no OCR image or result is uploaded by this part.
+ * - "Gợi ý thông tin văn bản" / "Gợi ý lại từ ảnh" (header OCR): the internal
+ *   DocOps server reads the top of page 1 of a PDF it already stores
+ *   (POST /api/files/{uuid}/ocr: text layer first, Tesseract vie otherwise)
+ *   and returns only the extracted fields. Nothing leaves the internal server.
+ * Both only fill empty inputs; a value typed by a person is never overwritten.
  */
 (function (root) {
     'use strict';
@@ -28,6 +33,7 @@
         queuePromise: null,
         hydrated: false,
         lastRenderedAt: 0,
+        selectionRevision: 0,
     };
 
     class OcrPauseError extends Error {
@@ -441,6 +447,94 @@
             || document.querySelector(`[name="col_${col - 1}"]`);
     }
 
+    function setHeaderStatus(message, tone = 'muted') {
+        const status = el('ocrHeaderStatus');
+        if (!status) return;
+        status.className = 'small text-' + tone;
+        status.textContent = message;
+    }
+
+    const headerLabels = {
+        typeName: ['tên loại', 'tên loại văn bản', 'thể loại văn bản', 'loại văn bản'],
+        code: ['số và ký hiệu', 'số và ký hiệu văn bản', 'số, ký hiệu văn bản', 'số ký hiệu văn bản'],
+        codeNumber: ['số văn bản', 'số của văn bản'],
+        codeNotation: ['ký hiệu', 'ký hiệu văn bản', 'ký hiệu của văn bản'],
+        issuedDate: ['ngày ban hành', 'ngày văn bản', 'ngày ký', 'ngày ký (ngày, tháng, năm văn bản)'],
+        organName: ['cơ quan ban hành', 'tên cơ quan ban hành', 'tên cơ quan, tổ chức ban hành văn bản'],
+        subject: ['trích yếu', 'trích yếu nội dung', 'trích yếu nội dung văn bản'],
+    };
+
+    async function recognizeHeader(fromImage) {
+        const button = el('ocrHeaderButton');
+        const retry = el('ocrHeaderImageButton');
+        const file = selectedFile();
+        if (!button || button.disabled || !canRun()) return;
+        if (!file?.uuid || file.temporary_view) {
+            setHeaderStatus('Chọn PDF được giao trước khi nhận dạng.', 'warning');
+            return;
+        }
+        const form = el('dataForm');
+        if (!form?.querySelector('[data-field-label]')) {
+            setHeaderStatus('Chọn biểu mẫu nhập liệu trước khi nhận dạng.', 'warning');
+            return;
+        }
+        const config = root.activeTemplateConfig;
+        const revision = state.selectionRevision;
+        button.disabled = retry.disabled = true;
+        setHeaderStatus('Đang nhận dạng đầu trang PDF…', 'primary');
+        try {
+            const response = await authFetch('/api/files/' + encodeURIComponent(file.uuid) + '/ocr?from_image=' + fromImage, { method: 'POST' });
+            if (!response) return;
+            const result = await response.json();
+            if (!response.ok) throw new Error(formatApiErrorDetail(result.detail || result.message));
+            if (revision !== state.selectionRevision || file !== selectedFile() || form !== el('dataForm') || config !== root.activeTemplateConfig || !canRun()) {
+                setHeaderStatus('PDF đang mở đã thay đổi. Hãy nhận dạng lại.', 'warning');
+                return;
+            }
+            const { fields, method, field_confidence: scores } = result.data;
+            const suggested = [];
+            const keys = new Map();
+            form?.querySelectorAll('[data-field-label]').forEach(input => {
+                const label = input.dataset.fieldLabel.replace(/^\s*\d+\s*[-–.:]\s*/, '').trim().toLowerCase().normalize('NFC');
+                const key = Object.keys(headerLabels).find(field => headerLabels[field].includes(label));
+                if (key && !keys.has(key)) keys.set(key, input);
+            });
+            for (const [key, input] of keys) {
+                if (!fields[key] || input.readOnly || input.disabled) continue;
+                if (input.value.trim() && !(fromImage && input.dataset.headerOcr === file.uuid)) continue;
+                input.value = fields[key];
+                input.classList.add('border-warning');
+                const score = scores?.[key];
+                input.title = Number.isFinite(score) ? `Điểm OCR ${score}/100 · Cần xác nhận` : 'Gợi ý OCR · Cần xác nhận';
+                input.addEventListener('input', () => {
+                    delete input.dataset.headerOcr;
+                    input.classList.remove('border-warning');
+                    input.removeAttribute('title');
+                }, { once: true });
+                input.dispatchEvent(new Event('change', { bubbles: true }));
+                input.dataset.headerOcr = file.uuid;
+                suggested.push(input);
+            }
+            if (!suggested.length) {
+                setHeaderStatus('Không có ô phù hợp để điền. Kiểm tra biểu mẫu hoặc thử nhận dạng từ ảnh.', 'warning');
+                return;
+            }
+            const first = suggested[0];
+            const section = first.closest('.category-content');
+            if (section?.classList.contains('d-none')) {
+                section.previousElementSibling?.firstElementChild?.click();
+            }
+            first.scrollIntoView({ block: 'nearest' });
+            if (typeof saveFormDraft === 'function') saveFormDraft();
+            const source = method === 'tesseract' ? 'Tesseract tiếng Việt' : 'lớp chữ PDF';
+            setHeaderStatus('Đã điền ' + suggested.length + ' ô từ ' + source + '. Kiểm tra các ô viền vàng trước khi lưu.', 'success');
+        } catch (error) {
+            setHeaderStatus(error.message || 'Không thể nhận dạng đầu trang.', 'danger');
+        } finally {
+            button.disabled = retry.disabled = false;
+        }
+    }
+
     function getOcrFields(file) {
         if (!file.ocr_fields || typeof file.ocr_fields !== 'object' || Array.isArray(file.ocr_fields)) file.ocr_fields = {};
         return file.ocr_fields;
@@ -709,6 +803,8 @@
     }
 
     function selectionStarted(file) {
+        state.selectionRevision++;
+        setHeaderStatus('');
         if (!canRun()) return;
         hydrateQueue();
         if (file) applyProposals(file);
@@ -737,6 +833,13 @@
         resume.addEventListener('click', () => { void startQueue(); });
         pause.addEventListener('click', pauseQueue);
         retry.addEventListener('click', () => { void retrySelected(); });
+        const headerButton = el('ocrHeaderButton');
+        const headerImageButton = el('ocrHeaderImageButton');
+        if (headerButton && headerImageButton) {
+            headerButton.hidden = headerImageButton.hidden = !canRun();
+            headerButton.addEventListener('click', () => { void recognizeHeader(false); });
+            headerImageButton.addEventListener('click', () => { void recognizeHeader(true); });
+        }
         window.addEventListener('offline', () => {
             pauseForConnectivity();
         });
