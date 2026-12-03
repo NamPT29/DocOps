@@ -26,9 +26,11 @@ USERS = (
     ("nvb", "Nhân viên B", "user"),
 )
 CATALOG_HEADER = (
-    "STT", "Mã phông", "Tên phông", "Mục lục số", "Hộp số", "Hồ sơ số", "Tiêu đề hồ sơ",
+    "STT", "Mã phông", "Tên phông", "Mục lục số", "Năm", "Hộp số", "Hồ sơ số", "Tiêu đề hồ sơ",
     "Thời gian bắt đầu", "Thời gian kết thúc", "Thời hạn bảo quản", "Số tờ",
 )
+# Mọi hộp demo nằm trong thư mục năm 2020 (<Năm>/<Hộp>/<Hồ sơ>, QC-16).
+DEMO_YEAR = 2020
 # Số tờ của từng hồ sơ trong mục lục. Hồ sơ n tờ hợp lệ khi có n + 1 đến 2n + 1 trang.
 CORE_BOXES = {
     1: {1: 2, 2: 2, 3: 3},   # hộp 1: nộp scan trực tiếp khi demo; hồ sơ 3 cố ý thiếu trang
@@ -118,7 +120,7 @@ def catalog_bytes(boxes, fonds_name) -> bytes:
     for box, dossiers in boxes.items():
         for dossier, sheets in dossiers.items():
             stt += 1
-            sheet.append([stt, "01", fonds_name, "1", box, dossier,
+            sheet.append([stt, "01", fonds_name, "1", DEMO_YEAR, box, dossier,
                           f"Hồ sơ {dossier} hộp {box} (dữ liệu giả lập)",
                           "05/01/2020", "28/12/2020", "01", sheets])
     buffer = io.BytesIO()
@@ -187,7 +189,7 @@ def seed(root: Path, password: str) -> dict:
     def new_project(name, root_folder):
         project = create_project(
             db, name=name, root_folder_name=root_folder, template_id=template.id,
-            start_date=None, end_date=None, case_level=1, report_mode="pdf", report_level=None,
+            start_date=None, end_date=None, case_level=2, report_mode="pdf", report_level=None,
             input_user_ids=[nva.id], reviewer_user_ids=[nvb.id], created_by_user_id=admin.id,
         )
         db.add(ProjectPolicy(project_id=project.id, organ_code="DEMO"))
@@ -224,7 +226,7 @@ def seed(root: Path, password: str) -> dict:
         for dossier, sheets in dossiers.items():
             for name, content in dossier_files(box, dossier, sheets).items():
                 if name != "BIA.pdf":
-                    files[f"{box}/{dossier}/{name}"] = content
+                    files[f"{DEMO_YEAR}/{box}/{dossier}/{name}"] = content
         items = [{"relative_path": path, "size": len(content), "sha256": hashlib.sha256(content).hexdigest(),
                   "last_modified": "1787247000000"} for path, content in files.items()]
         session = upload.create_or_resume_upload_session(

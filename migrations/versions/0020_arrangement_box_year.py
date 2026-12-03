@@ -48,7 +48,26 @@ def _year_of_box_folder(case_key):
 def upgrade() -> None:
     op.add_column('arrangement_dossiers', sa.Column('box_year', sa.Integer(), nullable=True))
 
-    connection = op.get_bind()
+    if op.get_context().dialect.name == 'postgresql':
+        # Một câu SQL, chạy được cả khi sinh SQL ngoại tuyến (không đọc dữ liệu về Python).
+        op.execute(
+            "UPDATE arrangement_dossiers SET box_year = "
+            "CAST(substring(c.case_key from '(?:^|/)([0-9]{4})/[^/]+$') AS INTEGER) "
+            "FROM project_cases c "
+            "WHERE c.id = arrangement_dossiers.case_id "
+            "AND c.case_key NOT LIKE '::%' "
+            "AND substring(c.case_key from '(?:^|/)([0-9]{4})/[^/]+$') IS NOT NULL "
+            f"AND CAST(substring(c.case_key from '(?:^|/)([0-9]{{4}})/[^/]+$') AS INTEGER) >= {FIRST_VALID_YEAR}"
+        )
+    else:
+        _backfill_in_python(op.get_bind())
+
+    with op.batch_alter_table('arrangement_dossiers') as batch_op:
+        batch_op.drop_constraint(OLD_KEY, type_='unique')
+        batch_op.create_unique_constraint(NEW_KEY, NEW_COLUMNS)
+
+
+def _backfill_in_python(connection) -> None:
     rows = connection.execute(sa.text(
         'SELECT d.id, c.case_key FROM arrangement_dossiers d '
         'JOIN project_cases c ON c.id = d.case_id'
@@ -60,10 +79,6 @@ def upgrade() -> None:
                 sa.text('UPDATE arrangement_dossiers SET box_year = :year WHERE id = :id'),
                 {'year': year, 'id': dossier_id},
             )
-
-    with op.batch_alter_table('arrangement_dossiers') as batch_op:
-        batch_op.drop_constraint(OLD_KEY, type_='unique')
-        batch_op.create_unique_constraint(NEW_KEY, NEW_COLUMNS)
 
 
 def downgrade() -> None:
