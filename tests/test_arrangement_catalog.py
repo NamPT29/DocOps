@@ -400,6 +400,7 @@ def test_import_refuses_a_project_whose_case_level_is_the_dossier(world):
 def test_upload_attaches_a_box_folder_to_the_box_awaiting_scan(world):
     apply(world, [dossier(20, 1)])
     awaiting = world.db.query(ProjectCase).one()
+    name_before = awaiting.display_name
     grouping = derive_project_group_keys(
         "2020/0020/0001/BIA.pdf", case_level=2, report_mode="pdf", report_level=None,
     )
@@ -409,7 +410,8 @@ def test_upload_attaches_a_box_folder_to_the_box_awaiting_scan(world):
     )
 
     assert case_row.id == awaiting.id
-    assert (case_row.case_key, case_row.display_name) == ("2020/0020", "2020/0020"), "tên hộp kèm năm"
+    assert (case_row.case_key, case_row.display_name) == ("2020/0020", "2020 / Hộp 20"), "tên hộp kèm năm"
+    assert case_row.display_name == name_before, "hộp không đổi tên khi nộp thư mục scan"
     assert world.db.query(ArrangementDossier).one().case_id == awaiting.id
 
 
@@ -596,6 +598,8 @@ def test_box_name_shows_the_year_only_when_the_folder_above_is_a_year():
     def name(path, level):
         return derive_project_group_keys(path, case_level=level, report_mode="pdf", report_level=None)["case_name"]
 
-    assert name("1997/001/0001/a.pdf", 2) == "1997/001"
+    assert name("1997/001/0001/a.pdf", 2) == "1997 / Hộp 1"
+    assert name("1997/001/0001/a.pdf", 2) == parser.placeholder_box_name(1997, 1), "cùng tên với hộp tạo từ mục lục"
+    assert name("1997/a12/0001/a.pdf", 2) == "1997 / Hộp a12"
     assert name("phong01/0020/0001/a.pdf", 2) == "0020"
     assert name("0020/0001/a.pdf", 1) == "0020"
