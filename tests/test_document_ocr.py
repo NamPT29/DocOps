@@ -155,3 +155,78 @@ def test_extract_ignores_an_impossible_date_and_reads_the_agency_before_the_mott
     assert fields["organName"] == "ỦY BAN NHÂN DÂN TỈNH MẪU"
     assert fields["issuedDate"] == "", "ngày 31/02 không tồn tại"
     assert (fields["typeName"], fields["subject"]) == ("Báo cáo", "Tình hình số hóa tài liệu (dữ liệu giả lập)")
+
+
+# --- OCR3: ba lỗi bộ tách trường tìm ra khi đo trên bộ giả lập ---------------------------
+
+
+def test_two_line_organ_takes_the_issuing_organ_not_the_parent():
+    fields = extract_fields(
+        "ỦY BAN NHÂN DÂN HUYỆN AN BÌNH. CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM\n"
+        "PHÒNG NỘI VỤ Độc lập - Tự do - Hạnh phúc\n"
+        "Số: 1000/TTr-PNV An Bình, ngày 04 tháng 04 năm 2020\n"
+        "TỜ TRÌNH\n"
+        "Về việc phê duyệt kế hoạch số hóa\n"
+    )
+    assert fields["organName"] == "PHÒNG NỘI VỤ"
+    assert fields["code"] == "1000/TTr-PNV"
+
+
+def test_organ_name_wrapped_on_two_lines_is_joined():
+    fields = extract_fields(
+        "ỦY BAN NHÂN DÂN TỈNH MẪU CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM\n"
+        "SỞ VĂN HÓA, THỂ THAO Độc lập - Tự do - Hạnh phúc\n"
+        "VÀ DU LỊCH\n"
+        "Số: 15/KH-SVHTTDL Tỉnh Mẫu, ngày 02 tháng 03 năm 2021\n"
+    )
+    assert fields["organName"] == "SỞ VĂN HÓA, THỂ THAO VÀ DU LỊCH"
+    single = extract_fields("ỦY BAN NHÂN DÂN\nHUYỆN AN BÌNH\nSố: 3/UBND\n")
+    assert single["organName"] == "ỦY BAN NHÂN DÂN HUYỆN AN BÌNH", "tên một cơ quan viết hai dòng"
+
+
+def test_code_is_found_after_noise_and_not_taken_from_the_body():
+    noisy = extract_fields(
+        "ỦY BAN NHÂN DÂN TĨNH MẪU CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM\n"
+        "¡ Số: 1260/TTr-UBND Độc lập - Tự do - Hạnh phúc\n"
+    )
+    assert noisy["code"] == "1260/TTr-UBND"
+    assert extract_fields("BỘ NỘI VỤ\nSố: 12/2020/TT-BNV\n")["code"] == "12/2020/TT-BNV"
+    body_only = extract_fields(
+        "BỘ NỘI VỤ\nQUYẾT ĐỊNH\nVề việc thử nghiệm\nCăn cứ Nghị định số 30/2020/NĐ-CP;\n"
+    )
+    assert body_only["code"] == "", "số của văn bản khác, không lấy từ phần căn cứ"
+
+
+def test_letter_subject_keeps_its_wrapped_line():
+    fields = extract_fields(
+        "ỦY BAN NHÂN DÂN TỈNH MẪU CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM\n"
+        "SỞ TÀI CHÍNH Độc lập - Tự do - Hạnh phúc\n"
+        "Số: 410/STC An Bình, ngày 18 tháng 10 năm 2006\n"
+        "V/v phối hợp kiểm tra chất lượng\n"
+        "bản scan\n"
+        "Kính gửi: Các đơn vị trực thuộc\n"
+    )
+    assert (fields["typeName"], fields["subject"]) == ("Công văn", "phối hợp kiểm tra chất lượng bản scan")
+    merged = extract_fields(
+        "BỘ THỬ NGHIỆM CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM\n"
+        "Số: 913/BTN Độc lập - Tự do - Hạnh phúc\n"
+        "ˆ V/v đề nghị cung cấp mục lục chỉnh\n"
+        "lý Thành phố Mẫu, ngày 23 tháng 01 năm 2019\n"
+        "ÿ\n"
+        "Kính gửi: Các đơn vị trực thuộc\n"
+    )
+    assert merged["subject"] == "đề nghị cung cấp mục lục chỉnh lý", "bỏ địa danh cột phải ghép cùng dòng"
+    assert merged["issuedDate"] == "23/01/2019"
+
+
+def test_organ_stops_at_the_type_title_when_the_code_line_is_unreadable():
+    fields = extract_fields(
+        "ỦY BAN NHÂN DÂN TỈNH MẪU CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM\n"
+        "SỞ NỘI VỤ ` Độc lập - Tự do - Hạnh phúc\n"
+        "GÓ: 1086/KK17R1Ỹ An Bình, ngày 28 tháng 08 năm 2023\n"
+        "KẾ HOẠCH\n"
+        "Về việc giao chỉ tiêu nhập liệu\n"
+    )
+    assert fields["organName"] == "SỞ NỘI VỤ"
+    assert fields["code"] == "", "OCR đọc sai dòng số: để trống, không đoán"
+    assert fields["typeName"] == "Kế hoạch"

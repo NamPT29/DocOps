@@ -58,7 +58,22 @@ Muốn chạy thử khi chưa có dữ liệu thật: `python scripts/make_ocr_s
 
 Văn bản đúng cả 5 trường: 8/30 (26,7%). Thời gian: p50 0,53 s, p95 0,67 s mỗi văn bản.
 
-Lỗi chủ yếu do bộ tách trường, không do chất lượng ảnh (nhóm "sạch" sai số ký hiệu nhiều nhất):
+Lỗi chủ yếu do bộ tách trường, không do chất lượng ảnh (nhóm "sạch" sai số ký hiệu nhiều nhất). Ba lỗi dưới đây đã sửa ở lát OCR3 (xem mục sau):
 - Cơ quan hai dòng (cơ quan chủ quản ở trên, cơ quan ban hành ở dưới, ví dụ "ỦY BAN NHÂN DÂN TỈNH MẪU" / "SỞ NỘI VỤ"): lấy nhầm dòng chủ quản.
 - Số ký hiệu: chỉ nhận khi dòng bắt đầu bằng "Số"; một ký tự nhiễu đứng trước (ví dụ "¡ Số: 1260/TTr-UBND") là bỏ trống. Ảnh nhiễu còn đọc sai dấu "/".
 - Công văn có trích yếu "V/v ..." xuống dòng: chỉ lấy dòng đầu.
+
+### Sau khi sửa bộ tách trường (lát OCR3, cùng 30 văn bản giả lập, cùng seed)
+
+| Trường | Trước | Sau |
+|---|---:|---:|
+| Tên loại | 96,7% | 100,0% |
+| Số, ký hiệu | 60,0% | 63,3% |
+| Ngày ban hành | 100,0% | 100,0% |
+| Cơ quan ban hành | 40,0% | 93,3% |
+| Trích yếu | 66,7% | 80,0% |
+| Đúng cả 5 trường | 26,7% (8/30) | 43,3% (13/30) |
+
+Đã sửa: cơ quan ban hành lấy khối tên cơ quan cuối cùng trên dòng số ký hiệu (bỏ dòng chủ quản, nối tên dài xuống dòng, dừng ở tên loại nếu mất dòng số); "Số:" tìm được dù có ký tự nhiễu đứng trước, chỉ nhận chữ S hoa (không lấy "số 30/2020/NĐ-CP" ở phần căn cứ), ký hiệu nhiều đoạn (12/2020/TT-BNV); trích yếu công văn lấy cả phần xuống dòng, bỏ địa danh cột phải ghép cùng dòng.
+
+Còn lại: 9/30 văn bản Tesseract đọc sai chính dòng "Số:" (ví dụ "GÓ: 1086/KK17R1Ỹ", "S TAT/PO-SRY"), bộ tách trường không đoán thay được; trích yếu sai do OCR đọc sai chữ (ví dụ "chinh lý", "hồ ... óa"). Hướng cải thiện tiếp: nhận dạng riêng cột trái đầu trang ở độ phân giải cao hơn.
