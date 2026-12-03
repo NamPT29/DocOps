@@ -356,7 +356,7 @@ def test_text_layer_also_reads_the_left_column(fake_engines):
     assert result["method"] == "text_layer"
     assert result["pipeline"] == "docops-vie-header-v2"
     assert result["fields"]["code"] == "706/QĐ-SNV"
-    assert (result["fields"]["codeNumber"], result["fields"]["codeNotation"]) == ("706", "QĐ-SNV")
+    assert (result["fields"]["codeNumber"], result["fields"]["codeNotation"]) == ("706", "/QĐ-SNV")
     assert result["fields"]["organName"] == "SỞ NỘI VỤ"
     assert result["raw"] == HEADER_TEXT.strip()
 
@@ -373,3 +373,12 @@ def test_image_path_recognizes_the_header_then_the_left_column(fake_engines):
     assert result["method"] == "tesseract"
     assert result["fields"]["code"] == "706/QĐ-SNV"
     assert result["page_confidence"] == 80
+
+
+def test_code_notation_keeps_the_leading_slash():
+    split = document_ocr_service.split_code
+    assert split("125/QĐ-UBND") == ("125", "/QĐ-UBND")
+    assert split("12/2020/NĐ-CP") == ("12", "/2020/NĐ-CP"), "ký hiệu nhiều đoạn giữ nguyên"
+    assert split("") == ("", "")
+    assert split("125") == ("125", ""), "không có ký hiệu thì để trống, không để mỗi dấu /"
+    assert split("125/") == ("125", "")

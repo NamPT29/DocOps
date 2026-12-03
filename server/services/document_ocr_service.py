@@ -174,6 +174,16 @@ def merge_left_column(values, left_text):
     return merged
 
 
+def split_code(code):
+    """Số và ký hiệu tách từ "125/QĐ-UBND": ("125", "/QĐ-UBND").
+
+    Ký hiệu giữ dấu "/" đầu theo quy tắc nhập liệu (mục 2.1.2 báo cáo, ví dụ "/2008/CT-UBND")
+    và như mẫu metadata bàn giao; văn bản không có ký hiệu thì để trống.
+    """
+    number, separator, notation = code.partition("/")
+    return number, (separator + notation) if separator and notation else ""
+
+
 def _tesseract(engine, image, word_scores):
     import tesserocr
 
@@ -220,8 +230,8 @@ def recognize_document(path, *, from_image=False):
                     with closing(page.render(scale=scale, crop=left_crop)) as bitmap:
                         left_raw, _left_confidence = _tesseract(engine, bitmap.to_pil(), word_scores)
     values = merge_left_column(extract_fields(raw), left_raw)
-    number, separator, notation = values["code"].partition("/")
-    values.update(codeNumber=number, codeNotation=notation if separator else "")
+    number, notation = split_code(values["code"])
+    values.update(codeNumber=number, codeNotation=notation)
     field_confidence = {}
     for field, value in values.items():
         tokens = title_key(value).split()
