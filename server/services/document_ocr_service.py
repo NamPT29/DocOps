@@ -131,7 +131,14 @@ def extract_fields(text):
 
 
 PDF_LOCK = Lock()
-PIPELINE_VERSION = "docops-vie-header-v1"
+PIPELINE_VERSION = "docops-vie-header-v2"
+HEADER_HEIGHT = 0.42  # phần đầu trang 1 được đọc
+# Cột trái của thể thức văn bản (tên cơ quan, "Số: ...", "V/v ..."): đọc riêng một lần nữa để
+# dòng số ký hiệu không bị ghép với địa danh, ngày tháng ở cột phải. Đo trên 30 văn bản giả lập:
+# số ký hiệu đúng 19/30 khi chỉ đọc cả đầu trang, 29/30 khi đọc riêng cột trái (rộng 42–50%,
+# cao 22–34% trang đều cho 29/30).
+LEFT_WIDTH = 0.46
+LEFT_HEIGHT = 0.28
 
 
 @lru_cache(maxsize=1)
@@ -141,6 +148,49 @@ def model_directory():
     return directory
 
 
+def first_code(text):
+    """Số ký hiệu đầu tiên trong các dòng đầu của một vùng chữ, chuẩn hóa bỏ khoảng trắng."""
+    for line in [s.strip() for s in text.splitlines() if s.strip()][:HEADER_LINES]:
+        code = CODE.search(line)
+        if code:
+            return re.sub(r"\s+", "", code[1])
+    return ""
+
+
+def left_column_organ(text):
+    lines = [s.strip() for s in text.splitlines() if s.strip()][:HEADER_LINES]
+    stop = next((index for index, line in enumerate(lines) if CODE.search(line)), len(lines))
+    return _organ_name(lines, stop)
+
+
+def merge_left_column(values, left_text):
+    """Ưu tiên số ký hiệu đọc ở cột trái; tên cơ quan cột trái chỉ dùng khi đầu trang không có."""
+    merged = dict(values)
+    code = first_code(left_text)
+    if code:
+        merged["code"] = code
+    if not merged.get("organName"):
+        merged["organName"] = left_column_organ(left_text)
+    return merged
+
+
+def _tesseract(engine, image, word_scores):
+    import tesserocr
+
+    engine.SetImage(image)
+    text = engine.GetUTF8Text().strip()
+    confidence = max(0, min(100, engine.MeanTextConf()))
+    iterator = engine.GetIterator()
+    if iterator:
+        level = tesserocr.RIL.WORD
+        for word in tesserocr.iterate_level(iterator, level):
+            key = title_key(word.GetUTF8Text(level) or "").strip(".,:;")
+            if key:
+                score = max(0, min(100, word.Confidence(level)))
+                word_scores[key] = min(score, word_scores.get(key, score))
+    return text, confidence
+
+
 def recognize_document(path, *, from_image=False):
     import pypdfium2 as pdfium
 
@@ -148,32 +198,28 @@ def recognize_document(path, *, from_image=False):
     word_scores = {}
     with PDF_LOCK, pdfium.PdfDocument(path) as document:
         with closing(document[0]) as page:
-            bottom = page.get_height() * 0.58
+            width, height = page.get_width(), page.get_height()
+            bottom = height * (1 - HEADER_HEIGHT)
+            left_bottom = height * (1 - LEFT_HEIGHT)
             with closing(page.get_textpage()) as layer:
-                raw = layer.get_text_bounded(0, bottom, page.get_width(), page.get_height()).strip()
+                raw = layer.get_text_bounded(0, bottom, width, height).strip()
+                left_raw = layer.get_text_bounded(0, left_bottom, width * LEFT_WIDTH, height).strip()
             method = "text_layer"
             confidence = None
             if from_image or not raw:
                 import tesserocr
 
                 method = "tesseract"
-                scale = min(200 / 72, 3200 / max(page.get_width(), page.get_height()))
-                with closing(page.render(scale=scale, crop=(0, bottom, 0, 0))) as bitmap:
-                    with tesserocr.PyTessBaseAPI(
-                        path=model_directory().name, lang="vie", psm=tesserocr.PSM.AUTO
-                    ) as engine:
-                        engine.SetImage(bitmap.to_pil())
-                        raw = engine.GetUTF8Text().strip()
-                        confidence = max(0, min(100, engine.MeanTextConf()))
-                        iterator = engine.GetIterator()
-                        if iterator:
-                            level = tesserocr.RIL.WORD
-                            for word in tesserocr.iterate_level(iterator, level):
-                                key = title_key(word.GetUTF8Text(level) or "").strip(".,:;")
-                                if key:
-                                    score = max(0, min(100, word.Confidence(level)))
-                                    word_scores[key] = min(score, word_scores.get(key, score))
-    values = extract_fields(raw)
+                scale = min(200 / 72, 3200 / max(width, height))
+                with tesserocr.PyTessBaseAPI(
+                    path=model_directory().name, lang="vie", psm=tesserocr.PSM.AUTO
+                ) as engine:
+                    with closing(page.render(scale=scale, crop=(0, bottom, 0, 0))) as bitmap:
+                        raw, confidence = _tesseract(engine, bitmap.to_pil(), word_scores)
+                    left_crop = (0, left_bottom, width * (1 - LEFT_WIDTH), 0)
+                    with closing(page.render(scale=scale, crop=left_crop)) as bitmap:
+                        left_raw, _left_confidence = _tesseract(engine, bitmap.to_pil(), word_scores)
+    values = merge_left_column(extract_fields(raw), left_raw)
     number, separator, notation = values["code"].partition("/")
     values.update(codeNumber=number, codeNotation=notation if separator else "")
     field_confidence = {}

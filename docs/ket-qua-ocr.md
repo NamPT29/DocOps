@@ -77,3 +77,20 @@ Lỗi chủ yếu do bộ tách trường, không do chất lượng ảnh (nhó
 Đã sửa: cơ quan ban hành lấy khối tên cơ quan cuối cùng trên dòng số ký hiệu (bỏ dòng chủ quản, nối tên dài xuống dòng, dừng ở tên loại nếu mất dòng số); "Số:" tìm được dù có ký tự nhiễu đứng trước, chỉ nhận chữ S hoa (không lấy "số 30/2020/NĐ-CP" ở phần căn cứ), ký hiệu nhiều đoạn (12/2020/TT-BNV); trích yếu công văn lấy cả phần xuống dòng, bỏ địa danh cột phải ghép cùng dòng.
 
 Còn lại: 9/30 văn bản Tesseract đọc sai chính dòng "Số:" (ví dụ "GÓ: 1086/KK17R1Ỹ", "S TAT/PO-SRY"), bộ tách trường không đoán thay được; trích yếu sai do OCR đọc sai chữ (ví dụ "chinh lý", "hồ ... óa"). Hướng cải thiện tiếp: nhận dạng riêng cột trái đầu trang ở độ phân giải cao hơn.
+
+### Đọc riêng cột trái đầu trang (lát OCR4, pipeline docops-vie-header-v2)
+
+Sau khi đọc 42% đầu trang, máy chủ đọc thêm riêng cột trái (rộng 46%, cao 28% trang, cùng độ phân giải 200 DPI) — vùng có tên cơ quan, "Số: ..." và "V/v ...". Số ký hiệu lấy từ cột trái (không còn bị ghép với địa danh, ngày tháng ở cột phải); tên cơ quan vẫn lấy từ cả đầu trang, cột trái chỉ dùng khi đầu trang không đọc ra. PDF có lớp chữ cũng đọc riêng vùng cột trái bằng lớp chữ.
+
+Chọn cấu hình trên bộ giả lập seed 1 (số ký hiệu đúng trên 30): 200 DPI 29, 300 DPI 25, 400 DPI 20, chia khối một khối (PSM 6) 22, làm rõ ảnh bằng ngưỡng 21; vùng rộng 42–50% và cao 22–34% đều 29/30 (tên cơ quan thì nhạy với độ rộng, nên không lấy từ cột trái).
+
+| Trường | seed 1: trước | seed 1: sau | seed 2 (bộ mới): trước | seed 2: sau |
+|---|---:|---:|---:|---:|
+| Tên loại | 100,0% | 100,0% | 100,0% | 100,0% |
+| Số, ký hiệu | 63,3% | 100,0% | 66,7% | 100,0% |
+| Ngày ban hành | 100,0% | 100,0% | 96,7% | 96,7% |
+| Cơ quan ban hành | 93,3% | 93,3% | 100,0% | 100,0% |
+| Trích yếu | 80,0% | 80,0% | 83,3% | 83,3% |
+| Đúng cả 5 trường | 13/30 | 23/30 | 16/30 | 25/30 |
+
+Thời gian tăng khoảng 0,08 s mỗi văn bản (p50 0,51 s → 0,59 s). Lưu ý: bộ giả lập do script vẽ theo bố cục thể thức chuẩn, nên vùng cắt cột trái cần kiểm lại trên bản scan thật (lề, khổ giấy, văn bản khối Đảng có bố cục khác).

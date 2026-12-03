@@ -1,4 +1,7 @@
 """OCR đầu trang văn bản: tách trường và API POST /api/files/{uuid}/ocr (nhánh test_ocr, lát OCR1)."""
+import sys
+import types
+
 import pytest
 from fastapi import HTTPException
 from fastapi.responses import FileResponse
@@ -230,3 +233,143 @@ def test_organ_stops_at_the_type_title_when_the_code_line_is_unreadable():
     assert fields["organName"] == "SỞ NỘI VỤ"
     assert fields["code"] == "", "OCR đọc sai dòng số: để trống, không đoán"
     assert fields["typeName"] == "Kế hoạch"
+
+
+# --- OCR4: đọc riêng cột trái đầu trang (tên cơ quan, số ký hiệu, V/v) ----------------------
+
+HEADER_TEXT = (
+    "ỦY BAN NHÂN DÂN TỈNH MẪU CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM\n"
+    "SỞ NỘI VỤ Độc lập - Tự do - Hạnh phúc\n"
+    "S T0G/OP PNE Tỉnh Mẫu, ngày 06 tháng 10 năm 2020\n"  # dòng số bị ghép với cột phải, đọc sai
+    "QUYẾT ĐỊNH\n"
+    "Kết quả kiểm tra công tác văn thư\n"
+)
+LEFT_TEXT = "ỦY BAN NHÂN DÂN TỈNH MẪU\nSỞ NỘI VỤ\nSố: 706/QĐ-SNV\n"
+
+
+def test_left_column_code_wins_and_left_organ_only_fills_a_gap():
+    header = extract_fields(HEADER_TEXT)
+    assert header["code"] == ""
+    merged = document_ocr_service.merge_left_column(header, LEFT_TEXT)
+    assert merged["code"] == "706/QĐ-SNV"
+    assert merged["organName"] == "SỞ NỘI VỤ"
+    assert header["code"] == "", "không sửa dict đầu vào"
+    misread = dict(header, code="50/QH9-VNV")  # đầu trang đọc ra một số sai
+    assert document_ocr_service.merge_left_column(misread, LEFT_TEXT)["code"] == "706/QĐ-SNV", "cột trái thắng"
+
+    no_organ = dict(header, organName="")
+    assert document_ocr_service.merge_left_column(no_organ, LEFT_TEXT)["organName"] == "SỞ NỘI VỤ"
+    kept = dict(header, organName="BỘ THỬ NGHIỆM", code="1/BTN")
+    assert document_ocr_service.merge_left_column(kept, "BỘ KHÁC\nkhông có số\n") == kept
+
+
+class _Closable:
+    def close(self):
+        pass
+
+
+@pytest.fixture()
+def fake_engines(monkeypatch):
+    """pypdfium2 và tesserocr giả: ghi lại vùng đọc, trả chữ theo vùng."""
+    calls = {"bounded": [], "render": []}
+    width, height = 600.0, 800.0
+
+    class Layer(_Closable):
+        def get_text_bounded(self, left, bottom, right, top):
+            calls["bounded"].append((left, bottom, right, top))
+            if not calls["text_layer"]:
+                return ""
+            return LEFT_TEXT if right < width else HEADER_TEXT
+
+    class Bitmap(_Closable):
+        def __init__(self, crop):
+            self.crop = crop
+
+        def to_pil(self):
+            return self.crop
+
+    class Page(_Closable):
+        def get_width(self):
+            return width
+
+        def get_height(self):
+            return height
+
+        def get_textpage(self):
+            return Layer()
+
+        def render(self, scale, crop):
+            calls["render"].append((round(scale, 3), crop))
+            return Bitmap(crop)
+
+    class Document:
+        def __init__(self, path):
+            pass
+
+        def __enter__(self):
+            return [Page()]
+
+        def __exit__(self, *exc):
+            return False
+
+    class Engine:
+        def __init__(self, **kwargs):
+            self.image = None
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def SetImage(self, image):
+            self.image = image
+
+        def GetUTF8Text(self):
+            return HEADER_TEXT if self.image[2] == 0 else LEFT_TEXT
+
+        def MeanTextConf(self):
+            return 80
+
+        def GetIterator(self):
+            return None
+
+    monkeypatch.setitem(sys.modules, "pypdfium2", types.SimpleNamespace(PdfDocument=Document))
+    monkeypatch.setitem(sys.modules, "tesserocr", types.SimpleNamespace(
+        PyTessBaseAPI=Engine, PSM=types.SimpleNamespace(AUTO=3), RIL=types.SimpleNamespace(WORD=3),
+        iterate_level=lambda *_args: [],
+    ))
+    monkeypatch.setattr(document_ocr_service, "model_directory", lambda: types.SimpleNamespace(name="model"))
+    calls["text_layer"] = True
+    calls["size"] = (width, height)
+    return calls
+
+
+def test_text_layer_also_reads_the_left_column(fake_engines):
+    result = document_ocr_service.recognize_document("a.pdf")
+    width, height = fake_engines["size"]
+    assert fake_engines["bounded"] == [
+        (0, height * (1 - 0.42), width, height),               # 42% đầu trang
+        (0, height * (1 - 0.28), width * 0.46, height),        # cột trái: rộng 46%, cao 28%
+    ]
+    assert fake_engines["render"] == [], "có lớp chữ thì không nhận dạng ảnh"
+    assert result["method"] == "text_layer"
+    assert result["pipeline"] == "docops-vie-header-v2"
+    assert result["fields"]["code"] == "706/QĐ-SNV"
+    assert (result["fields"]["codeNumber"], result["fields"]["codeNotation"]) == ("706", "QĐ-SNV")
+    assert result["fields"]["organName"] == "SỞ NỘI VỤ"
+    assert result["raw"] == HEADER_TEXT.strip()
+
+
+def test_image_path_recognizes_the_header_then_the_left_column(fake_engines):
+    fake_engines["text_layer"] = False
+    result = document_ocr_service.recognize_document("a.pdf")
+    width, height = fake_engines["size"]
+    scale = round(200 / 72, 3)
+    assert fake_engines["render"] == [
+        (scale, (0, height * (1 - 0.42), 0, 0)),               # cắt bỏ 58% dưới
+        (scale, (0, height * (1 - 0.28), width * (1 - 0.46), 0)),    # cắt bỏ 72% dưới và 54% bên phải
+    ]
+    assert result["method"] == "tesseract"
+    assert result["fields"]["code"] == "706/QĐ-SNV"
+    assert result["page_confidence"] == 80
