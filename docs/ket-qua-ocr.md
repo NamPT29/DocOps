@@ -30,3 +30,35 @@ Trên mẫu công khai, cả ba hệ trả về văn bản trên 12/12 trang. Te
 ## Kiểm tra trong luồng nhập hồ sơ
 
 Kiểm tra trên Edge với dự án thử nghiệm và PDF scan tổng hợp. Tesseract điền 5 ô đang trống, giữ ô nhập tay, và bản nháp mở lại đúng giá trị đã chỉnh cùng liên kết PDF. Bài kiểm thử trích yếu dùng ví dụ nghị quyết có tiêu đề kéo dài hai dòng. Phép đo độ đúng từng trường trên mẫu hồ sơ có đáp án đã soát vẫn cần thực hiện.
+
+## Đo độ đúng theo trường (scripts/ocr_eval.py)
+
+Script đo đúng việc tính năng làm: đọc phần đầu trang 1 rồi so 5 trường với đáp án soát tay.
+
+1. Cài thư viện: `pip install -r requirements-ocr.txt`.
+2. Chuẩn bị thư mục PDF và file đáp án `.xlsx` hoặc `.csv` (UTF-8), mỗi dòng một PDF, các cột: `Tệp`, `Tên loại`, `Số ký hiệu`, `Ngày ban hành`, `Cơ quan ban hành`, `Trích yếu`; cột `Nhóm` (tùy chọn) để tách kết quả, ví dụ "scan đẹp", "scan mờ". Ô để trống thì trường đó không tính cho PDF đó.
+3. Chạy: `python scripts/ocr_eval.py --pdf-dir <thư mục PDF> --answers <file đáp án> --out <thư mục kết quả>`. Thêm `--from-image` để bỏ qua lớp chữ PDF.
+4. Kết quả: `tong_hop.md` (bảng tỉ lệ đúng theo trường, theo nhóm, tỉ lệ văn bản đúng cả 5 trường, thời gian p50/p95) đưa được vào báo cáo; `chi_tiet.csv` có nội dung văn bản, chỉ để xem lỗi.
+
+Dữ liệu thật: để PDF, đáp án và kết quả ở `samples_local/` hoặc ngoài repo (script từ chối ghi kết quả vào chỗ khác trong repo). Không commit `chi_tiet.csv`, không gửi ra ngoài.
+
+Muốn chạy thử khi chưa có dữ liệu thật: `python scripts/make_ocr_samples.py --out <thư mục> --count 30 --seed 1` tạo 30 PDF văn bản hành chính giả lập (ảnh A4 200 DPI, ba mức: sạch, nhiễu, nghiêng) kèm `dap_an.csv`.
+
+### Kết quả chạy thử trên 30 văn bản GIẢ LẬP (03/12/2026)
+
+Đây không phải bản scan thật; dùng để kiểm script và tìm lỗi của bộ tách trường. Tesseract 5 + `vie` qua tesserocr, 1 tiến trình, CPU.
+
+| Trường | Đúng | Sai | Bỏ trống | Tỉ lệ đúng |
+|---|---:|---:|---:|---:|
+| Tên loại | 29 | 0 | 1 | 96,7% |
+| Số, ký hiệu | 18 | 2 | 10 | 60,0% |
+| Ngày ban hành | 30 | 0 | 0 | 100,0% |
+| Cơ quan ban hành | 12 | 18 | 0 | 40,0% |
+| Trích yếu | 20 | 9 | 1 | 66,7% |
+
+Văn bản đúng cả 5 trường: 8/30 (26,7%). Thời gian: p50 0,53 s, p95 0,67 s mỗi văn bản.
+
+Lỗi chủ yếu do bộ tách trường, không do chất lượng ảnh (nhóm "sạch" sai số ký hiệu nhiều nhất):
+- Cơ quan hai dòng (cơ quan chủ quản ở trên, cơ quan ban hành ở dưới, ví dụ "ỦY BAN NHÂN DÂN TỈNH MẪU" / "SỞ NỘI VỤ"): lấy nhầm dòng chủ quản.
+- Số ký hiệu: chỉ nhận khi dòng bắt đầu bằng "Số"; một ký tự nhiễu đứng trước (ví dụ "¡ Số: 1260/TTr-UBND") là bỏ trống. Ảnh nhiễu còn đọc sai dấu "/".
+- Công văn có trích yếu "V/v ..." xuống dòng: chỉ lấy dòng đầu.
