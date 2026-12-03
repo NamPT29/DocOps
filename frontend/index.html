@@ -83,7 +83,10 @@
                                         <button type="button" class="btn btn-outline-primary fw-bold w-100" id="ocrResumeButton" hidden>Tiếp tục OCR</button>
                                         <button type="button" class="btn btn-outline-secondary w-100" id="ocrPauseButton" hidden>Tạm dừng OCR</button>
                                         <button type="button" class="btn btn-outline-secondary btn-sm w-100" id="ocrRetryButton">Nhận dạng lại PDF đang mở</button>
-                                        <div id="ocrQueueStatus" class="small text-muted" role="status">OCR trên máy này; kết quả cần được kiểm tra trước khi lưu nháp.</div>
+                                        <div id="ocrQueueStatus" class="small text-muted" role="status">OCR theo vùng trên máy này. Kiểm tra kết quả trước khi lưu nháp.</div>
+                                        <button type="button" class="btn btn-outline-primary w-100" id="ocrHeaderButton">Gợi ý thông tin văn bản</button>
+                                        <button type="button" class="btn btn-outline-secondary w-100" id="ocrHeaderImageButton">Gợi ý lại từ ảnh</button>
+                                        <div id="ocrHeaderStatus" class="small text-muted" role="status"></div>
                                     </div>
                                     <div class="border rounded bg-light mb-2 p-1 d-flex align-items-center" id="queueExplorerBreadcrumb">
                                         <button type="button" class="btn btn-sm btn-link text-decoration-none p-1 fw-semibold" data-action="openQueueFolder" title="Về danh sách folder">
@@ -267,14 +270,14 @@
     <script src="auth.js?v=102.00"></script>
     <script src="js/pdf_link_state.js?v=1.00"></script>
     <script src="js/pdf_handler.js?v=101.00"></script>
-    <script src="js/form_renderer.js?v=101.00"></script>
+    <script src="js/form_renderer.js?v=101.01"></script>
     <script src="js/submission.js?v=100.04"></script>
     <script src="js/project_workspace.js?v=1.00"></script>
     <script src="js/admin_operations.js?v=1.00"></script>
     <script src="js/admin_panel.js?v=203.06"></script>
     <script src="js/ocr_image.js?v=2"></script>
     <script src="vendor/tesseract/tesseract.min.js?v=1"></script>
-    <script src="js/employee_ocr.js?v=2"></script>
+    <script src="js/employee_ocr.js?v=3"></script>
     <script src="app.js?v=100.01"></script>
 </body>
 </html>
