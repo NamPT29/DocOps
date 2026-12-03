@@ -5,6 +5,7 @@ from decimal import Decimal
 
 import jwt
 import pytest
+from pydantic import ValidationError
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -22,10 +23,8 @@ DEFAULTS = {
     "organ_code": None,
     "file_notation": None,
     "export_profile": "NN-SIP",
-    "bad_paper_factor": 1.3,
-    "overtime_factor": 1.2,
-    "sunday_factor": 1.4,
 }
+PAY_FACTORS = ("bad_paper_factor", "overtime_factor", "sunday_factor")
 
 
 @pytest.fixture()
@@ -81,7 +80,7 @@ def _put(world, **values):
 
 def test_unconfigured_project_uses_qc01_defaults(world):
     policy = _get(world)
-    assert policy["qc_version"] == "QC-01 v0.3"
+    assert policy["qc_version"] == "QC-01 v0.3.1"
     assert policy["values"] == DEFAULTS
     assert set(policy["overrides"].values()) == {None}
     assert policy["updated_by"] is None
@@ -92,11 +91,10 @@ def test_unconfigured_project_uses_qc01_defaults(world):
 def test_admin_overrides_some_fields_and_the_rest_follow_qc01(world):
     policy = _put(
         world,
-        error_threshold_percent=4.5,
+        error_threshold_percent="4,5",  # Vietnamese decimal comma is accepted
         organ_code="H05.02.02",
         file_notation="HC",
         export_profile="DANG-HD40",
-        sunday_factor="1,5",  # Vietnamese decimal comma is accepted
     )
     assert policy["values"] == {
         **DEFAULTS,
@@ -104,7 +102,6 @@ def test_admin_overrides_some_fields_and_the_rest_follow_qc01(world):
         "organ_code": "H05.02.02",
         "file_notation": "HC",
         "export_profile": "DANG-HD40",
-        "sunday_factor": 1.5,
     }
     assert policy["overrides"]["box_deadline_days"] is None
     assert policy["updated_by"] == "pm"
@@ -144,8 +141,6 @@ def test_a_new_qc01_version_reaches_only_fields_left_empty(world, monkeypatch):
         ("box_deadline_days", 0, "từ 1 đến 365"),
         ("box_deadline_days", 366, "từ 1 đến 365"),
         ("box_deadline_days", 2.5, "số ngày nguyên"),
-        ("bad_paper_factor", 0, "lớn hơn 0"),
-        ("overtime_factor", 13, "không quá 10"),
         ("organ_code", "H05 02", "không khoảng trắng"),
         ("organ_code", "Hà Nội", "chữ không dấu"),
         ("file_notation", "H.C", "_ -"),
@@ -165,12 +160,10 @@ def test_range_bounds_are_inclusive(world):
         world,
         error_threshold_percent=100,
         box_deadline_days=365,
-        bad_paper_factor=10,
-        overtime_factor=0.01,
     )
     assert policy["values"]["error_threshold_percent"] == 100.0
     assert policy["values"]["box_deadline_days"] == 365
-    assert policy["values"]["overtime_factor"] == 0.01
+    assert _put(world, error_threshold_percent=0)["values"]["error_threshold_percent"] == 0.0
 
 
 def test_unknown_project_and_unknown_fields_are_rejected(world):
@@ -198,12 +191,19 @@ def test_full_payload_can_be_saved(world):
         "organ_code": "T123",
         "file_notation": "LT",
         "export_profile": "NN-SIP",
-        "bad_paper_factor": 1.1,
-        "overtime_factor": 1.5,
-        "sunday_factor": 1.2,
     }
     policy = _put(world, **payload)
     assert policy["values"] == payload
+
+
+def test_pay_rate_factors_are_no_longer_project_policy(world):
+    """QC-01 v0.3.1: hệ số đơn giá QC-07/09 không cấu hình theo dự án (chi trả tính ngoài phần mềm, TG1)."""
+    policy = _get(world)
+    for key in PAY_FACTORS:
+        assert key not in policy["values"] and key not in policy["defaults"] and key not in policy["overrides"]
+        assert key not in {field["key"] for field in policy["fields"]}
+        with pytest.raises(ValidationError):
+            projects.ProjectPolicyRequest(**{key: 1.3})
 
 
 def test_policy_keys_match_request_model():

@@ -406,9 +406,6 @@ class ProjectPolicyRequest(BaseModel):
     organ_code: Any = None
     file_notation: Any = None
     export_profile: Any = None
-    bad_paper_factor: Any = None
-    overtime_factor: Any = None
-    sunday_factor: Any = None
 
 
 @router.get("/{project_id}/policy")

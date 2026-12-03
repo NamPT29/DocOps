@@ -1,7 +1,7 @@
 /* global apiCall, projectManagementProjects */
 
 // =============================================================================
-// PROJECT POLICY (FR-PRJ-03, QC-01/02/03/07/08/09)
+// PROJECT POLICY (FR-PRJ-03, QC-01/02/03/08)
 // An empty field follows the current QC-01 default; only typed values are
 // stored for the project.
 // =============================================================================

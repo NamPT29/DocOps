@@ -16,7 +16,7 @@ from fastapi import HTTPException
 from server.models import ProjectPolicy
 from server.repositories.project_policy_repository import ProjectPolicyRepository
 
-QC_VERSION = "QC-01 v0.3"
+QC_VERSION = "QC-01 v0.3.1"
 
 EXPORT_PROFILES = {
     "NN-SIP": "Khối Nhà nước (NN-SIP)",
@@ -30,9 +30,6 @@ QC01_DEFAULTS = {
     "organ_code": None,
     "file_notation": None,
     "export_profile": "NN-SIP",
-    "bad_paper_factor": Decimal("1.3"),
-    "overtime_factor": Decimal("1.2"),
-    "sunday_factor": Decimal("1.4"),
 }
 
 _ORGAN_CODE = re.compile(r"^[A-Za-z0-9._-]{1,50}$")
@@ -44,7 +41,7 @@ class PolicyField:
     key: str
     label: str
     qc: str
-    kind: str  # percent | days | factor | organ_code | file_notation | export_profile
+    kind: str  # percent | days | organ_code | file_notation | export_profile
 
 
 POLICY_FIELDS = (
@@ -53,14 +50,13 @@ POLICY_FIELDS = (
     PolicyField("organ_code", "Mã cơ quan", "QC-02/03", "organ_code"),
     PolicyField("file_notation", "Ký hiệu hồ sơ", "QC-03", "file_notation"),
     PolicyField("export_profile", "Chuẩn xuất", "QC-01", "export_profile"),
-    PolicyField("bad_paper_factor", "Hệ số giấy xấu", "QC-07", "factor"),
-    PolicyField("overtime_factor", "Hệ số ngoài giờ (OT)", "QC-09", "factor"),
-    PolicyField("sunday_factor", "Hệ số Chủ nhật", "QC-09", "factor"),
 )
+# Hệ số đơn giá QC-07/09 (giấy xấu, ngoài giờ, Chủ nhật) không còn là chính sách dự án từ QC-01 v0.3.1:
+# chi trả tính ngoài phần mềm (TG1). Ba cột cũ trong project_policies giữ lại, không đọc, không ghi.
 POLICY_KEYS = tuple(field.key for field in POLICY_FIELDS)
 
 
-def _decimal(field, value, *, minimum, maximum, minimum_inclusive=True):
+def _decimal(field, value, *, minimum, maximum):
     if isinstance(value, bool):
         raise ValueError(f"{field.label} phải là số.")
     try:
@@ -71,11 +67,8 @@ def _decimal(field, value, *, minimum, maximum, minimum_inclusive=True):
         raise ValueError(f"{field.label} phải là số.")
     if number.as_tuple().exponent < -2:
         raise ValueError(f"{field.label} chỉ được tối đa 2 chữ số thập phân.")
-    too_small = number < minimum if minimum_inclusive else number <= minimum
-    if too_small or number > maximum:
-        if minimum_inclusive:
-            raise ValueError(f"{field.label} phải từ {minimum} đến {maximum}.")
-        raise ValueError(f"{field.label} phải lớn hơn {minimum} và không quá {maximum}.")
+    if number < minimum or number > maximum:
+        raise ValueError(f"{field.label} phải từ {minimum} đến {maximum}.")
     return number
 
 
@@ -85,10 +78,6 @@ def clean_policy_value(field: PolicyField, value):
         return None
     if field.kind == "percent":
         return _decimal(field, value, minimum=Decimal(0), maximum=Decimal(100))
-    if field.kind == "factor":
-        return _decimal(
-            field, value, minimum=Decimal(0), maximum=Decimal(10), minimum_inclusive=False,
-        )
     if field.kind == "days":
         if isinstance(value, bool) or not isinstance(value, int):
             raise ValueError(f"{field.label} phải là số ngày nguyên.")

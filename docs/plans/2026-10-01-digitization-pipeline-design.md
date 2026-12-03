@@ -92,11 +92,13 @@ Giao diện: Tab **Dự án → Thao tác → Quy trình số hóa** (`frontend/
 
 - Bảng `project_policies` (một dòng mỗi dự án, mọi cột cho phép NULL): QC-08 (ngưỡng lỗi của hộp
   BR-07, hạn xử lý hộp), QC-02/03 (mã cơ quan, ký hiệu hồ sơ), QC-01
-  (chuẩn xuất `NN-SIP` / `DANG-HD40`), QC-07/09 (hệ số giấy xấu, ngoài giờ, Chủ nhật).
+  (chuẩn xuất `NN-SIP` / `DANG-HD40`). Ba cột hệ số QC-07/09 (giấy xấu, ngoài giờ, Chủ nhật) vẫn còn
+  trong bảng nhưng từ QC-01 v0.3.1 không đọc, không ghi, không hiện trên màn Chính sách dự án: chi trả
+  tính ngoài phần mềm (phần Chi trả sản lượng đã gỡ).
 - NULL = theo QC-01 hiện hành (`project_policy_service.QC01_DEFAULTS`, `QC_VERSION`). Các bước sau
   đọc giá trị áp dụng bằng `get_effective_policy(db, project_id=...)`.
-- Giới hạn (cả API lẫn CHECK ở DB): tỷ lệ 0–100, tối đa 2 chữ số thập phân; hạn 1–365 ngày; hệ số
-  > 0 và ≤ 10; mã cơ quan / ký hiệu theo bộ ký tự QC-04.
+- Giới hạn (cả API lẫn CHECK ở DB): tỷ lệ 0–100, tối đa 2 chữ số thập phân; hạn 1–365 ngày; (CHECK ở DB
+  cho ba cột hệ số cũ: > 0 và ≤ 10); mã cơ quan / ký hiệu theo bộ ký tự QC-04.
 - "Ngưỡng lỗi của hộp (BR-07)" khác "tỷ lệ lỗi tối đa của biểu mẫu" (xếp *một báo cáo* vào loại lỗi).
 - Giao diện: Dự án → Thao tác → Chính sách dự án.
 
