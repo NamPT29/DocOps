@@ -18,6 +18,7 @@ nghiệp vụ lấy theo BA (mã FR/BR/NFR ghi trong ngoặc).
 | Chuẩn hóa | Làm sạch tên/đường dẫn + chuyển PDF/A + ký số từng PDF (ngoài hệ thống) + đóng gói SIP |
 | Bàn giao | Gói PDF/A đã ký + metadata + SHA-256 + biên bản tự sinh; nghiệm thu; khóa |
 | Chỉnh lý | Excel mục lục, mỗi dòng một hồ sơ; so khớp thư mục hồ sơ với scan là bắt buộc (BR-01) |
+| Phân cấp thư mục | **Năm → Hộp → Hồ sơ → Văn bản** (03/12, PM): `<Năm>\<Hộp>\<Hồ sơ>\*.pdf`, ví dụ `1997\001\0001\*.pdf`. Mỗi năm đánh số hộp lại từ 001 nên một hộp là (năm, hộp). Mục lục có cột Năm bắt buộc; mọi dự án dùng mục lục có thư mục năm ngay trên hộp (cấp hộp ≥ 2); {Năm} trong mã hồ sơ và cây bàn giao là năm của hộp (QC-01 v0.3, migration 0020) |
 | Check scan, check nhập liệu | **Một vòng** (02/12, PM). Check nhập liệu xét ngưỡng lỗi của hộp (BR-07); không lấy mẫu, không check chéo vòng 2. QC-01 v0.2.1 bỏ tỷ lệ mẫu 30% và định mức CS-2, CN-2 |
 
 ## Kiến trúc nền (Phase 0, đã xong)

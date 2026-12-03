@@ -210,6 +210,30 @@ def test_hierarchical_case_key_uses_last_component(test_data):
     assert _submit(test_data, "P1/0020", case=case).status_code == 200
 
 
+def test_box_of_another_year_is_refused(test_data):
+    """QC-16 v0.3: hộp 001 năm 1998 không nộp được cho hộp 001 năm 1997."""
+    db = test_data["db"]
+    _enable_scan(test_data)
+    case = ProjectCase(project_id=test_data["project"].id, case_key="::muc-luc/nam-1997/hop-1",
+                       display_name="1997 / Hộp 1")
+    db.add(case)
+    db.commit()
+    _box_dir(test_data, "P1/1998/001")
+    refused = _submit(test_data, "P1/1998/001", case=case)
+    assert refused.status_code == 409
+    assert "thuộc năm 1998, không khớp năm 1997" in refused.json()["detail"]
+
+    _box_dir(test_data, "P1/1997/001")
+    assert _submit(test_data, "P1/1997/001", case=case).status_code == 200
+    # Thư mục không nằm trong thư mục năm: chỉ so số hộp như trước.
+    other = ProjectCase(project_id=test_data["project"].id, case_key="::muc-luc/nam-1997/hop-2",
+                        display_name="1997 / Hộp 2")
+    db.add(other)
+    db.commit()
+    _box_dir(test_data, "P1/nva/002")
+    assert _submit(test_data, "P1/nva/002", case=other).status_code == 200
+
+
 def test_hierarchical_case_key_rejects_wrong_folder(test_data):
     """case_key 'phong01/0020' must NOT match folder '01' or '0021'."""
     db = test_data["db"]

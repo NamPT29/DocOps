@@ -32,6 +32,17 @@ def canonicalize_project_relative_path(relative_path):
     return canonical
 
 
+def _case_display_name(folder_parts, case_level):
+    """Tên hộp: thư mục hộp, kèm năm nếu thư mục ngay trên là năm 4 chữ số ("1997/001").
+
+    Mỗi năm đánh số hộp lại từ 001 (QC-16 v0.3), nên chỉ "001" thì không phân biệt được hộp.
+    """
+    box = folder_parts[case_level - 1]
+    if case_level >= 2 and re.fullmatch(r"\d{4}", folder_parts[case_level - 2]):
+        return f"{folder_parts[case_level - 2]}/{box}"
+    return box
+
+
 def derive_project_group_keys(relative_path, *, case_level, report_mode, report_level=None):
     canonical_path = canonicalize_project_relative_path(relative_path)
     path_key = canonical_path.casefold()
@@ -45,11 +56,12 @@ def derive_project_group_keys(relative_path, *, case_level, report_mode, report_
         )
 
     case_key = "/".join(folder_parts[:case_level])
+    case_name = _case_display_name(folder_parts, case_level)
     if report_mode == "pdf":
         return {
             "case_key": case_key,
             "report_key": path_key,
-            "case_name": folder_parts[case_level - 1],
+            "case_name": case_name,
             "report_name": PurePosixPath(canonical_path).name,
         }
 
@@ -70,7 +82,7 @@ def derive_project_group_keys(relative_path, *, case_level, report_mode, report_
     return {
         "case_key": case_key,
         "report_key": report_key,
-        "case_name": folder_parts[case_level - 1],
+        "case_name": case_name,
         "report_name": folder_parts[report_level - 1],
     }
 

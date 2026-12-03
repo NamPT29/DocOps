@@ -11,7 +11,11 @@ from sqlalchemy.orm import Session
 
 from server.database import get_utc_now, SessionLocal
 from server.models_scan import CaseScanPackage, CaseScanFile
-from server.services.arrangement_catalog_parser import box_number_of_case_key
+from server.services.arrangement_catalog_parser import (
+    box_number_of_case_key,
+    box_year_from_folder,
+    box_year_of_case_key,
+)
 from server.services.server_folder_service import resolve_server_source_directory
 from server.services.workflow_service import transition_case_stage
 from server.repositories.workflow_repository import WorkflowRepository
@@ -88,6 +92,19 @@ def submit_scan_package(
     
     if case_box is None or folder_box is None or case_box != folder_box:
         raise HTTPException(status_code=409, detail=f"Thư mục đã chọn ({source_dir.name}) không khớp số hộp với hộp {case.display_name}.")
+
+    # Mỗi năm đánh số hộp lại từ 001 (QC-16 v0.3): thư mục hộp nằm trong thư mục năm khác
+    # năm của hộp thì là hộp khác cùng số, không nhận.
+    case_year = box_year_of_case_key(case.case_key)
+    folder_year = box_year_from_folder(source_dir.parent.name)
+    if case_year is not None and folder_year is not None and case_year != folder_year:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"Thư mục đã chọn ({source_dir.parent.name}/{source_dir.name}) thuộc năm {folder_year}, "
+                f"không khớp năm {case_year} của hộp {case.display_name}."
+            ),
+        )
 
     if not _folder_has_any_file(source_dir):
         raise HTTPException(

@@ -409,7 +409,7 @@ def test_upload_attaches_a_box_folder_to_the_box_awaiting_scan(world):
     )
 
     assert case_row.id == awaiting.id
-    assert (case_row.case_key, case_row.display_name) == ("2020/0020", "0020")
+    assert (case_row.case_key, case_row.display_name) == ("2020/0020", "2020/0020"), "tên hộp kèm năm"
     assert world.db.query(ArrangementDossier).one().case_id == awaiting.id
 
 
@@ -590,3 +590,12 @@ def test_uploading_a_year_folder_adopts_a_box_imported_before_the_year_column(wo
     assert case_row.id == legacy.id
     assert case_row.case_key == "2021/0007"
     assert world.db.query(ArrangementDossier).one().box_year == 2021
+
+
+def test_box_name_shows_the_year_only_when_the_folder_above_is_a_year():
+    def name(path, level):
+        return derive_project_group_keys(path, case_level=level, report_mode="pdf", report_level=None)["case_name"]
+
+    assert name("1997/001/0001/a.pdf", 2) == "1997/001"
+    assert name("phong01/0020/0001/a.pdf", 2) == "0020"
+    assert name("0020/0001/a.pdf", 1) == "0020"
