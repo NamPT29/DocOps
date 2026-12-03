@@ -63,6 +63,7 @@ class ArrangementRepository(BaseRepository[ArrangementDossier]):
         ).first()
 
     def dossiers_for_boxes(self, project_id: int, box_numbers) -> list[ArrangementDossier]:
+        """Rows of these box numbers in every year (the service picks the years)."""
         numbers = sorted(set(box_numbers))
         if not numbers:
             return []
@@ -82,8 +83,9 @@ class ArrangementRepository(BaseRepository[ArrangementDossier]):
         return case_row
 
     def box_summaries(self, project_id: int) -> list[tuple]:
-        """(box, case id, dossiers, bad-paper dossiers, kept-but-missing dossiers)."""
+        """(year, box, case id, dossiers, bad-paper dossiers, kept-but-missing dossiers)."""
         return self.session.query(
+            ArrangementDossier.box_year,
             ArrangementDossier.box_number,
             ArrangementDossier.case_id,
             func.count(ArrangementDossier.id),
@@ -92,15 +94,27 @@ class ArrangementRepository(BaseRepository[ArrangementDossier]):
         ).filter(
             ArrangementDossier.project_id == project_id
         ).group_by(
-            ArrangementDossier.box_number, ArrangementDossier.case_id
-        ).order_by(ArrangementDossier.box_number).all()
+            ArrangementDossier.box_year, ArrangementDossier.box_number, ArrangementDossier.case_id
+        ).all()
 
-    def box_dossiers(self, project_id: int, box_number: int) -> list[ArrangementDossier]:
+    def box_dossiers(self, project_id: int, box_year: int | None, box_number: int) -> list[ArrangementDossier]:
+        year_filter = (
+            ArrangementDossier.box_year.is_(None) if box_year is None
+            else ArrangementDossier.box_year == box_year
+        )
         return self.session.query(ArrangementDossier).filter(
             ArrangementDossier.project_id == project_id,
+            year_filter,
             ArrangementDossier.box_number == box_number,
         ).order_by(
             ArrangementDossier.dossier_number, ArrangementDossier.dossier_suffix
+        ).all()
+
+    def legacy_case_dossiers(self, case_id: int) -> list[ArrangementDossier]:
+        """Rows of this box imported before the Năm column (no year yet)."""
+        return self.session.query(ArrangementDossier).filter(
+            ArrangementDossier.case_id == case_id,
+            ArrangementDossier.box_year.is_(None),
         ).all()
 
     def recent_imports(self, project_id: int, limit: int = 10) -> list[tuple]:

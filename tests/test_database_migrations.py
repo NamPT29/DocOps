@@ -858,3 +858,82 @@ def test_entry_qc_round2_revision_is_additive():
         assert "case_entry_qc_samplings" in tables
 
 
+
+
+def test_arrangement_box_year_revision_backfills_and_keys_boxes_by_year():
+    """0020: hộp đánh số lại mỗi năm, khóa mục lục có Năm; điền năm từ thư mục <Năm>/<Hộp>."""
+    pytest.importorskip("alembic")
+    from alembic import command
+    from sqlalchemy.exc import IntegrityError
+
+    from server.migration_runner import _alembic_config
+
+    source = (
+        ROOT / "migrations" / "versions" / "0020_arrangement_box_year.py"
+    ).read_text(encoding="utf-8")
+    assert "from server" not in source and "import server" not in source
+
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    config = _alembic_config(ROOT)
+    with engine.begin() as connection:
+        connection.execute(text("PRAGMA foreign_keys=ON"))
+        config.attributes["connection"] = connection
+        command.upgrade(config, "0019_payroll_periods")
+        connection.execute(text(
+            "INSERT INTO users (id, username, password, full_name, role, max_concurrent_sessions) "
+            "VALUES (1, 'pm', 'x', 'PM', 'admin', 1)"
+        ))
+        connection.execute(text("INSERT INTO templates (id, name, filename) VALUES (1, 't', 't.xlsx')"))
+        connection.execute(text(
+            "INSERT INTO projects (id, name, root_folder_name, template_id, "
+            "template_name_snapshot, template_filename_snapshot, case_level, report_mode, "
+            "status, created_by_user_id, created_at, updated_at) "
+            "VALUES (1, 'P', 'p', 1, 't', 't.xlsx', 2, 'pdf', 'new', 1, "
+            "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        ))
+        for case_id, key in ((1, "1997/001"), (2, "::muc-luc/hop-3"), (3, "phong/001")):
+            connection.execute(text(
+                "INSERT INTO project_cases (id, project_id, case_key, display_name, created_at, updated_at) "
+                f"VALUES ({case_id}, 1, '{key}', 'x', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+            ))
+        insert = (
+            "INSERT INTO arrangement_dossiers (project_id, case_id, {year_column}box_number, dossier_number, "
+            "dossier_suffix, fonds_code, fonds_name, catalog_number, title, start_date, end_date, "
+            "start_year, maintenance_code, sheet_count, bad_paper, source_row, created_at, updated_at) "
+            "VALUES (1, {case_id}, {year_value}{box}, {number}, '', '01', 'Phông', '1', 'Hồ sơ', "
+            "'05/01/2020', '28/12/2020', 2020, '01', 5, 0, 2, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        )
+
+        def row(case_id, box, number, year=None):
+            if year is None:
+                return insert.format(year_column="", year_value="", case_id=case_id, box=box, number=number)
+            return insert.format(year_column="box_year, ", year_value=f"{year}, ",
+                                 case_id=case_id, box=box, number=number)
+
+        connection.execute(text(row(1, 1, 1)))
+        connection.execute(text(row(2, 3, 1)))
+        connection.execute(text(row(3, 2, 1)))
+
+        command.upgrade(config, "0020_arrangement_box_year")
+        assert current_database_revision(connection) == "0020_arrangement_box_year"
+        years = dict(connection.execute(text(
+            "SELECT case_id, box_year FROM arrangement_dossiers"
+        )).fetchall())
+        assert years == {1: 1997, 2: None, 3: None}, "only a 4-digit folder above the box is a year"
+        assert connection.execute(text("PRAGMA foreign_key_check")).fetchall() == []
+        uniques = inspect(connection).get_unique_constraints("arrangement_dossiers")
+        assert [(u["name"], u["column_names"]) for u in uniques] == [(
+            "uq_arrangement_dossiers_year_key",
+            ["project_id", "box_year", "box_number", "dossier_number", "dossier_suffix"],
+        )]
+
+        # Hộp 1 hồ sơ 1 năm 1998 is another dossier than năm 1997; the same year twice is not.
+        connection.execute(text(row(1, 1, 1, year=1998)))
+        with pytest.raises(IntegrityError), connection.begin_nested():
+            connection.execute(text(row(1, 1, 1, year=1997)))
+
+        connection.execute(text("DELETE FROM arrangement_dossiers WHERE box_year = 1998"))
+        command.downgrade(config, "0019_payroll_periods")
+        columns = {c["name"] for c in inspect(connection).get_columns("arrangement_dossiers")}
+        assert "box_year" not in columns
+        assert connection.execute(text("SELECT COUNT(*) FROM arrangement_dossiers")).scalar() == 3

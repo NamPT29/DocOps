@@ -65,8 +65,8 @@ const alerts = [];
 const responses = [];
 const catalogData = {
     boxes: [
-        { box_number: 1, folder: null, awaiting_scan: true, dossier_count: 2, bad_paper_dossiers: 1, bad_paper_proposed: true, missing_count: 0 },
-        { box_number: 2, folder: '0002', awaiting_scan: false, dossier_count: 1, bad_paper_dossiers: 0, bad_paper_proposed: false, missing_count: 1 },
+        { box_year: 2020, box_number: 1, folder: null, awaiting_scan: true, dossier_count: 2, bad_paper_dossiers: 1, bad_paper_proposed: true, missing_count: 0 },
+        { box_year: null, box_number: 2, folder: '0002', awaiting_scan: false, dossier_count: 1, bad_paper_dossiers: 0, bad_paper_proposed: false, missing_count: 1 },
     ],
     dossier_total: 3,
     imports: [{ created_at: '2026-10-04T03:00:00+00:00', imported_by: 'pm', file_name: 'muc_luc.xlsx', added: 3, updated: 0, removed: 0, kept: 0 }],
@@ -90,12 +90,22 @@ const sandbox = {
 vm.createContext(sandbox);
 vm.runInContext(catalogSource, sandbox);
 
-(async () => {
+function withTimeout(promise, ms, label) {
+    let timer;
+    const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`Timed out: ${label}`)), ms);
+    });
+    return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+withTimeout((async () => {
     await sandbox.openArrangementCatalog(7);
     assert.equal(elements.arrangementCatalogTitle.textContent, 'Bộ Y tế');
     assert.equal(elements.arrangementCatalogTotals.textContent, '(2 hộp, 3 hồ sơ)');
     const boxesText = allText(elements.arrangementBoxesBody);
     assert.match(boxesText, /Chờ scan/);
+    assert.match(boxesText, /2020/, 'The Năm column shows the box year.');
+    assert.match(boxesText, /Chưa có năm/, 'A box imported before the Năm column is flagged.');
     assert.match(boxesText, /Đề xuất \(1 hồ sơ đánh x\)/);
     assert.match(boxesText, /1 hồ sơ không còn trong mục lục mới/);
     assert.match(allText(elements.arrangementImportHistory), /pm: muc_luc\.xlsx \(thêm 3/);
@@ -122,12 +132,14 @@ vm.runInContext(catalogSource, sandbox);
     responses.push({ data: {
         file_name: 'muc_luc.xlsx', row_count: 3, box_count: 2, file_errors: [], errors: [], error_count: 0,
         summary: { added: 1, updated: 1, unchanged: 0, removed: 1, kept: 0, new_boxes: 1 },
-        removed: [{ box: 1, dossier: '3', title: 'Hồ sơ 3' }], kept: [], plan_token: 'tok-1', can_import: true,
+        removed: [{ year: 2020, box: 1, dossier: '3', title: 'Hồ sơ 3' }],
+        kept: [{ year: null, box: 2, dossier: '4', title: 'Hồ sơ 4' }], plan_token: 'tok-1', can_import: true,
     } });
     await sandbox.previewArrangementCatalog();
     assert.equal(elements.arrangementImportButton.disabled, false);
     assert.match(allText(elements.arrangementPreview), /Xóa: 1/);
-    assert.match(allText(elements.arrangementPreview), /Hộp 1 \/ Hồ sơ 3 – Hồ sơ 3/);
+    assert.match(allText(elements.arrangementPreview), /Năm 2020 \/ Hộp 1 \/ Hồ sơ 3 – Hồ sơ 3/);
+    assert.match(allText(elements.arrangementPreview), /Hộp 2 \(chưa có năm\) \/ Hồ sơ 4/);
 
     responses.push({ data: { import_id: 4, summary: { added: 1, updated: 1, removed: 1, kept: 0, new_boxes: 1 } } });
     await sandbox.importArrangementCatalog();
@@ -142,11 +154,19 @@ vm.runInContext(catalogSource, sandbox);
         { dossier: '12', title: 'A', start_date: '05/01/2020', end_date: '28/12/2020', maintenance_code: '01', sheet_count: 5, bad_paper: false, note: null, missing_from_last_import: false },
         { dossier: '12a', title: 'B', start_date: '00/00/2020', end_date: '00/00/2020', maintenance_code: '02', sheet_count: 3, bad_paper: true, note: null, missing_from_last_import: true },
     ] });
-    const viewButton = findAll(elements.arrangementBoxesBody, node => node.tagName === 'BUTTON')[0];
-    await viewButton.listeners.click();
+    const viewButtons = findAll(elements.arrangementBoxesBody, node => node.tagName === 'BUTTON');
+    await viewButtons[0].listeners.click();
+    assert.ok(
+        requests.some(request => request.url === '/api/projects/7/arrangement/catalog/boxes/1?year=2020'),
+        'The box is asked for by year and number.',
+    );
     const detail = allText(elements.arrangementBoxDetail);
-    assert.match(detail, /Hộp 1/);
+    assert.match(detail, /Năm 2020 \/ Hộp 1/);
     assert.match(detail, /B \(không còn trong mục lục mới\)/);
+    responses.push({ data: [] });
+    await viewButtons[1].listeners.click();
+    assert.equal(requests[requests.length - 1].url, '/api/projects/7/arrangement/catalog/boxes/2',
+        'A box without year is asked for without ?year.');
 
     // --- a project created before any PDF ---------------------------------------
     const form = {
@@ -210,7 +230,7 @@ vm.runInContext(catalogSource, sandbox);
     assert.match(form.projectUploadStatus.textContent, /“Phong01”/);
 
     console.log('Arrangement catalogue self-check: OK');
-})().catch(error => {
+})(), 10000, 'arrangement catalogue self-check').catch(error => {
     console.error(error);
     process.exitCode = 1;
 });

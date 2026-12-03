@@ -81,7 +81,7 @@ def _put(world, **values):
 
 def test_unconfigured_project_uses_qc01_defaults(world):
     policy = _get(world)
-    assert policy["qc_version"] == "QC-01 v0.2.1"
+    assert policy["qc_version"] == "QC-01 v0.3"
     assert policy["values"] == DEFAULTS
     assert set(policy["overrides"].values()) == {None}
     assert policy["updated_by"] is None

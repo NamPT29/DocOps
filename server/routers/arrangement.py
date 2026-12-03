@@ -41,12 +41,14 @@ def api_get_catalog(
 def api_get_box_dossiers(
     project_id: int,
     box_number: int,
+    year: int | None = None,
     current_user: dict = Depends(get_admin_user),
     db: Session = Depends(get_db),
 ):
+    """Hồ sơ của hộp (năm, hộp); bỏ ``year`` = hộp nhập trước khi mục lục có cột Năm."""
     return {
         "status": "ok",
-        "data": get_box_dossiers(db, project_id=project_id, box_number=box_number),
+        "data": get_box_dossiers(db, project_id=project_id, box_year=year, box_number=box_number),
     }
 
 

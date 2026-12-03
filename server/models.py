@@ -533,9 +533,11 @@ class ArrangementDossier(Base):
 
     __tablename__ = "arrangement_dossiers"
     __table_args__ = (
+        # A box is (năm, hộp): numbering restarts every year (0020_arrangement_box_year).
         UniqueConstraint(
-            "project_id", "box_number", "dossier_number", "dossier_suffix",
-            name="uq_arrangement_dossiers_key",
+            "project_id", "box_year", "box_number", "dossier_number", "dossier_suffix",
+            name="uq_arrangement_dossiers_year_key",
+            info={"revision": "0020_arrangement_box_year"},
         ),
         CheckConstraint(
             "box_number >= 1 AND dossier_number >= 1 AND sheet_count >= 1",
@@ -557,6 +559,9 @@ class ArrangementDossier(Base):
         nullable=False,
         index=True,
     )
+    # Năm column of the catalogue = the year folder above the box. Null only for
+    # rows imported before that column existed whose box year is unknown.
+    box_year = Column(Integer, nullable=True, info={"revision": "0020_arrangement_box_year"})
     box_number = Column(Integer, nullable=False)
     dossier_number = Column(Integer, nullable=False)
     # Optional letter after the number ("12a"), stored lower case; "" if none.

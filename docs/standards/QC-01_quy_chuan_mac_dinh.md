@@ -1,4 +1,4 @@
-# QC-01. Quy chuẩn mặc định cho dự án số hóa (v0.2.1, 02/12/2026)
+# QC-01. Quy chuẩn mặc định cho dự án số hóa (v0.3, 03/12/2026)
 
 **Mục đích:** các câu hỏi nghiệp vụ chưa có câu trả lời chính thức được chốt tạm bằng giá trị mặc định ở đây, để hệ thống làm được ngay.
 Khi có thông tin thật (từ Duy Vũ hoặc khách hàng), chỉ cần **sửa giá trị trong tài liệu này và nâng phiên bản**.
@@ -173,8 +173,11 @@ Bổ sung theo dữ liệu đã bàn giao: **Dự thảo**, **Tờ trình**, **B
 ## QC-16. Mục lục chỉnh lý (đầu vào import)
 Dùng file mẫu `docs/standards/Mau_Muc_luc_chinh_ly.xlsx`:
 - Mỗi dòng một hồ sơ, tiêu đề cột ở dòng 1, dữ liệu từ dòng 2.
-- Khóa so khớp với gói scan: **Hộp số + Hồ sơ số** ↔ đường dẫn thư mục `<Hộp>\<Hồ sơ>` (bù 0 theo số chữ số lớn nhất trong hộp).
-- Lỗi theo dòng: thiếu cột bắt buộc, trùng (Hộp số, Hồ sơ số), ngày sai định dạng, ngày bắt đầu > ngày kết thúc, THBQ không có trong danh mục.
+- Cột **Năm** (bắt buộc, 4 chữ số): năm của thư mục năm chứa hộp. Mỗi năm đánh số hộp lại từ 001, nên một hộp là cặp (Năm, Hộp số).
+- Cấu trúc thư mục scan: `<Năm>\<Hộp>\<Hồ sơ>\*.pdf`, ví dụ `1997\001\0001\*.pdf`. Thư mục năm nằm ngay trên thư mục hộp, nên dự án dùng mục lục phải đặt cấp hộp từ 2 trở lên.
+- Khóa so khớp với gói scan: **Năm + Hộp số + Hồ sơ số** ↔ đường dẫn thư mục `<Năm>\<Hộp>\<Hồ sơ>` (bù 0 theo số chữ số lớn nhất trong hộp).
+- Lỗi theo dòng: thiếu cột bắt buộc, Năm sai, trùng (Năm, Hộp số, Hồ sơ số), ngày sai định dạng, ngày bắt đầu > ngày kết thúc, THBQ không có trong danh mục.
+- Mục lục nhập trước khi có cột Năm: hồ sơ chưa có năm. Lần nhập mục lục có cột Năm sau đó gán năm cho chúng (hộp số xuất hiện ở nhiều năm thì nhận năm nhỏ nhất); tải thư mục `<Năm>\<Hộp>` lên cũng gán năm cho hộp chờ scan cùng số.
 
 ---
 
@@ -185,3 +188,4 @@ Dùng file mẫu `docs/standards/Mau_Muc_luc_chinh_ly.xlsx`:
 | 0.1.1 | 04/10/2026 | Chốt cách áp mặc định, giới hạn nhập, hạn xử lý theo ngày lịch, mã cơ quan bắt buộc ở bước đóng gói |
 | 0.2 | 02/12/2026 | Bỏ check nhập liệu vòng 2: bỏ tỷ lệ lấy mẫu 30% (QC-08) và định mức CN-2 (QC-10); check nhập liệu còn một vòng |
 | 0.2.1 | 02/12/2026 | Bỏ định mức CS-2 (check scan vòng 2) ở QC-10; check scan còn một vòng (CS-1) |
+| 0.3 | 03/12/2026 | Mỗi năm đánh số hộp lại từ 001: QC-16 thêm cột Năm, khóa so khớp (Năm, Hộp số, Hồ sơ số), cấu trúc `<Năm>\<Hộp>\<Hồ sơ>` |

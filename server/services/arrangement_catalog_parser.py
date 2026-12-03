@@ -25,7 +25,11 @@ MAINTENANCE_CODES = {"01": "Vĩnh viễn", "02": "Có thời hạn (lâu dài)"}
 
 # Boxes created from the catalogue before their scan folder exists. The ":"
 # can never come from an uploaded folder path, so the key cannot collide.
-PLACEHOLDER_BOX_KEY_PREFIX = "::muc-luc/hop-"
+# Since the Năm column a box is (năm, hộp): boxes restart from 001 every year.
+PLACEHOLDER_ROOT = "::muc-luc/"
+PLACEHOLDER_BOX_KEY_PREFIX = "::muc-luc/hop-"  # before the Năm column: no year
+_PLACEHOLDER_KEY = re.compile(r"^::muc-luc/nam-(\d{4})/hop-(\d+)$")
+_LEGACY_PLACEHOLDER_KEY = re.compile(r"^::muc-luc/hop-(\d+)$")
 
 
 @dataclass(frozen=True)
@@ -40,6 +44,7 @@ CATALOG_COLUMNS = (
     CatalogColumn("fonds_code", "Mã phông", True),
     CatalogColumn("fonds_name", "Tên phông", True),
     CatalogColumn("catalog_number", "Mục lục số", True),
+    CatalogColumn("box_year", "Năm", True),
     CatalogColumn("box_number", "Hộp số", True),
     CatalogColumn("dossier", "Hồ sơ số", True),
     CatalogColumn("file_notation", "Ký hiệu hồ sơ", False),
@@ -81,14 +86,20 @@ class CatalogValueError(ValueError):
 @dataclass
 class CatalogRow:
     row: int
+    box_year: int
     box_number: int
     dossier_number: int
     dossier_suffix: str
     values: dict
 
     @property
+    def box(self):
+        """A box is (năm, hộp số): numbering restarts every year."""
+        return (self.box_year, self.box_number)
+
+    @property
     def key(self):
-        return (self.box_number, self.dossier_number, self.dossier_suffix)
+        return (self.box_year, self.box_number, self.dossier_number, self.dossier_suffix)
 
     @property
     def dossier_label(self):
@@ -102,9 +113,9 @@ class ParsedCatalog:
     errors: list = field(default_factory=list)  # {"row", "column", "message"}
     file_errors: list = field(default_factory=list)
     data_rows: int = 0
-    # Số hộp của mọi dòng có "Hộp số" hợp lệ, kể cả dòng lỗi ở cột khác: dùng để
-    # đếm hộp trong file cùng phạm vi với data_rows (đếm hồ sơ).
-    box_numbers: set = field(default_factory=set)
+    # (Năm, Hộp số) của mọi dòng có hai cột này hợp lệ, kể cả dòng lỗi ở cột khác:
+    # dùng để đếm hộp trong file cùng phạm vi với data_rows (đếm hồ sơ).
+    boxes: set = field(default_factory=set)
 
     @property
     def error_count(self):
@@ -134,6 +145,21 @@ def parse_positive_integer(value, label) -> int:
     if not match or int(match.group(1)) < 1:
         raise CatalogValueError(f"{label} phải là số nguyên dương (ví dụ 20 hoặc 0020).")
     return int(match.group(1))
+
+
+def parse_box_year(value, *, today: date) -> int:
+    """The Năm column: the year folder that holds the box (4 digits)."""
+    if isinstance(value, bool):
+        raise CatalogValueError("Năm phải là năm 4 chữ số (ví dụ 1997).")
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    text = _text(value)
+    if not re.fullmatch(r"\d{4}", text):
+        raise CatalogValueError("Năm phải là năm 4 chữ số (ví dụ 1997).")
+    year = int(text)
+    if not FIRST_VALID_YEAR <= year <= today.year:
+        raise CatalogValueError(f"Năm phải từ {FIRST_VALID_YEAR} đến {today.year}.")
+    return year
 
 
 def parse_dossier_number(value) -> tuple[int, str]:
@@ -245,6 +271,7 @@ def _parse_row(cells, *, row_number, today):
             raise CatalogValueError(f"{_COLUMN_LABELS[key]} là cột bắt buộc.")
         return value
 
+    year = check("box_year", lambda: parse_box_year(required_cell("box_year"), today=today))
     box = check("box_number", lambda: parse_positive_integer(required_cell("box_number"), "Hộp số"))
     dossier = check("dossier", lambda: parse_dossier_number(required_cell("dossier")))
     for key in ("fonds_code", "fonds_name", "catalog_number", "title"):
@@ -281,7 +308,7 @@ def _parse_row(cells, *, row_number, today):
     values["start_date"] = format_catalog_date(start)
     values["end_date"] = format_catalog_date(end)
     values["start_year"] = start[0]
-    return CatalogRow(row_number, box, dossier[0], dossier[1], values), []
+    return CatalogRow(row_number, year, box, dossier[0], dossier[1], values), []
 
 
 def _row_is_blank(cells):
@@ -346,9 +373,12 @@ def parse_catalog_workbook(content: bytes, *, today: date) -> ParsedCatalog:
                 parsed.rows.clear()
                 return parsed
             try:
-                parsed.box_numbers.add(parse_positive_integer(cells.get("box_number"), "Hộp số"))
+                parsed.boxes.add((
+                    parse_box_year(cells.get("box_year"), today=today),
+                    parse_positive_integer(cells.get("box_number"), "Hộp số"),
+                ))
             except CatalogValueError:
-                pass  # lỗi Hộp số được _parse_row báo theo dòng
+                pass  # lỗi Năm, Hộp số được _parse_row báo theo dòng
             catalog_row, errors = _parse_row(cells, row_number=row_number, today=today)
             parsed.errors.extend(errors)
             if catalog_row is None:
@@ -359,8 +389,8 @@ def parse_catalog_workbook(content: bytes, *, today: date) -> ParsedCatalog:
                     "row": row_number,
                     "column": _COLUMN_LABELS["dossier"],
                     "message": (
-                        f"Trùng Hộp số {catalog_row.box_number} + Hồ sơ số "
-                        f"{catalog_row.dossier_label} với dòng {first_row}."
+                        f"Trùng Năm {catalog_row.box_year} + Hộp số {catalog_row.box_number} + "
+                        f"Hồ sơ số {catalog_row.dossier_label} với dòng {first_row}."
                     ),
                 })
                 continue
@@ -373,7 +403,7 @@ def parse_catalog_workbook(content: bytes, *, today: date) -> ParsedCatalog:
     return parsed
 
 
-# --- Folder structure: <Hộp>\<Hồ sơ>\*.pdf from the project's case level ---
+# --- Folder structure: <Năm>\<Hộp>\<Hồ sơ>\*.pdf; the box sits at the project's case level ---
 
 
 def box_number_from_folder(name) -> int | None:
@@ -383,29 +413,82 @@ def box_number_from_folder(name) -> int | None:
     return int(match.group(1))
 
 
-def placeholder_box_key(box_number: int) -> str:
-    return f"{PLACEHOLDER_BOX_KEY_PREFIX}{int(box_number)}"
+def box_year_from_folder(name) -> int | None:
+    """A year folder is named by 4 digits, from FIRST_VALID_YEAR on (1997)."""
+    text = str(name or "").strip()
+    if not re.fullmatch(r"\d{4}", text) or int(text) < FIRST_VALID_YEAR:
+        return None
+    return int(text)
+
+
+def placeholder_box_key(box_year: int, box_number: int) -> str:
+    return f"{PLACEHOLDER_ROOT}nam-{int(box_year)}/hop-{int(box_number)}"
+
+
+def placeholder_box_name(box_year: int, box_number: int) -> str:
+    return f"{int(box_year)} / Hộp {int(box_number)}"
 
 
 def is_placeholder_box_key(case_key) -> bool:
-    return str(case_key or "").startswith(PLACEHOLDER_BOX_KEY_PREFIX)
+    return str(case_key or "").startswith(PLACEHOLDER_ROOT)
+
+
+def box_identity_of_case_key(case_key) -> tuple[int | None, int] | None:
+    """(năm, hộp) of a box folder key ("1997/001") or a box awaiting its scan.
+
+    The year is None for a box imported before the Năm column existed.
+    """
+    key = str(case_key or "")
+    match = _PLACEHOLDER_KEY.match(key)
+    if match:
+        return int(match.group(1)), int(match.group(2))
+    match = _LEGACY_PLACEHOLDER_KEY.match(key)
+    if match:
+        return None, int(match.group(1))
+    if is_placeholder_box_key(key):
+        return None
+    parts = [part for part in key.replace("\\", "/").split("/") if part]
+    if not parts:
+        return None
+    number = box_number_from_folder(parts[-1])
+    if number is None:
+        return None
+    year = box_year_from_folder(parts[-2]) if len(parts) >= 2 else None
+    return year, number
 
 
 def box_number_of_case_key(case_key) -> int | None:
-    key = str(case_key or "")
-    if is_placeholder_box_key(key):
-        return box_number_from_folder(key[len(PLACEHOLDER_BOX_KEY_PREFIX):])
-    return box_number_from_folder(key.rstrip("/").rsplit("/", 1)[-1])
+    identity = box_identity_of_case_key(case_key)
+    return identity[1] if identity else None
+
+
+def box_year_of_case_key(case_key) -> int | None:
+    identity = box_identity_of_case_key(case_key)
+    return identity[0] if identity else None
+
+
+def catalog_case_level_problem(case_level) -> str | None:
+    if isinstance(case_level, int) and case_level >= 2:
+        return None
+    return (
+        "Dự án dùng mục lục cần thư mục Năm ngay trên thư mục Hộp "
+        "(<Năm>\\<Hộp>\\<Hồ sơ>\\*.pdf), nên cấp hộp của dự án phải từ 2 trở lên; "
+        f"dự án đang đặt cấp hộp = {case_level}."
+    )
 
 
 def catalog_structure_problems(relative_paths, *, case_level, existing_box_keys=None, examples=3):
-    """Why these PDFs do not follow <Hộp>\\<Hồ sơ>\\*.pdf from ``case_level``.
+    """Why these PDFs do not follow <Năm>\\<Hộp>\\<Hồ sơ>\\*.pdf.
 
-    The folder at ``case_level`` is the box (named by its number) and the next
-    one is the dossier, which holds the PDFs. ``existing_box_keys`` maps a box
-    number to the case key already used for it in the project.
+    The folder at ``case_level`` is the box (named by its number), the one
+    above it is the year (4 digits) and the one below is the dossier, which
+    holds the PDFs. ``existing_box_keys`` maps (năm, hộp) to the case key
+    already used for that box in the project.
     """
-    too_shallow, too_deep, not_numbered = [], [], []
+    level_problem = catalog_case_level_problem(case_level)
+    if level_problem:
+        return [level_problem]
+    too_shallow, too_deep, not_numbered, not_year = [], [], [], []
     box_keys = {}
     for path in relative_paths:
         text = str(path).replace("\\", "/").strip("/")
@@ -418,12 +501,15 @@ def catalog_structure_problems(relative_paths, *, case_level, existing_box_keys=
             continue
         if len(folders) < case_level:
             continue  # rejected earlier by the manifest checks
-        box_folder = folders[case_level - 1]
-        number = box_number_from_folder(box_folder)
+        year = box_year_from_folder(folders[case_level - 2])
+        if year is None:
+            not_year.append(text)
+            continue
+        number = box_number_from_folder(folders[case_level - 1])
         if number is None:
             not_numbered.append(text)
             continue
-        box_keys.setdefault(number, set()).add("/".join(folders[:case_level]).casefold())
+        box_keys.setdefault((year, number), set()).add("/".join(folders[:case_level]).casefold())
 
     def sample(paths):
         shown = "; ".join(paths[:examples])
@@ -435,12 +521,17 @@ def catalog_structure_problems(relative_paths, *, case_level, existing_box_keys=
         problems.append(
             f"PDF nằm ngay trong thư mục cấp {case_level}, nên cấp hồ sơ của dự án đang là "
             f"thư mục HỒ SƠ chứ không phải HỘP: {sample(too_shallow)}. Dự án dùng mục lục cần "
-            f"cấp hồ sơ = cấp thư mục Hộp (<Hộp>\\<Hồ sơ>\\*.pdf)."
+            f"cấp hồ sơ = cấp thư mục Hộp (<Năm>\\<Hộp>\\<Hồ sơ>\\*.pdf)."
         )
     if too_deep:
         problems.append(
             f"PDF nằm sâu hơn <Hộp>\\<Hồ sơ> tính từ cấp {case_level} (thư mục cấp {case_level} "
             f"có vẻ là PHÔNG, hoặc hồ sơ có thư mục con): {sample(too_deep)}."
+        )
+    if not_year:
+        problems.append(
+            f"Thư mục cấp {case_level - 1} (ngay trên thư mục hộp) phải là Năm 4 chữ số "
+            f"(ví dụ 1997): {sample(not_year)}."
         )
     if not_numbered:
         problems.append(
@@ -448,11 +539,13 @@ def catalog_structure_problems(relative_paths, *, case_level, existing_box_keys=
             f"{sample(not_numbered)}."
         )
     existing_box_keys = existing_box_keys or {}
-    for number in sorted(box_keys):
-        keys = set(box_keys[number])
-        existing = existing_box_keys.get(number)
+    for year, number in sorted(box_keys):
+        keys = set(box_keys[(year, number)])
+        existing = existing_box_keys.get((year, number))
         if existing and not is_placeholder_box_key(existing):
             keys.add(existing.casefold())
         if len(keys) > 1:
-            problems.append(f"Hộp {number} xuất hiện ở nhiều thư mục: {', '.join(sorted(keys))}.")
+            problems.append(
+                f"Hộp {number} năm {year} xuất hiện ở nhiều thư mục: {', '.join(sorted(keys))}."
+            )
     return problems

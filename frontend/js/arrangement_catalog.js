@@ -46,12 +46,17 @@ function setArrangementImportEnabled(enabled) {
     if (button) button.disabled = !enabled;
 }
 
+// Hộp là (năm, hộp): mỗi năm đánh số hộp lại từ 001. Hộp nhập trước khi có cột Năm thì năm trống.
+function arrangementBoxLabel(year, box) {
+    return year === null || year === undefined ? `Hộp ${box} (chưa có năm)` : `Năm ${year} / Hộp ${box}`;
+}
+
 function appendArrangementList(container, title, items) {
     if (!items || !items.length) return;
     container.appendChild(arrangementElement('div', 'fw-semibold small mt-2', title));
     const list = arrangementElement('ul', 'small mb-2');
     items.forEach(item => {
-        list.appendChild(arrangementElement('li', '', `Hộp ${item.box} / Hồ sơ ${item.dossier} – ${item.title}`));
+        list.appendChild(arrangementElement('li', '', `${arrangementBoxLabel(item.year, item.box)} / Hồ sơ ${item.dossier} – ${item.title}`));
     });
     container.appendChild(list);
 }
@@ -110,13 +115,15 @@ function renderArrangementBoxes(data) {
     if (!boxes.length) {
         const row = arrangementElement('tr');
         const cell = arrangementElement('td', 'text-center text-muted', 'Chưa có mục lục.');
-        cell.colSpan = 6;
+        cell.colSpan = 7;
         row.appendChild(cell);
         body.appendChild(row);
         return;
     }
     boxes.forEach(box => {
         const row = arrangementElement('tr');
+        const hasYear = box.box_year !== null && box.box_year !== undefined;
+        row.appendChild(arrangementElement('td', hasYear ? 'fw-bold' : 'text-danger small', hasYear ? box.box_year : 'Chưa có năm'));
         row.appendChild(arrangementElement('td', 'fw-bold', box.box_number));
         const folder = arrangementElement('td');
         if (box.awaiting_scan) {
@@ -139,7 +146,7 @@ function renderArrangementBoxes(data) {
         const actions = arrangementElement('td');
         const button = arrangementElement('button', 'btn btn-sm btn-outline-primary py-0', 'Xem hồ sơ');
         button.type = 'button';
-        button.addEventListener('click', () => loadArrangementBox(box.box_number));
+        button.addEventListener('click', () => loadArrangementBox(box.box_number, box.box_year));
         actions.appendChild(button);
         row.appendChild(actions);
         body.appendChild(row);
@@ -165,15 +172,17 @@ function renderArrangementImports(imports) {
     });
 }
 
-async function loadArrangementBox(boxNumber) {
+async function loadArrangementBox(boxNumber, boxYear) {
     const detail = document.getElementById('arrangementBoxDetail');
+    const hasYear = boxYear !== null && boxYear !== undefined;
+    const query = hasYear ? `?year=${Number(boxYear)}` : '';
     const response = await apiCall(
-        `/api/projects/${arrangementProjectId}/arrangement/catalog/boxes/${Number(boxNumber)}`,
+        `/api/projects/${arrangementProjectId}/arrangement/catalog/boxes/${Number(boxNumber)}${query}`,
         { cache: 'no-store' },
     );
     if (!response || !detail) return;
     detail.replaceChildren();
-    detail.appendChild(arrangementElement('h6', 'mt-2', `Hộp ${Number(boxNumber)}`));
+    detail.appendChild(arrangementElement('h6', 'mt-2', arrangementBoxLabel(hasYear ? Number(boxYear) : null, Number(boxNumber))));
     detail.appendChild(arrangementTable(
         ['Hồ sơ số', 'Tiêu đề', 'Thời gian', 'THBQ', 'Số tờ', 'Giấy xấu', 'Ghi chú'],
         (response.data || []).map(item => ({

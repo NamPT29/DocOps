@@ -1,9 +1,13 @@
 """Arrangement catalogue (mục lục chỉnh lý) import: preview, then apply.
 
-FR-ARR-01, QC-16. A file only touches the boxes it lists. Inside such a box,
-rows missing from the file are deleted while the box has not started
-scanning, and kept with a warning flag once it has. Any error in the file
-blocks the whole import.
+FR-ARR-01, QC-16. A box is (năm, hộp): numbering restarts every year, so the
+file's Năm column and the year folder above each box folder pick the box.
+A file only touches the boxes it lists. Inside such a box, rows missing from
+the file are deleted while the box has not started scanning, and kept with a
+warning flag once it has. Any error in the file blocks the whole import.
+
+Rows imported before the Năm column have no year; a box number listed in the
+new file takes them over in the earliest year the file gives that number.
 """
 
 import hashlib
@@ -19,12 +23,14 @@ from server.services.arrangement_catalog_parser import (
     DOSSIER_FIELDS,
     MAINTENANCE_CODES,
     MAX_REPORTED_ERRORS,
-    box_number_from_folder,
-    box_number_of_case_key,
+    PLACEHOLDER_BOX_KEY_PREFIX,
+    box_identity_of_case_key,
+    catalog_case_level_problem,
     catalog_structure_problems,
     is_placeholder_box_key,
     parse_catalog_workbook,
     placeholder_box_key,
+    placeholder_box_name,
 )
 
 PREVIEW_LIST_LIMIT = 200
@@ -37,21 +43,25 @@ def _project_or_404(repository, project_id, *, lock=False):
     return project
 
 
+def _box_label(year, number):
+    return f"Hộp {number} năm {year}" if year is not None else f"Hộp {number}"
+
+
 def _box_cases(repository, project):
-    """Map box number -> project case (box folder or box awaiting its scan)."""
-    by_number, problems = {}, []
+    """Map (year, box) -> project case (box folder or box awaiting its scan)."""
+    by_box, problems = {}, []
     for case_row in repository.cases(project.id):
-        number = box_number_of_case_key(case_row.case_key)
-        if number is None:
+        identity = box_identity_of_case_key(case_row.case_key)
+        if identity is None:
             continue
-        if number in by_number:
+        if identity in by_box:
             problems.append(
-                f"Hộp {number} xuất hiện ở nhiều thư mục: "
-                f"{by_number[number].case_key}, {case_row.case_key}."
+                f"{_box_label(*identity)} xuất hiện ở nhiều thư mục: "
+                f"{by_box[identity].case_key}, {case_row.case_key}."
             )
             continue
-        by_number[number] = case_row
-    return by_number, problems
+        by_box[identity] = case_row
+    return by_box, problems
 
 
 def _dossier_label(item):
@@ -61,9 +71,13 @@ def _dossier_label(item):
 def _plan(repository, project, parsed):
     """Changes the file would make, with a token pinning the current state."""
     file_errors = list(parsed.file_errors)
-    asset_paths = repository.active_asset_paths(project.id)
-    if asset_paths:
-        file_errors.extend(catalog_structure_problems(asset_paths, case_level=project.case_level))
+    level_problem = catalog_case_level_problem(project.case_level)
+    if level_problem:
+        file_errors.append(level_problem)
+    else:
+        asset_paths = repository.active_asset_paths(project.id)
+        if asset_paths:
+            file_errors.extend(catalog_structure_problems(asset_paths, case_level=project.case_level))
     box_cases, case_problems = _box_cases(repository, project)
     file_errors.extend(problem for problem in case_problems if problem not in file_errors)
     if file_errors or parsed.errors:
@@ -71,11 +85,23 @@ def _plan(repository, project, parsed):
 
     rows_by_box = {}
     for row in parsed.rows:
-        rows_by_box.setdefault(row.box_number, []).append(row)
-    existing = {
-        (item.box_number, item.dossier_number, item.dossier_suffix): item
-        for item in repository.dossiers_for_boxes(project.id, rows_by_box)
-    }
+        rows_by_box.setdefault(row.box, []).append(row)
+    # A box number from before the Năm column goes to its earliest year in the file.
+    legacy_year = {}
+    for year, number in sorted(rows_by_box):
+        legacy_year.setdefault(number, year)
+
+    existing, leftovers = {}, []
+    candidates = repository.dossiers_for_boxes(project.id, legacy_year)
+    for item in sorted(candidates, key=lambda item: (item.box_year is None, item.id)):
+        year = item.box_year if item.box_year is not None else legacy_year[item.box_number]
+        if (year, item.box_number) not in rows_by_box:
+            continue  # same box number, another year that the file does not list
+        key = (year, item.box_number, item.dossier_number, item.dossier_suffix)
+        if key in existing:
+            leftovers.append(item)  # an old row without year next to the same row with year
+            continue
+        existing[key] = item
     started = repository.started_scan_case_ids(project.id)
     file_keys = {row.key for row in parsed.rows}
 
@@ -84,7 +110,9 @@ def _plan(repository, project, parsed):
         current = existing.get(row.key)
         if current is None:
             plan["added"].append(row)
-        elif any(getattr(current, name) != row.values[name] for name in DOSSIER_FIELDS):
+        elif current.box_year != row.box_year or any(
+            getattr(current, name) != row.values[name] for name in DOSSIER_FIELDS
+        ):
             plan["updated"].append((current, row))
         else:
             plan["unchanged"].append((current, row))
@@ -92,22 +120,38 @@ def _plan(repository, project, parsed):
         if key in file_keys:
             continue
         plan["kept" if current.case_id in started else "removed"].append(current)
+    for current in leftovers:
+        plan["kept" if current.case_id in started else "removed"].append(current)
+
+    # Boxes awaiting their scan from before the Năm column take the year now.
+    adopted = {}
+    for box in sorted(rows_by_box):
+        year, number = box
+        legacy = box_cases.get((None, number))
+        if box in box_cases or legacy is None or legacy_year[number] != year:
+            continue
+        if is_placeholder_box_key(legacy.case_key):
+            adopted[box] = legacy
     plan["box_cases"] = box_cases
-    plan["new_boxes"] = sorted(number for number in rows_by_box if number not in box_cases)
+    plan["adopted"] = adopted
+    plan["new_boxes"] = sorted(
+        box for box in rows_by_box if box not in box_cases and box not in adopted
+    )
+
+    def case_of(box):
+        case_row = box_cases.get(box) or adopted.get(box)
+        return case_row.id if case_row else None
 
     fingerprint = {
         "file": parsed.file_sha256,
-        "boxes": {
-            str(number): box_cases[number].id if number in box_cases else None
-            for number in sorted(rows_by_box)
-        },
+        "boxes": {f"{year}/{number}": case_of((year, number)) for year, number in sorted(rows_by_box)},
         "existing": sorted(
-            [item.id, item.updated_at.isoformat() if item.updated_at else "", item.missing_from_import_id]
-            for item in existing.values()
+            [item.id, item.box_year, item.updated_at.isoformat() if item.updated_at else "",
+             item.missing_from_import_id]
+            for item in list(existing.values()) + leftovers
         ),
         "started": sorted(
-            case_row.id for number, case_row in box_cases.items()
-            if number in rows_by_box and case_row.id in started
+            case_id for case_id in (case_of(box) for box in rows_by_box) if case_id in started
         ),
     }
     plan["token"] = hashlib.sha256(
@@ -118,7 +162,7 @@ def _plan(repository, project, parsed):
 
 def _listed(items):
     return [
-        {"box": item.box_number, "dossier": _dossier_label(item), "title": item.title}
+        {"year": item.box_year, "box": item.box_number, "dossier": _dossier_label(item), "title": item.title}
         for item in items[:PREVIEW_LIST_LIMIT]
     ]
 
@@ -143,7 +187,7 @@ def preview_catalog(db, *, project_id, file_name, content, today=None):
         "file_name": file_name,
         "file_sha256": parsed.file_sha256,
         "row_count": parsed.data_rows,
-        "box_count": len(parsed.box_numbers),
+        "box_count": len(parsed.boxes),
         "file_errors": file_errors,
         "errors": parsed.errors[:MAX_REPORTED_ERRORS],
         "error_count": len(parsed.errors),
@@ -185,16 +229,21 @@ def import_catalog(db, *, project_id, file_name, content, plan_token, actor_user
         imported_by_user_id=actor_user_id,
     ))
     box_cases = plan["box_cases"]
-    for number in plan["new_boxes"]:
-        box_cases[number] = repository.add_case(ProjectCase(
+    for (year, number), case_row in plan["adopted"].items():
+        case_row.case_key = placeholder_box_key(year, number)
+        case_row.display_name = placeholder_box_name(year, number)
+        box_cases[(year, number)] = case_row
+    for year, number in plan["new_boxes"]:
+        box_cases[(year, number)] = repository.add_case(ProjectCase(
             project_id=project.id,
-            case_key=placeholder_box_key(number),
-            display_name=f"Hộp {number}",
+            case_key=placeholder_box_key(year, number),
+            display_name=placeholder_box_name(year, number),
         ))
     for row in plan["added"]:
         repository.add(ArrangementDossier(
             project_id=project.id,
-            case_id=box_cases[row.box_number].id,
+            case_id=box_cases[row.box].id,
+            box_year=row.box_year,
             box_number=row.box_number,
             dossier_number=row.dossier_number,
             dossier_suffix=row.dossier_suffix,
@@ -205,7 +254,8 @@ def import_catalog(db, *, project_id, file_name, content, plan_token, actor_user
     for current, row in plan["updated"] + plan["unchanged"]:
         for name in DOSSIER_FIELDS:
             setattr(current, name, row.values[name])
-        current.case_id = box_cases[row.box_number].id
+        current.box_year = row.box_year
+        current.case_id = box_cases[row.box].id
         current.source_row = row.row
         current.import_id = entry.id
         current.missing_from_import_id = None
@@ -227,10 +277,11 @@ def get_catalog(db, *, project_id):
     cases = {case_row.id: case_row for case_row in repository.cases(project.id)}
     started = repository.started_scan_case_ids(project.id)
     boxes = []
-    for number, case_id, count, bad, missing in repository.box_summaries(project.id):
+    for year, number, case_id, count, bad, missing in repository.box_summaries(project.id):
         case_row = cases.get(case_id)
         awaiting = case_row is None or is_placeholder_box_key(case_row.case_key)
         boxes.append({
+            "box_year": year,
             "box_number": number,
             "case_id": case_id,
             "folder": None if awaiting else case_row.case_key,
@@ -241,6 +292,8 @@ def get_catalog(db, *, project_id):
             "bad_paper_proposed": bool(bad),
             "missing_count": int(missing or 0),
         })
+    # Năm rồi Hộp; hộp cũ chưa có năm đứng đầu để Admin thấy và nhập lại mục lục có cột Năm.
+    boxes.sort(key=lambda box: (box["box_year"] is not None, box["box_year"] or 0, box["box_number"]))
     return {
         "boxes": boxes,
         "dossier_total": sum(box["dossier_count"] for box in boxes),
@@ -262,7 +315,7 @@ def get_catalog(db, *, project_id):
     }
 
 
-def get_box_dossiers(db, *, project_id, box_number):
+def get_box_dossiers(db, *, project_id, box_year, box_number):
     repository = ArrangementRepository(db)
     _project_or_404(repository, project_id)
     return [
@@ -282,7 +335,7 @@ def get_box_dossiers(db, *, project_id, box_number):
             "source_row": item.source_row,
             "missing_from_last_import": item.missing_from_import_id is not None,
         }
-        for item in repository.box_dossiers(project_id, box_number)
+        for item in repository.box_dossiers(project_id, box_year, box_number)
     ]
 
 
@@ -296,9 +349,9 @@ def require_catalog_upload_structure(db, project, relative_paths):
         return
     existing = {}
     for case_row in repository.cases(project.id):
-        number = box_number_of_case_key(case_row.case_key)
-        if number is not None and not is_placeholder_box_key(case_row.case_key):
-            existing.setdefault(number, case_row.case_key)
+        identity = box_identity_of_case_key(case_row.case_key)
+        if identity is not None and not is_placeholder_box_key(case_row.case_key):
+            existing.setdefault(identity, case_row.case_key)
     problems = catalog_structure_problems(
         relative_paths,
         case_level=project.case_level,
@@ -315,13 +368,23 @@ def require_catalog_upload_structure(db, project, relative_paths):
 
 
 def adopt_box_awaiting_scan(db, project, grouping):
-    """Give the uploaded box folder to the catalogue box with the same number."""
-    number = box_number_from_folder(grouping["case_name"])
-    if number is None:
+    """Give the uploaded box folder (<Năm>/<Hộp>) to the catalogue box with the same year and number.
+
+    A box imported before the Năm column (no year) is taken by the first year folder that
+    uploads its number, and its rows get that year.
+    """
+    identity = box_identity_of_case_key(grouping["case_key"])
+    if identity is None or identity[0] is None:
         return None
-    case_row = ArrangementRepository(db).find_case_by_key(project.id, placeholder_box_key(number))
+    year, number = identity
+    repository = ArrangementRepository(db)
+    case_row = repository.find_case_by_key(project.id, placeholder_box_key(year, number))
     if case_row is None:
-        return None
+        case_row = repository.find_case_by_key(project.id, f"{PLACEHOLDER_BOX_KEY_PREFIX}{number}")
+        if case_row is None:
+            return None
+        for item in repository.legacy_case_dossiers(case_row.id):
+            item.box_year = year
     case_row.case_key = grouping["case_key"]
     case_row.display_name = grouping["case_name"]
     db.flush()

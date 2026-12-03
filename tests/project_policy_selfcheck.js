@@ -54,7 +54,7 @@ const elements = {
 };
 const calls = [];
 const policy = {
-    qc_version: 'QC-01 v0.2.1',
+    qc_version: 'QC-01 v0.3',
     defaults: {
         error_threshold_percent: 5, box_deadline_days: 2,
         organ_code: null, file_notation: null, export_profile: 'NN-SIP',
@@ -87,7 +87,7 @@ vm.runInContext(source, sandbox);
 (async () => {
     await sandbox.openProjectPolicy(7);
     assert.equal(elements.projectPolicyModalTitle.textContent, 'Bộ Y tế');
-    assert.equal(elements.projectPolicyQcVersion.textContent, 'QC-01 v0.2.1');
+    assert.equal(elements.projectPolicyQcVersion.textContent, 'QC-01 v0.3');
     // Stored values fill the inputs; empty ones show the QC-01 default as a hint.
     assert.equal(byKey.organ_code.value, 'H05.02.02');
     assert.equal(byKey.sunday_factor.value, '1.5');

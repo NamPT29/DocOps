@@ -21,7 +21,7 @@ from migrations.schema_0001 import SCHEMA
 
 
 BASELINE_REVISION = "0001_current_schema"
-HEAD_REVISION = "0019_payroll_periods"
+HEAD_REVISION = "0020_arrangement_box_year"
 _POSTGRES_MIGRATION_LOCK_ID = 761_004_001
 
 
