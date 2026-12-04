@@ -134,3 +134,14 @@ Làm lần lượt; lát trước được reviewer duyệt mới làm lát sau.
 - [x] UI1 Tên hộp đồng nhất. Hộp tạo khi tải PDF lên trong thư mục năm nay tên "2020 / Hộp 3" (từ NY3 đến lát này là "2020/3"), cùng dạng với hộp tạo từ mục lục ("2020 / Hộp 1", placeholder_box_name), nên hộp không đổi tên khi nộp thư mục scan; số hộp toàn chữ số bỏ số 0 đầu ("001" → "Hộp 1"), tên thư mục có chữ giữ nguyên ("Hộp a12"); thư mục không nằm trong thư mục năm giữ tên thư mục như cũ. Chỉ đổi project_manifest_service._case_display_name; khóa hộp (case_key "2020/003") không đổi nên so khớp, chuẩn hóa, bàn giao không bị ảnh hưởng. Hộp đã có trong CSDL giữ tên cũ (không migration).
 - [x] UI2 OCR điền ô "Ký hiệu" giữ dấu "/" đầu ("/TTr-UBND", "/2020/NĐ-CP"), đúng quy tắc nhập liệu (ký hiệu bắt đầu bằng /) và như mẫu metadata bàn giao (test_handover_package đã kỳ vọng "/QĐ-BYT"). document_ocr_service.split_code tách số và ký hiệu; không có ký hiệu thì để trống (không điền mỗi dấu "/"). Trường "code" (số và ký hiệu đầy đủ) và script đo OCR không đổi. tests/test_document_ocr.py 18 → 19 test.
 - [x] UI3 Bỏ "Hệ số đơn giá (QC-07/09)" khỏi Chính sách dự án: phần Chi trả sản lượng đã gỡ ở TG1 nên ba hệ số (giấy xấu, ngoài giờ, Chủ nhật) không còn nơi dùng. project_policy_service bỏ 3 trường và nhánh kiểu "factor"; ProjectPolicyRequest bỏ 3 trường (gửi lên nay bị từ chối 422 vì extra=forbid); admin.html bỏ khối 3 ô (project_policy.js?v=1.03, chỉ sửa chú thích đầu file). Giữ 3 cột trong project_policies và CHECK của migration 0008 (không migration, giống TG1). QC-01 lên v0.3.1: cột "Cấu hình theo dự án" của QC-07/QC-09 ghi "Không (chi trả tính ngoài phần mềm)", thêm dòng lịch sử; QC_VERSION = "QC-01 v0.3.1". Tài liệu thiết kế mục Chính sách dự án ghi ba cột cũ không đọc, không ghi. Test: test_project_policy.py thêm test hệ số không còn trong API (values/defaults/overrides/fields, request từ chối), dấu phẩy thập phân thử trên ngưỡng lỗi; project_policy_selfcheck.js kiểm trang không còn ô hệ số.
+## Thu hẹp phạm vi 04/12/2026 (nhánh claude/nice-hamilton-7pg8bk; kế hoạch docs/plans/2026-12-04-thu-hep-pham-vi.md)
+Giữ Nhập liệu, Check nhập, Thống kê, Chuẩn hóa, Bàn giao, OCR, Quản lý dự án; xóa hẳn Chỉnh lý (bước), Scan, Check scan, sổ giao nhận giấy. Mục lục Excel giữ làm nguồn thông tin hồ sơ.
+- [x] T0 Kế hoạch + chia lát (lát này, chỉ tài liệu)
+- [ ] T1 Engine/quy trình: bỏ arrangement, scan, scan_qc
+- [ ] T2 Xóa backend Scan và Check scan (kèm migration xóa bảng)
+- [ ] T3 Xóa sổ giao nhận hồ sơ giấy
+- [ ] T4 Gỡ giao diện Chỉnh lý/Nộp S/Check scan
+- [ ] T5 Mục lục: bỏ hộp chờ scan và đối chiếu scan
+- [ ] T6 Thống kê: bỏ chỉ số các bước đã gỡ
+- [ ] T7 Demo, tài liệu, báo cáo, slide
+
