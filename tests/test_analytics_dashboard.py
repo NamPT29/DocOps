@@ -24,7 +24,6 @@ from server.models import (
     User,
     UserLoginSession,
 )
-from server.models_scan import CaseScanPackage
 from server.routers import analytics
 from server.routers.auth import ALGORITHM, SECRET_KEY
 from server.services import analytics_service, workflow_service
@@ -117,12 +116,6 @@ def world(db):
         SubmissionQualityAssessment(submission_id=s2.id, input_user_id=hc1.id, baseline_data_json="{}",
                                     visible_field_count=10, changed_field_count=5, reviewer_user_id=hc2.id,
                                     assessed_at=None),
-        CaseScanPackage(case_id=c1.id, scanned_by_user_id=sc.id, submitted_by_user_id=admin.id,
-                        source_path="x", total_pages=30, total_a4_equivalent=32, status="done",
-                        started_at=UTC("2026-11-10T09:00"), finished_at=UTC("2026-11-10T10:00")),
-        CaseScanPackage(case_id=c2.id, version=1, scanned_by_user_id=sc.id, submitted_by_user_id=admin.id,
-                        source_path="y", total_pages=99, total_a4_equivalent=99, status="failed",
-                        started_at=UTC("2026-11-10T09:00")),
         # c2 chưa nhập xong và quá hạn; c1 đã nhập xong nên hạn cũ không tính; giao đã kết thúc bỏ qua.
         CaseInputAssignment(project_id=a.id, case_id=c2.id, user_id=hc1.id, due_at=UTC("2026-11-01T00:00")),
         CaseInputAssignment(project_id=a.id, case_id=c1.id, user_id=hc1.id, due_at=UTC("2026-11-01T00:00")),
@@ -156,11 +149,11 @@ def test_kpi_counts_only_active_pdfs_and_vn_day_range(db, world):
     assert kpi["reviewed_in_range"] == 1         # bản chưa kiểm xong (assessed_at trống) không tính
     assert kpi["error_rate_percent"] == 10.0
     assert kpi["error_threshold_percent"] == 3.0  # ngưỡng chặt nhất trong các dự án
-    # Lát T6: bước Scan đã bỏ; gói scan cũ còn trong CSDL không được tính.
+    # Lát T6: bước Scan đã bỏ, không còn chỉ số trang scan.
     assert "scan_pages_in_range" not in kpi
     assert kpi["overdue_boxes"] == 1
     assert kpi["boxes_total"] == 3
-    assert kpi["active_staff"] == 2              # người chỉ có gói scan cũ không còn tính là đang làm
+    assert kpi["active_staff"] == 2              # người không có bản nhập/kiểm trong kỳ không tính
 
 
 def test_daily_series_buckets_by_vietnam_day(db, world):
@@ -182,7 +175,7 @@ def test_staff_productivity(db, world):
     assert (hc1["open_boxes"], hc1["overdue_boxes"]) == (2, 1)
     assert hc1["name"] == "Người nhập 1" and hc1["account_type"] == "staff"
     assert (hc2["reviewed"], hc2["entered"], hc2["error_rate_percent"], hc2["open_boxes"]) == (1, 0, None, 0)
-    # Lát T6: người scan và người nộp gói scan cũ không còn trong bảng sản lượng.
+    # Người không nhập, không kiểm (sc, admin) không có dòng sản lượng; không còn cột scan.
     assert "sc" not in staff and "admin" not in staff
     assert not [key for row in staff.values() for key in row if key.startswith("scan")]
     assert [row["username"] for row in dashboard(db)["staff"]][0] == "hc1"

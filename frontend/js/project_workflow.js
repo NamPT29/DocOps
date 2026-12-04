@@ -2,7 +2,7 @@
 
 // =============================================================================
 // PROJECT PIPELINE ("Quy trình số hóa") ADMIN PANEL
-// Chỉnh lý -> Scan -> Check scan -> Nhập liệu -> Check nhập liệu -> Chuẩn hóa -> Bàn giao
+// Nhập liệu -> Check nhập liệu -> Chuẩn hóa -> Bàn giao
 // =============================================================================
 
 var projectWorkflowProjectId = 0;
@@ -379,10 +379,6 @@ async function saveProjectWorkflow() {
             body: JSON.stringify({enabled_stages: enabled, members}),
         });
         if (!response) return;
-        const backfilled = Number(response.data.backfilled_states || 0);
-        if (backfilled) {
-            alert(`Đã bật quy trình. ${backfilled} trạng thái của hồ sơ đã có PDF được đánh dấu hoàn tất cho các bước trước nhập liệu.`);
-        }
         await refreshProjectWorkflow();
     } finally {
         if (button) button.disabled = false;

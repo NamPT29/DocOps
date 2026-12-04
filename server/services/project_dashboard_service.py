@@ -4,7 +4,7 @@
 - documents: văn bản (file nhập liệu đang dùng, trừ bìa) đã nhập / hoàn thành / còn lại.
 - daily: 14 ngày gần nhất theo giờ Việt Nam; entered = lần nộp kiểm tra đầu tiên (baseline chất lượng,
   như sheet Chấm công), approved = lần "review_confirmed" đầu tiên. Lát T6 bỏ trang scan (bước Scan đã bỏ).
-- Bước không có đơn vị khối lượng (Scan, Check scan còn trong dữ liệu cũ tới lát T1): unit, volume_done = None.
+- Bốn bước còn lại (Nhập liệu, Check nhập liệu, Chuẩn hóa, Bàn giao) đều có đơn vị khối lượng.
 - forecast: trung bình 7 ngày gần nhất; ngày dự kiến xong = hôm nay + ceil(còn lại / duyệt trung bình).
 - people: số liệu 7 ngày gần nhất của từng người.
 """
@@ -25,7 +25,6 @@ AVERAGE_DAYS = 7
 
 # Đơn vị khối lượng của từng bước; khối lượng tính trong _volume_done.
 STAGE_UNITS = {
-    "arrangement": "hồ sơ",
     "data_entry": "văn bản",
     "entry_qc": "văn bản",
     "normalization": "hồ sơ",
@@ -64,9 +63,7 @@ def _document_progress(repository, project_id):
 
 
 def _volume_done(stage_key, done_case_ids, dossiers, documents):
-    if stage_key not in STAGE_UNITS:
-        return None
-    if stage_key in ("arrangement", "normalization", "handover"):
+    if stage_key in ("normalization", "handover"):
         return sum(dossiers.get(case_id, 0) for case_id in done_case_ids)
     if stage_key == "data_entry":
         return documents["entered"]
@@ -94,7 +91,7 @@ def _stages(enabled, cases, matrix, dossiers, documents):
             "boxes_rejected": counts[engine.REJECTED],
             "boxes_pending": counts[engine.PENDING],
             "percent_done": _percent(counts[engine.DONE], len(cases)),
-            "unit": STAGE_UNITS.get(stage.key),
+            "unit": STAGE_UNITS[stage.key],
             "volume_done": _volume_done(stage.key, done_case_ids, dossiers, documents),
         })
     return stages

@@ -144,21 +144,15 @@ function button(row, text) {
     return found;
 }
 
-const PROJECTS = [{ project_id: 7, name: 'Dự án A', stages: ['arrangement'], is_reviewer: true },
-                  { project_id: 9, name: 'Dự án B', stages: ['arrangement'], is_reviewer: false }];
-// Hộp 1–4 là việc Chỉnh lý/Scan/Check scan còn sót trong dữ liệu cũ: lát T2, T4 đã bỏ nút của chúng.
+const PROJECTS = [{ project_id: 7, name: 'Dự án A', stages: ['normalization'], is_reviewer: true },
+                  { project_id: 9, name: 'Dự án B', stages: [], is_reviewer: true }];
+// Lát T1: quy trình còn 4 bước; tab này chỉ có nút Check nhập, bước khác (vd. Chuẩn hóa) chỉ hiện tên.
 const ITEMS = [
-    { case_id: 1, case_key: '0001', display_name: 'Hộp 1', stage_key: 'arrangement', status: 'pending' },
-    { case_id: 2, case_key: '0002', display_name: 'Hộp 2', stage_key: 'arrangement', status: 'in_progress' },
-    { case_id: 3, case_key: '0003', display_name: 'Hộp 3', stage_key: 'scan', status: 'in_progress' },
-    { case_id: 4, case_key: '0004', display_name: 'Hộp 4', stage_key: 'scan_qc', status: 'in_progress' },
+    { case_id: 1, case_key: '0001', display_name: 'Hộp 1', stage_key: 'normalization', status: 'pending' },
     { case_id: 8, case_key: '0008', display_name: 'Hộp 8', stage_key: 'entry_qc', status: 'in_progress',
       gate_code: 'entry_qc_not_finalized' },
 ];
 const EXPECTED_BUTTONS = [
-    [],
-    [],
-    [],
     [],
     ['Check nhập'],
 ];
@@ -191,8 +185,9 @@ async function runTests() {
         // b) nút theo bước/trạng thái; f) dòng entry_qc có nhãn cổng và nút Check nhập (C3c).
         const table = rows(page.nodes.tbody);
         assert.deepEqual(table.map(row => row.buttons.map(node => node.textContent)), EXPECTED_BUTTONS);
-        assert.deepEqual(table[0].cells.slice(0, 3), ['Hộp 1', 'Chỉnh lý', 'Chờ']);
-        assert.deepEqual(table[4].cells.slice(0, 3), ['Hộp 8', 'Check nhập', 'Chưa chốt Check nhập']);
+        assert.deepEqual(table[0].cells.slice(0, 3), ['Hộp 1', 'Chuẩn hóa', 'Chờ']);
+        assert.deepEqual(table[1].cells.slice(0, 3), ['Hộp 8', 'Check nhập', 'Chưa chốt Check nhập']);
+        assert.doesNotMatch(source, /arrangement|scan_qc|"Scan"/, 'my_work.js không còn nhãn 3 bước đã bỏ');
     }
     // Người chỉ làm quy trình: hiện lại thanh tab, ẩn thông báo "chưa phân công", mở luôn tab này;
     // auth.js ẩn lại thanh tab sau đó thì applyMyWorkVisibility hiện lại.
@@ -222,7 +217,7 @@ async function runTests() {
     {
         const page = await loaded();
         page.run('projectWorkflowProjectId = null');
-        button(rows(page.nodes.tbody)[4], 'Check nhập').listeners.click();
+        button(rows(page.nodes.tbody)[1], 'Check nhập').listeners.click();
         assert.deepEqual(page.calls.openEntryQc.map(([id, name, pid]) => [id, name, Number(pid)]), [[8, 'Hộp 8', 7]]);
         // project_entry_qc.js gọi refreshProjectWorkflow() sau khi chốt: phải tải lại bảng.
         const before = page.requests.length;

@@ -154,7 +154,7 @@ def test_switch_to_ctv_is_refused_while_holding_non_ctv_assignments(db):
         project_id=project.id, user_id=staff["id"], member_role="reviewer", is_active=True,
     )
     scan = ProjectStageMember(
-        project_id=project.id, user_id=staff["id"], stage_key="scan", is_active=True,
+        project_id=project.id, user_id=staff["id"], stage_key="normalization", is_active=True,
     )
     entry = ProjectMember(
         project_id=project.id, user_id=staff["id"], member_role="input", is_active=True,
@@ -167,7 +167,7 @@ def test_switch_to_ctv_is_refused_while_holding_non_ctv_assignments(db):
     )
     assert code == 409
     assert "Người kiểm tra – dự án Dự án A" in detail
-    assert "Bước Scan – dự án Dự án A" in detail
+    assert "Bước Chuẩn hóa – dự án Dự án A" in detail
     assert db.get(User, staff["id"]).account_type == "staff"  # nothing removed automatically
 
     reviewer.is_active = False

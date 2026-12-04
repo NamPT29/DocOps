@@ -14,7 +14,6 @@ from sqlalchemy.orm import sessionmaker
 from server.database import Base
 from server.models import (
     ArrangementDossier,
-    ArrangementImport,
     CaseStageState,
     Project,
     ProjectCase,
@@ -28,7 +27,7 @@ from server.repositories.project_upload_repository import ProjectUploadRepositor
 from server.routers import arrangement as arrangement_router
 from server.services import arrangement_catalog_parser as parser
 from server.services import arrangement_catalog_service as catalog
-from server.services import project_upload_service, workflow_service
+from server.services import project_upload_service
 from server.services.project_assignment_service import assign_unassigned_project_cases
 from server.services.project_manifest_service import derive_project_group_keys
 
@@ -465,41 +464,6 @@ def test_boxes_awaiting_pdf_are_not_handed_out_yet(world):
         assign_case_input(world.db, project_id=world.project.id, case_id=box.id,
                           user_id=world.staff.id, actor_user_id=world.admin.id)
     assert (refused.value.status_code, refused.value.detail) == (409, "Hộp chưa có PDF chưa thể giao nhập liệu")
-
-
-# --- pipeline: Chỉnh lý completes only with a catalogue ----------------------
-
-
-def test_arrangement_cannot_complete_without_the_box_catalogue(world):
-    db, staff = world.db, world.staff
-    apply(world, [dossier(20, 1)])
-    with_catalog = db.query(ProjectCase).filter_by(case_key="::muc-luc/nam-2020/hop-20").one()
-    workflow_service.configure_workflow(
-        db, project_id=world.project.id, enabled_stage_keys=["arrangement", "scan"],
-        members={"arrangement": [staff.id], "scan": [staff.id]}, actor_user_id=world.admin.id,
-    )
-    # Box 30 arrives after the pipeline was enabled, without a catalogue.
-    no_catalog = add_pdf(world, "2020/0030/0001/BIA.pdf")
-    actor = {"id": staff.id, "username": staff.username, "role": "user"}
-
-    def move(case_row, action):
-        return workflow_service.transition_case_stage(
-            db, project_id=world.project.id, case_id=case_row.id,
-            stage_key="arrangement", action=action, actor=actor,
-        )
-
-    move(no_catalog, "start")
-    with pytest.raises(HTTPException) as refused:
-        move(no_catalog, "complete")
-    assert refused.value.status_code == 409
-    assert refused.value.detail["code"] == "catalog_required"
-
-    move(with_catalog, "start")
-    move(with_catalog, "complete")
-    assert db.query(CaseStageState).filter_by(
-        case_id=with_catalog.id, stage_key="arrangement"
-    ).one().status == "done"
-    assert db.query(ArrangementImport).count() == 1
 
 
 # --- boxes restart from 001 every year: a box is (năm, hộp) ---------------------

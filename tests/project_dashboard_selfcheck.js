@@ -63,11 +63,10 @@ vm.runInContext(fs.readFileSync('frontend/js/project_dashboard.js', 'utf8'), san
 const day = (date, entered, approved) => ({ date, entered, approved });
 const DATA = {
     stages: [
-        { key: 'arrangement', label: 'Chỉnh lý', boxes_total: 4, boxes_done: 2, boxes_in_progress: 1, boxes_rejected: 1,
-          boxes_pending: 0, percent_done: 50.0, unit: 'hồ sơ', volume_done: 5 },
-        // Lát T6: bước không đo khối lượng (Scan còn trong dữ liệu cũ) có unit/volume_done = null.
-        { key: 'scan', label: 'Scan', boxes_total: 4, boxes_done: 1, boxes_in_progress: 1, boxes_rejected: 0,
-          boxes_pending: 2, percent_done: 25.0, unit: null, volume_done: null },
+        { key: 'data_entry', label: 'Nhập liệu', boxes_total: 4, boxes_done: 2, boxes_in_progress: 1, boxes_rejected: 1,
+          boxes_pending: 0, percent_done: 50.0, unit: 'văn bản', volume_done: 5 },
+        { key: 'normalization', label: 'Chuẩn hóa', boxes_total: 4, boxes_done: 1, boxes_in_progress: 1, boxes_rejected: 0,
+          boxes_pending: 2, percent_done: 25.0, unit: 'hồ sơ', volume_done: 12345 },
     ],
     documents: { total: 200, entered: 120, completed: 50, remaining: 150 },
     daily: [day('2026-09-25', 0, 0), ...Array.from({ length: 11 }, (_, i) => day(`2026-09-${26 + i}`.replace('-09-31', '-10-01'), 10, 5)),
@@ -95,8 +94,8 @@ const DATA = {
     // Bảng hạng mục: mỗi bước một dòng
     const stageRows = bodyRows(section('stages'));
     assert.equal(stageRows.length, 2);
-    assert.deepEqual(texts(stageRows[0]), ['Chỉnh lý', '2 / 4', '50%', '5 hồ sơ', '1', '1']);
-    assert.deepEqual(texts(stageRows[1]), ['Scan', '1 / 4', '25%', '—', '1', '0']);
+    assert.deepEqual(texts(stageRows[0]), ['Nhập liệu', '2 / 4', '50%', '5 văn bản', '1', '1']);
+    assert.deepEqual(texts(stageRows[1]), ['Chuẩn hóa', '1 / 4', '25%', '12.345 hồ sơ', '1', '0']);
 
     // Thanh 14 ngày: tỷ lệ với ngày lớn nhất
     const dailyRows = bodyRows(section('daily'));
@@ -137,7 +136,7 @@ const DATA = {
 
     // Trang, menu, nút Làm mới
     const admin = fs.readFileSync('frontend/admin.html', 'utf8');
-    assert.equal(admin.split('js/project_dashboard.js?v=1.01').length - 1, 1, 'admin.html nạp đúng 1 lần');
+    assert.equal(admin.split('js/project_dashboard.js?v=1.02').length - 1, 1, 'admin.html nạp đúng 1 lần');
     assert(!fs.readFileSync('frontend/index.html', 'utf8').includes('project_dashboard.js'));
     assert(admin.includes('data-admin-action="reload-project-dashboard"'));
     assert(fs.readFileSync('frontend/admin-page.js', 'utf8').includes("'reload-project-dashboard': () => loadProjectDashboard()"));

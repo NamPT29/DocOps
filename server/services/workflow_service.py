@@ -153,7 +153,6 @@ def configure_workflow(db, *, project_id, enabled_stage_keys, members, actor_use
     cleaned_members = _validate_members(repository, enabled, members)
 
     existing_rows = {row.stage_key: row for row in repository.stage_rows(project_id)}
-    first_time = not existing_rows
     try:
         for position, stage in enumerate(engine.STAGE_CATALOG):
             row = existing_rows.get(stage.key)
@@ -187,52 +186,11 @@ def configure_workflow(db, *, project_id, enabled_stage_keys, members, actor_use
                 stage_key=stage_key,
             ))
 
-        backfilled = 0
-        if first_time:
-            backfilled = _backfill_upstream_stages(
-                repository, project_id, enabled, actor_user_id
-            )
         db.commit()
     except Exception:
         db.rollback()
         raise
-    result = get_workflow_config(db, project_id=project_id)
-    result["backfilled_states"] = backfilled
-    return result
-
-
-def _backfill_upstream_stages(repository, project_id, enabled, actor_user_id):
-    """Existing cases already have PDFs, so stages before data entry are done."""
-    upstream = [
-        key for key in engine.ordered_enabled(enabled)
-        if engine.STAGE_KEYS.index(key) < engine.STAGE_KEYS.index("data_entry")
-    ]
-    if not upstream:
-        return 0
-    created = 0
-    now = get_utc_now()
-    for case_id in sorted(repository.case_ids_with_active_pdfs(project_id)):
-        for stage_key in upstream:
-            repository.add_state(CaseStageState(
-                project_id=project_id,
-                case_id=case_id,
-                stage_key=stage_key,
-                status=engine.DONE,
-                started_at=now,
-                completed_at=now,
-            ))
-            repository.add_event(CaseStageEvent(
-                project_id=project_id,
-                case_id=case_id,
-                stage_key=stage_key,
-                action="backfill",
-                from_status=None,
-                to_status=engine.DONE,
-                actor_user_id=actor_user_id,
-                reason="Hồ sơ đã có PDF trước khi bật quy trình",
-            ))
-            created += 1
-    return created
+    return get_workflow_config(db, project_id=project_id)
 
 
 # --------------------------------------------------------------------------- views
@@ -473,23 +431,6 @@ def transition_case_stage(db, *, project_id, case_id, stage_key, action, actor, 
         )
         stage = engine.STAGES_BY_KEY[stage_key]
         now = get_utc_now()
-
-        # BA: Chỉnh lý is complete once the box's catalogue was imported.
-        if (
-            stage_key == "arrangement"
-            and action == engine.COMPLETE
-            and not repository.catalog_dossier_count(case_id)
-        ):
-            raise HTTPException(
-                status_code=409,
-                detail={
-                    "code": "catalog_required",
-                    "message": (
-                        "Hộp chưa có mục lục chỉnh lý (FR-ARR-01). Hãy import mục lục "
-                        "của hộp trước khi hoàn tất bước Chỉnh lý."
-                    ),
-                },
-            )
 
         # BR-04: nobody checks their own work, administrators included.
         if stage.kind == "qc" and action in (

@@ -43,15 +43,18 @@ def test_seed_builds_core_and_locked_handover_projects(tmp_path):
         ).fetchone()
         return row[0] if row else "pending"
 
-    # Lát T2 bỏ Nộp S/Check scan: không còn thư mục scan hay gói scan nào.
-    assert not (root / "scan" / "DEMO_LOI").exists()
-    assert db.execute("select count(*) from case_scan_packages").fetchone()[0] == 0
-    # Hộp 1 đã chỉnh lý, chờ scan; hộp 2 đã scan, chờ Check scan; hộp 3 đã qua Check scan, giao nhập liệu.
-    assert stage(core_id, 1, "arrangement") == "done"
-    assert stage(core_id, 1, "scan") == "pending"
-    assert stage(core_id, 2, "scan") == "done"
-    assert stage(core_id, 2, "scan_qc") == "pending"
-    assert stage(core_id, 3, "scan_qc") == "done"
+    # Quy trình chỉ còn 4 bước (lát T1): không còn bảng gói scan, không còn trạng thái 3 bước đã bỏ.
+    tables = {row[0] for row in db.execute("select name from sqlite_master where type = 'table'")}
+    assert not tables & {"case_scan_packages", "case_scan_files", "case_paper_handoffs"}
+    assert db.execute(
+        "select count(*) from case_stage_states where stage_key in ('arrangement', 'scan', 'scan_qc')"
+    ).fetchone()[0] == 0
+    assert {row[0] for row in db.execute("select stage_key from project_stages where project_id = ?", (core_id,))} \
+        == {"data_entry", "entry_qc", "normalization", "handover"}
+    # Hộp 1, 2 có mục lục và chờ tải PDF; hộp 3 đã tải PDF và được giao nhập liệu.
+    keys = [row[0] for row in db.execute(
+        "select case_key from project_cases where project_id = ? order by id", (core_id,))]
+    assert [key.startswith("::muc-luc/") for key in keys] == [True, True, False]
     assert db.execute(
         "select count(*) from case_input_assignments where case_id = ? and ended_at is null",
         (case_id(core_id, 3),),

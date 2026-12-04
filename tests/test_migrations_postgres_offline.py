@@ -63,6 +63,11 @@ def test_upgrade_to_head_generates_postgres_sql(offline_sql):
     assert "CREATE TABLE case_entry_qc_sample_items" in sql
     assert "ALTER TABLE project_policies ADD COLUMN entry_qc_round2_enabled BOOLEAN" in sql
     assert "CONSTRAINT chk_sampling_round_2 CHECK (round = 2)" in sql
+    # 0021 (lát T1): xóa dữ liệu 3 bước đã bỏ, rồi xóa bảng gói scan và sổ giao nhận giấy.
+    for table in ("case_stage_events", "case_stage_states", "project_stage_members", "project_stages"):
+        assert f"DELETE FROM {table} WHERE stage_key IN ('arrangement', 'scan', 'scan_qc')" in sql
+    assert sql.index("CREATE TABLE case_scan_packages") < sql.rindex("DROP TABLE case_scan_packages")
+    assert "DROP TABLE case_paper_handoffs" in sql
     # Dialect PostgreSQL thật, không phải SQLite.
     assert "TIMESTAMP WITHOUT TIME ZONE" in sql
     assert f"version_num='{HEAD_REVISION}'" in sql
@@ -78,8 +83,10 @@ def test_upgrade_sql_has_no_sqlite_only_syntax(offline_sql):
 def test_downgrade_from_head_generates_postgres_sql(offline_sql):
     sql = offline_sql("downgrade", f"head:{OFFLINE_BASE}")
 
+    # 0021 xuống tạo lại các bảng đã xóa trước khi 0016, 0012, 0011 xuống xóa chúng.
+    assert sql.index("CREATE TABLE case_scan_packages") < sql.index("DROP TABLE case_scan_packages")
+    assert sql.index("CREATE TABLE case_paper_handoffs") < sql.index("DROP TABLE case_paper_handoffs")
     assert "DROP TABLE case_scan_files" in sql
-    assert "DROP TABLE case_scan_packages" in sql
     assert "DROP TABLE case_entry_qc_results" in sql
     assert "DROP CONSTRAINT ck_entry_qc_resolution" in sql
     assert "DROP TABLE case_entry_qc_sample_items" in sql

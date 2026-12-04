@@ -9,6 +9,11 @@ Không ghi giá trị thật (mật khẩu, đường dẫn khách hàng) vào t
 (`upgrade_database(..., adopt_existing=True)`). Vì vậy phải sao lưu CSDL (bước 2)
 TRƯỚC khi khởi động bản mới lần đầu. Không có bước "chạy thử mà chưa đổi CSDL".
 
+**Migration 0021_remove_scan_stages (thu hẹp phạm vi 04/12/2026) XÓA DỮ LIỆU không lấy lại được:**
+cấu hình, thành viên, trạng thái, nhật ký của ba bước Chỉnh lý, Scan, Check scan; bảng gói scan
+(case_scan_packages, case_scan_files) và sổ giao nhận hồ sơ giấy (case_paper_handoffs). Hạ về 0020
+chỉ tạo lại bảng rỗng. Muốn giữ dữ liệu cũ thì khôi phục từ file sao lưu bước 2.
+
 ## 1. Chuẩn bị máy
 
 1. Dừng bản đang chạy: đóng cửa sổ "SỐ HÓA • HOST SERVER" (hoặc Ctrl+C trong cửa sổ đó).
@@ -73,7 +78,7 @@ Chỉ đọc, không sửa gì, không in mật khẩu. Dòng cuối phải là 
 Hai cách, chọn một:
 
 - **Tự động:** khởi động ở bước 5; cửa sổ host in dòng
-  `Database migration: <cũ> -> 0019_payroll_periods` (hoặc revision mới nhất của bản bàn giao).
+  `Database migration: <cũ> -> 0021_remove_scan_stages` (hoặc revision mới nhất của bản bàn giao).
 - **Chạy riêng để xem kết quả trước:** `python scripts/migrate_database.py`. In ra
   `Database upgraded: <cũ> -> <mới>`.
 

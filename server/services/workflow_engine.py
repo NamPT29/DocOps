@@ -1,7 +1,8 @@
 """Pure state machine for the digitization pipeline; it never touches the database.
 
-Pipeline: chỉnh lý -> scan -> check scan -> nhập liệu -> check nhập liệu ->
-chuẩn hóa -> bàn giao. A case advances through the *enabled* stages in order.
+Pipeline: nhập liệu -> check nhập liệu -> chuẩn hóa -> bàn giao. A case advances through
+the *enabled* stages in order. Chỉnh lý, Scan, Check scan were removed on 04/12/2026 (lát T1):
+boxes enter the pipeline by uploading their PDFs.
 """
 
 from dataclasses import dataclass
@@ -41,9 +42,6 @@ class StageDef:
 
 
 STAGE_CATALOG = (
-    StageDef("arrangement", "Chỉnh lý", "work"),
-    StageDef("scan", "Scan", "work"),
-    StageDef("scan_qc", "Check scan", "qc", reviews="scan"),
     StageDef("data_entry", "Nhập liệu", "work", derived=True, member_role="input",
              allowed_roles=("admin", "staff", "ctv")),
     StageDef("entry_qc", "Check nhập liệu", "qc", reviews="data_entry", derived=True,

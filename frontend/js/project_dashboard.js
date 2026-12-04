@@ -102,8 +102,7 @@ function renderProjectDashboard(data) {
             stage.label,
             `${dashboardNumber(stage.boxes_done)} / ${dashboardNumber(stage.boxes_total)}`,
             `${stage.percent_done}%`,
-            // Bước không đo khối lượng (unit null, vd. Scan còn trong dữ liệu cũ) hiện "—".
-            stage.unit ? `${dashboardNumber(stage.volume_done)} ${stage.unit}` : '—',
+            `${dashboardNumber(stage.volume_done)} ${stage.unit}`,
             dashboardNumber(stage.boxes_in_progress),
             dashboardNumber(stage.boxes_rejected),
         ]),

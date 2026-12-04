@@ -942,17 +942,8 @@ from server.models_workflow import (  # noqa: E402,F401
     ProjectStageMember,
 )
 
-from server.models_scan import (  # noqa: E402,F401
-    CaseScanPackage,
-    CaseScanFile,
-)
-
 from server.models_entry_qc import (  # noqa: E402,F401
     CaseEntryQcResult,
-)
-
-from server.models_paper import (  # noqa: E402,F401
-    CasePaperHandoff,
 )
 
 from server.models_payroll import (  # noqa: E402,F401

@@ -18,6 +18,8 @@ assert.match(source, /stage\.allowed_roles/, 'Member pickers must respect stage.
 // Lát T2: bỏ Nộp S và Check scan khỏi trang Admin.
 assert.doesNotMatch(html, /js\/project_scan_submit\.js|id="scanSubmitModal"/, 'admin.html không còn Nộp S');
 assert.doesNotMatch(source, /openScanSubmit|openScanMatch|scanSubmitCanSubmit/, 'Bảng quy trình không còn nút Nộp S/Xem so khớp');
+// Lát T1: Nhập liệu là bước đầu, không còn đánh dấu "hoàn tất bước trước nhập liệu" khi bật quy trình.
+assert.doesNotMatch(source, /backfilled_states/, 'Không còn thông báo backfill các bước trước nhập liệu');
 
 const sandbox = { projectManagementUsers: [], projectManagementProjects: [], console };
 vm.createContext(sandbox);

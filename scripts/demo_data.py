@@ -32,9 +32,9 @@ CATALOG_HEADER = (
 DEMO_YEAR = 2020
 # Số tờ của từng hồ sơ trong mục lục. Hồ sơ n tờ hợp lệ khi có n + 1 đến 2n + 1 trang.
 CORE_BOXES = {
-    1: {1: 2, 2: 2, 3: 3},   # hộp 1: đã chỉnh lý, chờ scan
-    2: {1: 2, 2: 2, 3: 2},   # hộp 2: đã scan, chờ Check scan
-    3: {1: 2, 2: 2},         # hộp 3: đã qua Check scan, đã giao nhập liệu cho Nhân viên A
+    1: {1: 2, 2: 2, 3: 3},   # hộp 1: có mục lục, chờ tải PDF (tải trực tiếp khi demo)
+    2: {1: 2, 2: 2, 3: 2},   # hộp 2: có mục lục, chờ tải PDF
+    3: {1: 2, 2: 2},         # hộp 3: đã tải PDF, đã giao nhập liệu cho Nhân viên A
 }
 HANDOVER_BOXES = {1: {1: 2}}
 
@@ -43,7 +43,7 @@ def configure_environment(root: Path) -> None:
     folders = {
         "PDF_STORAGE_PATH": "kho_pdf",
         "TEMPLATE_STORAGE_PATH": "templates",
-        "DOCUMENT_SOURCE_ROOT": "scan",
+        "DOCUMENT_SOURCE_ROOT": "nguon_pdf",
         "HANDOVER_DIR": "ban_giao",
         "EXPORT_WORK_DIR": "xuat",
         "LOG_DIR": "logs",
@@ -169,7 +169,7 @@ def seed(root: Path, password: str) -> dict:
         db.commit()
         workflow.configure_workflow(
             db, project_id=project.id, enabled_stage_keys=list(workflow.engine.STAGES_BY_KEY),
-            members={"scan": [nva.id, nvb.id], "scan_qc": [nva.id, nvb.id]}, actor_user_id=admin.id,
+            members={}, actor_user_id=admin.id,
         )
         return project
 
@@ -186,11 +186,6 @@ def seed(root: Path, password: str) -> dict:
     def move(project, case, stage, action, who="admin"):
         workflow.transition_case_stage(db, project_id=project.id, case_id=case.id,
                                        stage_key=stage, action=action, actor=actor[who])
-
-    def scan(project, case):
-        # Lát T2 bỏ Nộp S: bước Scan chỉ còn chuyển trạng thái (bỏ hẳn ở lát T1).
-        move(project, case, "scan", "start", "nva")
-        move(project, case, "scan", "complete", "nva")
 
     def upload_pdfs(project, box, dossiers):
         files = {}
@@ -210,24 +205,12 @@ def seed(root: Path, password: str) -> dict:
     # Dự án 1: phần lõi, các hộp dừng ở những bước khác nhau.
     core = new_project("DEMO – Phần lõi", "DEMO_LOI")
     core_cases = import_catalog(core, CORE_BOXES)
-    for box, case in core_cases.items():
-        move(core, case, "arrangement", "start")
-        move(core, case, "arrangement", "complete")
-    scan(core, core_cases[2])                                      # hộp 2: chờ Check scan
-    scan(core, core_cases[3])                                      # hộp 3: tới nhập liệu
-    move(core, core_cases[3], "scan_qc", "start", "nvb")
-    move(core, core_cases[3], "scan_qc", "complete", "nvb")
     upload_pdfs(core, 3, CORE_BOXES[3])
     assign_case_input(db, project_id=core.id, case_id=core_cases[3].id, user_id=nva.id, actor_user_id=admin.id)
 
-    # Dự án 2: một hộp đi hết 7 bước, đã đóng gói và khóa bàn giao.
+    # Dự án 2: một hộp đi hết 4 bước, đã đóng gói và khóa bàn giao.
     done = new_project("DEMO – Đã bàn giao", "DEMO_BANGIAO")
     done_case = import_catalog(done, HANDOVER_BOXES)[1]
-    move(done, done_case, "arrangement", "start")
-    move(done, done_case, "arrangement", "complete")
-    scan(done, done_case)
-    move(done, done_case, "scan_qc", "start", "nvb")
-    move(done, done_case, "scan_qc", "complete", "nvb")
     upload_pdfs(done, 1, HANDOVER_BOXES[1])
     assign_case_input(db, project_id=done.id, case_id=done_case.id, user_id=nva.id, actor_user_id=admin.id)
     schema = json.loads(done.form_schema_json_snapshot or "[]")

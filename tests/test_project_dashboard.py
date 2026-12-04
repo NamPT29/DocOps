@@ -24,7 +24,6 @@ from server.models import (
     Template,
     User,
 )
-from server.models_scan import CaseScanPackage
 from server.routers.auth import get_current_user
 from server.services.project_dashboard_service import build_dashboard
 
@@ -60,7 +59,6 @@ def world(db):
         "staff": User(username="nhap", password="x", role="user", full_name="Nguyễn Nhập", account_type="staff"),
         "ctv": User(username="ctv", password="x", role="user", full_name="An CTV", account_type="ctv"),
         "reviewer": User(username="duyet", password="x", role="user", full_name="Bùi Duyệt", account_type="staff"),
-        "scanner": User(username="scan", password="x", role="user", full_name="", account_type="staff"),
         "idle": User(username="nghi", password="x", role="user", full_name="Không làm", account_type="staff"),
     }
     template = Template(name="T", filename="t.xlsx")
@@ -73,8 +71,8 @@ def world(db):
     )
     db.add(project)
     db.flush()
-    for position, key in enumerate(("arrangement", "scan", "scan_qc", "data_entry", "entry_qc", "normalization", "handover")):
-        db.add(ProjectStage(project_id=project.id, stage_key=key, position=position, is_enabled=key != "normalization"))
+    for position, key in enumerate(("data_entry", "entry_qc", "normalization", "handover")):
+        db.add(ProjectStage(project_id=project.id, stage_key=key, position=position, is_enabled=key != "handover"))
     cases = [ProjectCase(project_id=project.id, case_key=f"000{i}", display_name=f"000{i}") for i in range(1, 5)]
     db.add_all(cases)
     db.flush()
@@ -83,10 +81,8 @@ def world(db):
     def state(case_row, stage_key, status):
         db.add(CaseStageState(project_id=project.id, case_id=case_row.id, stage_key=stage_key, status=status))
 
-    state(c1, "arrangement", "done"); state(c2, "arrangement", "done")
-    state(c3, "arrangement", "in_progress"); state(c4, "arrangement", "rejected")
-    state(c1, "scan", "done"); state(c2, "scan", "in_progress")
-    state(c1, "scan_qc", "done")
+    state(c1, "normalization", "done"); state(c2, "normalization", "done")
+    state(c3, "normalization", "in_progress")
 
     later_import = ArrangementImport(project_id=project.id, file_name="m2.xlsx", file_sha256="1" * 64)
     db.add(later_import)
@@ -96,18 +92,6 @@ def world(db):
     db.add_all([dossier(project, c2, n) for n in (5, 6)])
     db.add_all([dossier(project, c3, n) for n in (7, 8, 9, 10, 11)])
 
-    def package(case_row, version, status, a4, finished_at, scanner=users["scanner"]):
-        db.add(CaseScanPackage(
-            case_id=case_row.id, version=version, submitted_by_user_id=users["admin"].id,
-            scanned_by_user_id=scanner.id if scanner else None, source_path="x", total_a4_equivalent=a4,
-            status=status, started_at=finished_at, finished_at=finished_at,
-        ))
-
-    package(c1, 1, "done", 100, datetime(2026, 9, 28, 2, 0))
-    package(c1, 2, "done", 120, datetime(2026, 10, 5, 20, 0))  # 03:00 ngày 06/10 giờ VN
-    package(c1, 3, "failed", 999, datetime(2026, 10, 7, 2, 0))
-    package(c2, 1, "done", 50, datetime(2026, 10, 8, 0, 0))
-    package(c3, 1, "done", 7, datetime(2026, 10, 8, 1, 0), scanner=None)
     db.flush()
 
     report = ProjectReportUnit(project_id=project.id, case_id=c1.id, report_key="0001", display_name="0001")
@@ -170,23 +154,17 @@ def world(db):
 def test_stages_follow_catalog_and_count_box_states(db, world):
     project, _users = world
     stages = build_dashboard(db, project.id, NOW)["stages"]
-    assert [stage["key"] for stage in stages] == ["arrangement", "scan", "scan_qc", "data_entry", "entry_qc", "handover"]
-    arrangement = stages[0]
-    assert (arrangement["boxes_total"], arrangement["boxes_done"], arrangement["boxes_in_progress"],
-            arrangement["boxes_rejected"], arrangement["boxes_pending"], arrangement["percent_done"]) == (4, 2, 1, 1, 0, 50.0)
-    scan = stages[1]
-    assert (scan["boxes_done"], scan["boxes_in_progress"], scan["boxes_pending"], scan["percent_done"]) == (1, 1, 2, 25.0)
-    handover = stages[-1]
-    assert (handover["boxes_done"], handover["boxes_pending"], handover["volume_done"]) == (0, 4, 0)
+    # Lát T1: chỉ còn 4 bước; Bàn giao chưa bật nên không có dòng.
+    assert [stage["key"] for stage in stages] == ["data_entry", "entry_qc", "normalization"]
+    normalization = stages[-1]
+    assert (normalization["boxes_total"], normalization["boxes_done"], normalization["boxes_in_progress"],
+            normalization["boxes_rejected"], normalization["boxes_pending"], normalization["percent_done"]) == (4, 2, 1, 0, 1, 50.0)
 
 
 def test_volume_done_per_stage_unit(db, world):
     project, _users = world
     stages = {stage["key"]: stage for stage in build_dashboard(db, project.id, NOW)["stages"]}
-    assert (stages["arrangement"]["unit"], stages["arrangement"]["volume_done"]) == ("hồ sơ", 5), "3 + 2 hồ sơ, bỏ hồ sơ đã bị bỏ"
-    # Lát T6: bước Scan đã bỏ; gói scan cũ trong CSDL không còn được tính khối lượng.
-    assert (stages["scan"]["unit"], stages["scan"]["volume_done"]) == (None, None)
-    assert (stages["scan_qc"]["unit"], stages["scan_qc"]["volume_done"]) == (None, None)
+    assert (stages["normalization"]["unit"], stages["normalization"]["volume_done"]) == ("hồ sơ", 5), "3 + 2 hồ sơ, bỏ hồ sơ đã bị bỏ"
     assert (stages["data_entry"]["unit"], stages["data_entry"]["volume_done"]) == ("văn bản", 3)
     assert stages["entry_qc"]["volume_done"] == 2
 
@@ -209,7 +187,7 @@ def test_daily_uses_vietnam_days_and_first_review_only(db, world):
     assert by_date["2026-10-07"]["approved"] == 1
     assert by_date["2026-10-08"]["approved"] == 0, "duyệt lại lần 2 và duyệt bìa không tính"
     assert sum(item["entered"] for item in daily) == 3
-    # Lát T6: không còn trang scan theo ngày dù CSDL còn gói scan cũ.
+    # Lát T6: không còn trang scan theo ngày.
     assert by_date["2026-09-30"] == {"date": "2026-09-30", "entered": 0, "approved": 0}
     assert by_date["2026-10-06"] == {"date": "2026-10-06", "entered": 0, "approved": 0}
 
@@ -230,7 +208,7 @@ def test_people_last_seven_days(db, world):
         {"user_id": users["ctv"].id, "name": "An CTV", "entered": 1, "approved": 0},
         {"user_id": users["reviewer"].id, "name": "Bùi Duyệt", "entered": 0, "approved": 1},
         {"user_id": users["staff"].id, "name": "Nguyễn Nhập", "entered": 1, "approved": 0},
-    ], "người chỉ scan (gói scan cũ) không còn trong bảng người"
+    ]
 
 
 

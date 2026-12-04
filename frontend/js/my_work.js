@@ -92,10 +92,9 @@ function setMyWorkMessage(tbody, text, className) {
 }
 
 const STAGE_LABELS = {
-    arrangement: "Chỉnh lý",
-    scan: "Scan",
-    scan_qc: "Check scan",
-    entry_qc: "Check nhập"
+    entry_qc: "Check nhập",
+    normalization: "Chuẩn hóa",
+    handover: "Bàn giao",
 };
 
 const STATUS_LABELS = {
@@ -145,7 +144,7 @@ function renderMyWorkTable(items) {
 function renderActionButtons(td, item) {
     const { stage_key, case_id, display_name } = item;
     const cid = case_id;
-    // Lát T2/T4: Nộp S, Check scan, Chỉnh lý đã bỏ; chỉ còn Check nhập có nút ở tab này.
+    // Chỉ Check nhập có nút ở tab này (Chỉnh lý, Scan, Check scan đã bỏ).
     if (stage_key === 'entry_qc') {
         // Check nhập vòng 1/2 dùng chung hộp thoại với trang Admin (js/project_entry_qc.js).
         const btnQc = document.createElement('button');
