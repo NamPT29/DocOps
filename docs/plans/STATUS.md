@@ -139,8 +139,8 @@ Giữ Nhập liệu, Check nhập, Thống kê, Chuẩn hóa, Bàn giao, OCR, Qu
 - [x] T0 Kế hoạch + chia lát (lát này, chỉ tài liệu)
 Thứ tự làm (sửa ở T2, lý do trong kế hoạch): T2 → T3 → T4 → T5 → T6 → T1 → T7.
 - [x] T2 Xóa Scan và Check scan đầu-cuối: 3 service + scan_repository + 5 route scan-packages; điều kiện BR-01/BR-04 của Check scan trong workflow_service; duyệt thư mục máy chủ chỉ Admin; project_scan_submit.js + hộp thoại Nộp S (admin.html, index.html), nút Nộp S/Xem so khớp; lỗi API của Check nhập dùng hàm riêng _entryQcErrorText; demo không nộp gói scan; giữ bảng case_scan_* cho T6/T1. project_workflow.js v1.12, project_entry_qc.js v1.09, my_work.js v1.05
-- [ ] T3 Xóa sổ giao nhận hồ sơ giấy
-- [ ] T4 Gỡ giao diện còn lại của bước Chỉnh lý
+- [x] T3 Sổ giao nhận hồ sơ giấy: khảo sát thấy API, giao diện, test đã xóa từ TG1 (131071f); chỉ còn model CasePaperHandoff và bảng case_paper_handoffs, gộp vào migration của T1 (không có commit riêng)
+- [x] T4 Tab Việc của tôi bỏ nút Bắt đầu/Hoàn tất Chỉnh lý và hàm transitionStage (tab chỉ còn mở Check nhập); my_work.js v1.06. Chữ "tạo dự án chưa có PDF (chỉnh lý trước scan)" thuộc T5
 - [ ] T5 Mục lục: bỏ hộp chờ scan và đối chiếu scan
 - [ ] T6 Thống kê: bỏ chỉ số scan
 - [ ] T1 Engine bỏ arrangement, scan, scan_qc + migration xóa dữ liệu 3 bước và bảng scan

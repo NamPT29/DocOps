@@ -143,25 +143,10 @@ function renderMyWorkTable(items) {
 }
 
 function renderActionButtons(td, item) {
-    const { stage_key, status, case_id, display_name, gate_code } = item;
+    const { stage_key, case_id, display_name } = item;
     const cid = case_id;
-    const btnClass = 'btn btn-sm btn-primary me-2 mb-1';
-    
-    if (stage_key === 'arrangement') {
-        if (status === 'pending' || status === 'rejected') {
-            const btn = document.createElement('button');
-            btn.className = btnClass;
-            btn.textContent = 'Bắt đầu';
-            btn.addEventListener('click', () => transitionStage(cid, stage_key, 'start'));
-            td.appendChild(btn);
-        } else if (status === 'in_progress') {
-            const btn = document.createElement('button');
-            btn.className = 'btn btn-sm btn-success me-2 mb-1';
-            btn.textContent = 'Hoàn tất';
-            btn.addEventListener('click', () => transitionStage(cid, stage_key, 'complete'));
-            td.appendChild(btn);
-        }
-    } else if (stage_key === 'entry_qc') {
+    // Lát T2/T4: Nộp S, Check scan, Chỉnh lý đã bỏ; chỉ còn Check nhập có nút ở tab này.
+    if (stage_key === 'entry_qc') {
         // Check nhập vòng 1/2 dùng chung hộp thoại với trang Admin (js/project_entry_qc.js).
         const btnQc = document.createElement('button');
         btnQc.className = 'btn btn-sm btn-outline-primary me-2 mb-1';
@@ -173,31 +158,6 @@ function renderActionButtons(td, item) {
             }
         });
         td.appendChild(btnQc);
-    }
-}
-
-async function transitionStage(caseId, stageKey, action) {
-    const pid = document.getElementById('myWorkProjectSelect').value;
-    if (!pid) return;
-    
-    try {
-        const body = { action };
-        const response = await authFetch(`/api/projects/${pid}/workflow/cases/${caseId}/stages/${stageKey}/transition`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body)
-        });
-        
-        if (!response.ok) {
-            const err = await response.json().catch(() => ({}));
-            const detail = err.detail;
-            const message = typeof detail === 'string' ? detail : (detail && detail.message) ? detail.message : 'Đã có lỗi xảy ra';
-            alert(message);
-        } else {
-            await fetchMyWork();
-        }
-    } catch (error) {
-        alert('Lỗi: ' + error.message);
     }
 }
 

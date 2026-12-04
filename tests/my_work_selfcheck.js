@@ -24,6 +24,8 @@ assert.ok(authIndex >= 0 && entryQcIndex > authIndex && myWorkIndex > entryQcInd
 assert.ok(!scripts.includes('js/project_scan_submit.js'), 'index.html không còn nạp project_scan_submit.js');
 assert.doesNotMatch(html, /id="scanSubmitModal"/, 'index.html không còn hộp thoại Nộp S');
 assert.doesNotMatch(source, /openScanSubmit|openScanMatch/, 'my_work.js không còn gọi hộp thoại Nộp S/Check scan');
+// Lát T4: bỏ bước Chỉnh lý; tab này không còn tự chuyển bước (chỉ mở hộp thoại Check nhập).
+assert.doesNotMatch(source, /\/stages\/|transitionStage/, 'my_work.js không còn gọi API chuyển bước');
 for (const id of ['myWorkTabItem', 'myWorkProjectSelect', 'myWorkTable', 'btnRefreshMyWork']) {
     assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `Có đúng một #${id}`);
 }
@@ -144,7 +146,7 @@ function button(row, text) {
 
 const PROJECTS = [{ project_id: 7, name: 'Dự án A', stages: ['arrangement'], is_reviewer: true },
                   { project_id: 9, name: 'Dự án B', stages: ['arrangement'], is_reviewer: false }];
-// Hộp 3, 4 là việc Scan/Check scan còn sót trong dữ liệu cũ: lát T2 đã bỏ nút Nộp S, Xem so khớp, Duyệt.
+// Hộp 1–4 là việc Chỉnh lý/Scan/Check scan còn sót trong dữ liệu cũ: lát T2, T4 đã bỏ nút của chúng.
 const ITEMS = [
     { case_id: 1, case_key: '0001', display_name: 'Hộp 1', stage_key: 'arrangement', status: 'pending' },
     { case_id: 2, case_key: '0002', display_name: 'Hộp 2', stage_key: 'arrangement', status: 'in_progress' },
@@ -154,13 +156,12 @@ const ITEMS = [
       gate_code: 'entry_qc_not_finalized' },
 ];
 const EXPECTED_BUTTONS = [
-    ['Bắt đầu'],
-    ['Hoàn tất'],
+    [],
+    [],
     [],
     [],
     ['Check nhập'],
 ];
-const TRANSITION = (caseId, stage) => `POST /api/projects/7/workflow/cases/${caseId}/stages/${stage}/transition`;
 
 async function loaded() {
     const page = setup();
@@ -216,29 +217,6 @@ async function runTests() {
         assert.ok(!page.nodes.myWorkTabItem.classList.contains('d-none'));
         assert.ok(page.nodes['form-pane'].classList.contains('active'), 'Giữ tab Nhập hồ sơ');
         assert.ok(!page.nodes['my-work-pane'].classList.contains('active'));
-    }
-    // d) Hoàn tất: lỗi 409 -> báo đúng message; thành công -> tải lại; Bắt đầu gửi đúng hành động.
-    {
-        const page = await loaded();
-        const complete = button(rows(page.nodes.tbody)[1], 'Hoàn tất');
-        page.routes[TRANSITION(2, 'arrangement')] = () => ({
-            status: 409,
-            json: { detail: { code: 'catalog_required', message: 'Hộp chưa có mục lục chỉnh lý.' } },
-        });
-        await complete.listeners.click();
-        await new Promise(resolve => setImmediate(resolve));
-        assert.deepEqual(page.calls.alert, ['Hộp chưa có mục lục chỉnh lý.']);
-        assert.deepEqual(page.requests.at(-1).body, { action: 'complete' });
-
-        page.routes[TRANSITION(2, 'arrangement')] = () => ({ status: 200, json: { status: 'ok' } });
-        await complete.listeners.click();
-        await new Promise(resolve => setImmediate(resolve));
-        assert.equal(page.requests.at(-1).url, '/api/projects/7/workflow/my-work', 'Tải lại bảng sau khi hoàn tất');
-        assert.equal(page.calls.alert.length, 1);
-
-        await button(rows(page.nodes.tbody)[0], 'Bắt đầu').listeners.click();
-        await new Promise(resolve => setImmediate(resolve));
-        assert.ok(page.requests.some(r => `${r.method} ${r.url}` === TRANSITION(1, 'arrangement') && r.body.action === 'start'));
     }
     // e) Check nhập: gán dự án đang chọn trước khi mở hộp thoại dùng chung.
     {

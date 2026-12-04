@@ -20,8 +20,8 @@ tới chỗ định nghĩa: xóa tính năng trước, gỡ engine và xóa bả
    BR-04 người scan) trong workflow_service; duyệt thư mục máy chủ chỉ còn Admin; project_scan_submit.js,
    hộp thoại Nộp S, nút Nộp S/Xem so khớp; demo không nộp gói scan; xóa test và selfcheck tương ứng.
    GIỮ models_scan và bảng case_scan_* vì thống kê còn đọc (xóa ở T1).
-2. T3 Sổ giao nhận hồ sơ giấy đầu-cuối (giữ bảng tới T1 nếu còn chỗ đọc).
-3. T4 Giao diện còn lại của bước Chỉnh lý (tab Việc của tôi, chữ "chỉnh lý trước scan" khi tạo dự án).
+2. T3 Sổ giao nhận hồ sơ giấy: API/giao diện đã xóa từ TG1; chỉ còn model + bảng case_paper_handoffs, xóa ở migration T1.
+3. T4 Giao diện còn lại của bước Chỉnh lý: nút Bắt đầu/Hoàn tất ở tab Việc của tôi (chữ "chỉnh lý trước scan" khi tạo dự án đi cùng T5).
 4. T5 Mục lục: bỏ hộp chờ scan (placeholder_box_key), cột "Thư mục scan", giữ/xóa hồ sơ theo "hộp đã scan".
 5. T6 Thống kê: bỏ chỉ số scan (trang A4 scan, năng suất scan) ở project_dashboard, analytics, chấm công.
 6. T1 Engine: bỏ arrangement, scan, scan_qc khỏi STAGE_CATALOG; migration mới xóa cấu hình, trạng thái, thành viên
