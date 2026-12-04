@@ -139,7 +139,7 @@ def update_project_members(
         input_user_ids=input_ids,
         reviewer_user_ids=reviewer_ids,
     )
-    # Boxes awaiting their scan (arrangement catalogue) get no members yet.
+    # Boxes awaiting their PDFs (arrangement catalogue) get no members yet.
     cases = [
         case_row for case_row in repository.lock_cases(project.id)
         if not is_placeholder_box_key(case_row.case_key)

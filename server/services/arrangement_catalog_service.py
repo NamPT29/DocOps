@@ -3,7 +3,7 @@
 FR-ARR-01, QC-16. A box is (năm, hộp): numbering restarts every year, so the
 file's Năm column and the year folder above each box folder pick the box.
 A file only touches the boxes it lists. Inside such a box, rows missing from
-the file are deleted while the box has not started scanning, and kept with a
+the file are deleted while the box has no PDF yet, and kept with a
 warning flag once it has. Any error in the file blocks the whole import.
 
 Rows imported before the Năm column have no year; a box number listed in the
@@ -48,7 +48,7 @@ def _box_label(year, number):
 
 
 def _box_cases(repository, project):
-    """Map (year, box) -> project case (box folder or box awaiting its scan)."""
+    """Map (year, box) -> project case (box folder or box awaiting its PDFs)."""
     by_box, problems = {}, []
     for case_row in repository.cases(project.id):
         identity = box_identity_of_case_key(case_row.case_key)
@@ -102,7 +102,7 @@ def _plan(repository, project, parsed):
             leftovers.append(item)  # an old row without year next to the same row with year
             continue
         existing[key] = item
-    started = repository.started_scan_case_ids(project.id)
+    started = repository.case_ids_with_pdfs(project.id)
     file_keys = {row.key for row in parsed.rows}
 
     plan = {"added": [], "updated": [], "unchanged": [], "removed": [], "kept": []}
@@ -123,7 +123,7 @@ def _plan(repository, project, parsed):
     for current in leftovers:
         plan["kept" if current.case_id in started else "removed"].append(current)
 
-    # Boxes awaiting their scan from before the Năm column take the year now.
+    # Boxes awaiting their PDFs from before the Năm column take the year now.
     adopted = {}
     for box in sorted(rows_by_box):
         year, number = box
@@ -275,7 +275,7 @@ def get_catalog(db, *, project_id):
     repository = ArrangementRepository(db)
     project = _project_or_404(repository, project_id)
     cases = {case_row.id: case_row for case_row in repository.cases(project.id)}
-    started = repository.started_scan_case_ids(project.id)
+    with_pdfs = repository.case_ids_with_pdfs(project.id)
     boxes = []
     for year, number, case_id, count, bad, missing in repository.box_summaries(project.id):
         case_row = cases.get(case_id)
@@ -285,8 +285,8 @@ def get_catalog(db, *, project_id):
             "box_number": number,
             "case_id": case_id,
             "folder": None if awaiting else case_row.case_key,
-            "awaiting_scan": awaiting,
-            "scan_started": case_id in started,
+            "awaiting_pdf": awaiting,
+            "has_pdf": case_id in with_pdfs,
             "dossier_count": int(count or 0),
             "bad_paper_dossiers": int(bad or 0),
             "bad_paper_proposed": bool(bad),
@@ -367,7 +367,7 @@ def require_catalog_upload_structure(db, project, relative_paths):
         )
 
 
-def adopt_box_awaiting_scan(db, project, grouping):
+def adopt_box_awaiting_pdf(db, project, grouping):
     """Give the uploaded box folder (<Năm>/<Hộp>) to the catalogue box with the same year and number.
 
     A box imported before the Năm column (no year) is taken by the first year folder that

@@ -81,7 +81,7 @@ function renderArrangementPreview(preview) {
             ['Sửa', preview.summary.updated, 'bg-primary'],
             ['Không đổi', preview.summary.unchanged, 'bg-secondary'],
             ['Xóa', preview.summary.removed, 'bg-danger'],
-            ['Giữ lại (đã scan)', preview.summary.kept, 'bg-warning text-dark'],
+            ['Giữ lại (hộp đã có PDF)', preview.summary.kept, 'bg-warning text-dark'],
             ['Hộp mới', preview.summary.new_boxes, 'bg-info text-dark'],
         ].forEach(([label, count, tone]) => {
             badges.appendChild(arrangementElement('span', `badge ${tone}`, `${label}: ${Number(count) || 0}`));
@@ -101,8 +101,8 @@ function renderArrangementPreview(preview) {
             errors.map(error => [error.row, error.column, error.message]),
         ));
     }
-    appendArrangementList(container, 'Sẽ xóa (hộp chưa scan):', preview.removed);
-    appendArrangementList(container, 'Giữ lại và gắn cờ (hộp đã scan):', preview.kept);
+    appendArrangementList(container, 'Sẽ xóa (hộp chưa có PDF):', preview.removed);
+    appendArrangementList(container, 'Giữ lại và gắn cờ (hộp đã có PDF):', preview.kept);
 }
 
 function renderArrangementBoxes(data) {
@@ -126,8 +126,8 @@ function renderArrangementBoxes(data) {
         row.appendChild(arrangementElement('td', hasYear ? 'fw-bold' : 'text-danger small', hasYear ? box.box_year : 'Chưa có năm'));
         row.appendChild(arrangementElement('td', 'fw-bold', box.box_number));
         const folder = arrangementElement('td');
-        if (box.awaiting_scan) {
-            folder.appendChild(arrangementElement('span', 'badge bg-secondary', 'Chờ scan'));
+        if (box.awaiting_pdf) {
+            folder.appendChild(arrangementElement('span', 'badge bg-secondary', 'Chờ PDF'));
         } else {
             folder.textContent = box.folder || '';
         }

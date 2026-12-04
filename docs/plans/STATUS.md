@@ -141,7 +141,7 @@ Thứ tự làm (sửa ở T2, lý do trong kế hoạch): T2 → T3 → T4 → 
 - [x] T2 Xóa Scan và Check scan đầu-cuối: 3 service + scan_repository + 5 route scan-packages; điều kiện BR-01/BR-04 của Check scan trong workflow_service; duyệt thư mục máy chủ chỉ Admin; project_scan_submit.js + hộp thoại Nộp S (admin.html, index.html), nút Nộp S/Xem so khớp; lỗi API của Check nhập dùng hàm riêng _entryQcErrorText; demo không nộp gói scan; giữ bảng case_scan_* cho T6/T1. project_workflow.js v1.12, project_entry_qc.js v1.09, my_work.js v1.05
 - [x] T3 Sổ giao nhận hồ sơ giấy: khảo sát thấy API, giao diện, test đã xóa từ TG1 (131071f); chỉ còn model CasePaperHandoff và bảng case_paper_handoffs, gộp vào migration của T1 (không có commit riêng)
 - [x] T4 Tab Việc của tôi bỏ nút Bắt đầu/Hoàn tất Chỉnh lý và hàm transitionStage (tab chỉ còn mở Check nhập); my_work.js v1.06. Chữ "tạo dự án chưa có PDF (chỉnh lý trước scan)" thuộc T5
-- [ ] T5 Mục lục: bỏ hộp chờ scan và đối chiếu scan
+- [x] T5 Mục lục bỏ phụ thuộc Scan: hộp "đã bắt đầu" (giữ hồ sơ bị bỏ khỏi file, gắn cờ) chỉ khi có PDF, không còn tính trạng thái bước Scan; API mục lục đổi awaiting_scan/scan_started thành awaiting_pdf/has_pdf; adopt_box_awaiting_pdf; chữ "scan" ở hộp thoại mục lục, tạo dự án chưa có PDF, giao hộp đổi thành PDF. GIỮ hộp tạo từ mục lục trước khi có PDF (nhập mục lục trước, tải PDF sau). arrangement_catalog.js v1.02, project_upload.js v1.02
 - [ ] T6 Thống kê: bỏ chỉ số scan
 - [ ] T1 Engine bỏ arrangement, scan, scan_qc + migration xóa dữ liệu 3 bước và bảng scan
 - [ ] T7 Demo, tài liệu, báo cáo, slide

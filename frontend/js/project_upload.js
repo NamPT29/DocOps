@@ -7,8 +7,8 @@ var selectedProjectFileRows = [];
 var selectedProjectRootName = '';
 var selectedProjectMaximumDepth = 0;
 var projectUpdateTargetId = null;
-// FR-ARR-01: a project may start before scanning (arrangement first). Without a
-// folder the admin types the root folder name the scan will be uploaded under.
+// FR-ARR-01: a project may start before its PDFs (catalogue first). Without a
+// folder the admin types the root folder name the PDFs will be uploaded under.
 const NO_PDF_FOLDER_LEVELS = 3;
 
 function projectNoPdfRootName() {
@@ -343,7 +343,7 @@ async function createProjectWithoutPdf(rootName) {
         document.getElementById('projectRootFolderInput').value = '';
         updateProjectLevelOptions();
         setProjectUploadStatus(
-            `Đã tạo dự án chưa có PDF. Import mục lục ở Thao tác → Mục lục chỉnh lý; khi có bản scan, `
+            `Đã tạo dự án chưa có PDF. Import mục lục ở Thao tác → Mục lục chỉnh lý; khi có PDF, `
             + `dùng "Thêm / cập nhật PDF" và chọn đúng folder “${rootName}”.`,
             'success',
         );

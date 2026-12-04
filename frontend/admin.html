@@ -368,7 +368,7 @@
                                 <label for="projectFolderPicker" class="form-label fw-semibold">1. Chọn folder trên máy admin</label>
                                 <input type="file" id="projectFolderPicker" class="form-control" accept=".pdf,application/pdf" webkitdirectory directory multiple data-admin-change="handle-project-folder">
                                 <div id="projectFolderSummary" class="form-text">Chưa chọn folder.</div>
-                                <label for="projectRootFolderInput" class="form-label small fw-semibold mt-2 mb-1">Hoặc tạo dự án chưa có PDF (chỉnh lý trước scan): tên folder gốc sẽ tải lên sau</label>
+                                <label for="projectRootFolderInput" class="form-label small fw-semibold mt-2 mb-1">Hoặc tạo dự án chưa có PDF (nhập mục lục trước, tải PDF sau): tên folder gốc sẽ tải lên sau</label>
                                 <input type="text" id="projectRootFolderInput" class="form-control form-control-sm" maxlength="255" placeholder="Ví dụ: Phong01" autocomplete="off" data-admin-change="update-project-level-options">
                                 <div id="projectUpdateTargetBanner" class="alert alert-warning mt-2 mb-0 d-none">
                                     <div class="d-flex justify-content-between align-items-center gap-2">
@@ -746,7 +746,7 @@
             <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Đóng"></button>
           </div>
           <div class="modal-body">
-            <div class="alert alert-info small">File .xlsx theo mẫu QC-16 (sheet <strong>Muc_luc</strong>, mỗi dòng một hồ sơ; cột <strong>Năm</strong> là thư mục năm chứa hộp, vì mỗi năm đánh số hộp lại từ 001), tối đa 5 MB / 10.000 hồ sơ. Chỉ các hộp có trong file được cập nhật; hồ sơ bị bỏ khỏi file được xóa nếu hộp chưa scan, còn hộp đã scan thì giữ lại và gắn cờ. File còn lỗi thì không ghi gì.</div>
+            <div class="alert alert-info small">File .xlsx theo mẫu QC-16 (sheet <strong>Muc_luc</strong>, mỗi dòng một hồ sơ; cột <strong>Năm</strong> là thư mục năm chứa hộp, vì mỗi năm đánh số hộp lại từ 001), tối đa 5 MB / 10.000 hồ sơ. Chỉ các hộp có trong file được cập nhật; hồ sơ bị bỏ khỏi file được xóa nếu hộp chưa có PDF, còn hộp đã có PDF thì giữ lại và gắn cờ. File còn lỗi thì không ghi gì.</div>
             <div class="row g-2 align-items-end mb-3">
               <div class="col-md-8">
                 <label class="form-label fw-semibold" for="arrangementCatalogFile">File mục lục</label>
@@ -762,7 +762,7 @@
             <div class="table-responsive">
               <table class="table table-sm table-bordered align-middle mb-2">
                 <thead class="table-light">
-                  <tr><th>Năm</th><th>Hộp số</th><th>Thư mục scan</th><th class="text-center">Số hồ sơ</th><th>Giấy xấu (đề xuất)</th><th>Cảnh báo</th><th></th></tr>
+                  <tr><th>Năm</th><th>Hộp số</th><th>Thư mục PDF</th><th class="text-center">Số hồ sơ</th><th>Giấy xấu (đề xuất)</th><th>Cảnh báo</th><th></th></tr>
                 </thead>
                 <tbody id="arrangementBoxesBody"></tbody>
               </table>
@@ -1238,14 +1238,14 @@
     <script src="js/submission.js?v=100.10"></script>
     <script src="js/admin_operations.js?v=1.00"></script>
     <script src="js/admin_panel.js?v=203.11"></script>
-    <script src="js/project_upload.js?v=1.01"></script>
+    <script src="js/project_upload.js?v=1.02"></script>
     <script src="js/project_reports.js?v=1.06"></script>
     <script src="js/project_dashboard.js?v=1.00"></script>
     <script src="js/project_management.js?v=2.25"></script>
     <script src="js/project_workflow.js?v=1.12"></script>
     <script src="js/project_entry_qc.js?v=1.09"></script>
     <script src="js/project_policy.js?v=1.03"></script>
-    <script src="js/arrangement_catalog.js?v=1.01"></script>
+    <script src="js/arrangement_catalog.js?v=1.02"></script>
     <script src="js/ocr_image.js?v=2"></script>
     <script src="js/ocr_config.js?v=4"></script>
     <script src="js/template_config.js?v=101.01"></script>

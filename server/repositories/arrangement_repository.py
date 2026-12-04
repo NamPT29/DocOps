@@ -4,7 +4,6 @@ from sqlalchemy import func
 from server.models import (
     ArrangementDossier,
     ArrangementImport,
-    CaseStageState,
     Project,
     ProjectCase,
     ProjectDocumentAsset,
@@ -38,18 +37,14 @@ class ArrangementRepository(BaseRepository[ArrangementDossier]):
             ).all()
         ]
 
-    def started_scan_case_ids(self, project_id: int) -> set[int]:
-        """Boxes whose scan began: they hold PDFs or left "pending" in Scan."""
-        with_pdfs = self.session.query(ProjectDocumentAsset.case_id).filter(
-            ProjectDocumentAsset.project_id == project_id,
-            ProjectDocumentAsset.status == "active",
-        )
-        scan_moved = self.session.query(CaseStageState.case_id).filter(
-            CaseStageState.project_id == project_id,
-            CaseStageState.stage_key == "scan",
-            CaseStageState.status != "pending",
-        )
-        return {row[0] for row in with_pdfs.union(scan_moved).all()}
+    def case_ids_with_pdfs(self, project_id: int) -> set[int]:
+        """Boxes that hold at least one active PDF (bước Scan đã bỏ ở lát T2/T5)."""
+        return {
+            row[0] for row in self.session.query(ProjectDocumentAsset.case_id).filter(
+                ProjectDocumentAsset.project_id == project_id,
+                ProjectDocumentAsset.status == "active",
+            ).distinct().all()
+        }
 
     def has_catalog(self, project_id: int) -> bool:
         return self.session.query(ArrangementDossier.id).filter(

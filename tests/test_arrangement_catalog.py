@@ -283,7 +283,22 @@ def test_upload_size_and_type_are_checked_before_parsing(monkeypatch):
 # --- preview and import -------------------------------------------------------
 
 
-def test_import_works_before_any_pdf_and_creates_boxes_awaiting_scan(world):
+def test_old_scan_stage_state_without_pdf_does_not_keep_rows(world):
+    """Lát T5: bước Scan đã bỏ; hộp chỉ "đã bắt đầu" khi có PDF, trạng thái Scan cũ không tính."""
+    apply(world, [dossier(2, 4), dossier(2, 5)])
+    box2 = world.db.query(ProjectCase).filter_by(case_key="::muc-luc/nam-2020/hop-2").one()
+    world.db.add(CaseStageState(
+        project_id=world.project.id, case_id=box2.id, stage_key="scan", status="in_progress",
+    ))
+    world.db.commit()
+
+    result = preview(world, [dossier(2, 5)])
+    assert (result["summary"]["removed"], result["summary"]["kept"]) == (1, 0)
+    apply(world, [dossier(2, 5)])
+    assert {d.dossier_number for d in world.db.query(ArrangementDossier)} == {5}
+
+
+def test_import_works_before_any_pdf_and_creates_boxes_awaiting_pdf(world):
     rows = [dossier(1, 1), dossier(1, 2, bad="x"), dossier(2, 3)]
     result = preview(world, rows)
     assert result["can_import"] is True
@@ -298,7 +313,7 @@ def test_import_works_before_any_pdf_and_creates_boxes_awaiting_scan(world):
     assert boxes == {"::muc-luc/nam-2020/hop-1": "2020 / Hộp 1", "::muc-luc/nam-2020/hop-2": "2020 / Hộp 2"}
     assert {d.box_year for d in world.db.query(ArrangementDossier)} == {2020}
     data = catalog.get_catalog(world.db, project_id=world.project.id)
-    assert [(b["box_year"], b["box_number"], b["dossier_count"], b["bad_paper_proposed"], b["awaiting_scan"])
+    assert [(b["box_year"], b["box_number"], b["dossier_count"], b["bad_paper_proposed"], b["awaiting_pdf"])
             for b in data["boxes"]] == [(2020, 1, 2, True, True), (2020, 2, 1, False, True)]
     assert data["imports"][0]["imported_by"] == "pm"
     assert data["imports"][0]["added"] == 3
@@ -342,13 +357,9 @@ def test_confirm_needs_the_previewed_state(world):
     assert stale.value.status_code == 409
 
 
-def test_reimport_updates_deletes_unscanned_and_keeps_scanned(world):
+def test_reimport_updates_deletes_rows_of_boxes_without_pdf_and_keeps_boxes_with_pdf(world):
+    add_pdf(world, "2020/0002/0004/1.pdf")  # hộp 2 đã có PDF
     apply(world, [dossier(1, 1), dossier(1, 2), dossier(1, 3), dossier(2, 4), dossier(9, 90)])
-    box2 = world.db.query(ProjectCase).filter_by(case_key="::muc-luc/nam-2020/hop-2").one()
-    world.db.add(CaseStageState(
-        project_id=world.project.id, case_id=box2.id, stage_key="scan", status="in_progress",
-    ))
-    world.db.commit()
 
     new_file = [dossier(1, 1, title="Tiêu đề đã sửa"), dossier(1, 2), dossier(2, 5)]
     result = preview(world, new_file)
@@ -365,7 +376,8 @@ def test_reimport_updates_deletes_unscanned_and_keeps_scanned(world):
     kept = world.db.query(ArrangementDossier).filter_by(box_number=2, dossier_number=4).one()
     assert kept.missing_from_import_id is not None
     box = {b["box_number"]: b for b in catalog.get_catalog(world.db, project_id=world.project.id)["boxes"]}
-    assert box[2]["missing_count"] == 1 and box[2]["scan_started"] is True
+    assert box[2]["missing_count"] == 1 and box[2]["has_pdf"] is True
+    assert box[1]["has_pdf"] is False and box[1]["awaiting_pdf"] is True
 
     # Listing the row again clears the warning.
     apply(world, [dossier(2, 4), dossier(2, 5)])
@@ -397,7 +409,7 @@ def test_import_refuses_a_project_whose_case_level_is_the_dossier(world):
     assert "HỒ SƠ chứ không phải HỘP" in result["file_errors"][0]
 
 
-def test_upload_attaches_a_box_folder_to_the_box_awaiting_scan(world):
+def test_upload_attaches_a_box_folder_to_the_box_awaiting_pdf(world):
     apply(world, [dossier(20, 1)])
     awaiting = world.db.query(ProjectCase).one()
     name_before = awaiting.display_name
@@ -411,7 +423,7 @@ def test_upload_attaches_a_box_folder_to_the_box_awaiting_scan(world):
 
     assert case_row.id == awaiting.id
     assert (case_row.case_key, case_row.display_name) == ("2020/0020", "2020 / Hộp 20"), "tên hộp kèm năm"
-    assert case_row.display_name == name_before, "hộp không đổi tên khi nộp thư mục scan"
+    assert case_row.display_name == name_before, "hộp không đổi tên khi tải PDF lên"
     assert world.db.query(ArrangementDossier).one().case_id == awaiting.id
 
 
@@ -437,7 +449,7 @@ def test_projects_without_a_catalogue_upload_as_before(world):
     catalog.require_catalog_upload_structure(world.db, world.project, ["anything/BIA.pdf"])
 
 
-def test_boxes_awaiting_scan_are_not_handed_out_yet(world):
+def test_boxes_awaiting_pdf_are_not_handed_out_yet(world):
     world.db.add(ProjectMember(
         project_id=world.project.id, user_id=world.staff.id, member_role="input", is_active=True,
     ))
@@ -446,7 +458,13 @@ def test_boxes_awaiting_scan_are_not_handed_out_yet(world):
     assign_unassigned_project_cases(
         world.db, project_id=world.project.id, changed_by_user_id=world.admin.id,
     )
-    assert world.db.query(ProjectCase).one().assigned_input_user_id is None
+    box = world.db.query(ProjectCase).one()
+    assert box.assigned_input_user_id is None
+    from server.services.project_assignment_service import assign_case_input
+    with pytest.raises(HTTPException) as refused:
+        assign_case_input(world.db, project_id=world.project.id, case_id=box.id,
+                          user_id=world.staff.id, actor_user_id=world.admin.id)
+    assert (refused.value.status_code, refused.value.detail) == (409, "Hộp chưa có PDF chưa thể giao nhập liệu")
 
 
 # --- pipeline: Chỉnh lý completes only with a catalogue ----------------------
@@ -512,7 +530,7 @@ def test_boxes_restart_every_year(world):
             world.db, project_id=world.project.id, box_year=year, box_number=1)]
 
     assert titles(1997) == ["HS 1997"] and titles(1998) == ["HS 1998"]
-    years = [(b["box_year"], b["awaiting_scan"])
+    years = [(b["box_year"], b["awaiting_pdf"])
              for b in catalog.get_catalog(world.db, project_id=world.project.id)["boxes"]]
     assert years == [(1997, True), (1998, False)]
 

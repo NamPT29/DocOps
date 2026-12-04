@@ -23,7 +23,7 @@ FIRST_VALID_YEAR = 1945
 # QC-13: thời hạn bảo quản.
 MAINTENANCE_CODES = {"01": "Vĩnh viễn", "02": "Có thời hạn (lâu dài)"}
 
-# Boxes created from the catalogue before their scan folder exists. The ":"
+# Boxes created from the catalogue before their PDF folder is uploaded. The ":"
 # can never come from an uploaded folder path, so the key cannot collide.
 # Since the Năm column a box is (năm, hộp): boxes restart from 001 every year.
 PLACEHOLDER_ROOT = "::muc-luc/"
@@ -434,7 +434,7 @@ def is_placeholder_box_key(case_key) -> bool:
 
 
 def box_identity_of_case_key(case_key) -> tuple[int | None, int] | None:
-    """(năm, hộp) of a box folder key ("1997/001") or a box awaiting its scan.
+    """(năm, hộp) of a box folder key ("1997/001") or a box awaiting its PDFs.
 
     The year is None for a box imported before the Năm column existed.
     """

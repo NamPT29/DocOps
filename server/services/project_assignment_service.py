@@ -41,7 +41,7 @@ def assign_unassigned_project_cases(db, *, project_id, changed_by_user_id):
 
     input_user_ids = repository.active_member_ids(project_id, "input")
     reviewer_user_ids = repository.active_member_ids(project_id, "reviewer")
-    # Boxes still awaiting their scan (created from the arrangement catalogue)
+    # Boxes still awaiting their PDFs (created from the arrangement catalogue)
     # are handed out later, once they hold PDFs.
     cases = [
         case_row for case_row in repository.lock_cases(project_id)
@@ -208,7 +208,7 @@ def assign_case_input(db, *, project_id: int, case_id: int, user_id: int, actor_
         raise HTTPException(status_code=409, detail="Hộp đã được giao cho người khác")
 
     if is_placeholder_box_key(case_row.case_key):
-        raise HTTPException(status_code=409, detail="Hộp chờ scan chưa thể giao nhập liệu")
+        raise HTTPException(status_code=409, detail="Hộp chưa có PDF chưa thể giao nhập liệu")
 
     pdf_counts = repository.active_pdf_counts_by_case(project_id)
     if pdf_counts.get(case_row.id, 0) == 0:
