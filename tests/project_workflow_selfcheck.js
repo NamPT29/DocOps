@@ -15,6 +15,9 @@ assert.match(html, /id="projectWorkflowModal"/);
 assert.match(management, /openProjectWorkflow\(project\.id\)/, 'Project actions must expose the workflow panel.');
 // BA 3.3: stage member pickers follow each stage's allowed roles (admins included).
 assert.match(source, /stage\.allowed_roles/, 'Member pickers must respect stage.allowed_roles.');
+// Lát T2: bỏ Nộp S và Check scan khỏi trang Admin.
+assert.doesNotMatch(html, /js\/project_scan_submit\.js|id="scanSubmitModal"/, 'admin.html không còn Nộp S');
+assert.doesNotMatch(source, /openScanSubmit|openScanMatch|scanSubmitCanSubmit/, 'Bảng quy trình không còn nút Nộp S/Xem so khớp');
 
 const sandbox = { projectManagementUsers: [], projectManagementProjects: [], console };
 vm.createContext(sandbox);
@@ -58,37 +61,35 @@ sandbox.encodeURIComponent = encodeURIComponent;
 vm.runInContext('this.__testTransition = async (caseId, stageKey, action) => await workflowTransition(caseId, stageKey, action);', sandbox);
 
 (async () => {
-    // 1. scan_processing -> no prompt
-    sandbox._mockCode = 'scan_processing';
-    await sandbox.__testTransition(1, 'scan_qc', 'complete');
-    assert.deepEqual(prompts, []);
-    assert.deepEqual(alerts, ['Mock message']);
-    
-    // 2. scan_catalog_mismatch -> no prompt
+    // 1. Lỗi 409 bất kỳ (kể cả mã cũ của Check scan) -> báo message, không hỏi lý do, không gửi lại.
+    for (const code of ['scan_processing', 'reason_required', 'invalid_transition']) {
+        fetches = []; alerts = []; prompts = [];
+        sandbox._mockCode = code;
+        await sandbox.__testTransition(1, 'normalization', 'complete');
+        assert.deepEqual(prompts, [], code);
+        assert.equal(fetches.length, 1, code);
+        assert.deepEqual(alerts, ['Lỗi: Mock message'], code);
+    }
+
+    // 2. Check nhập chưa chốt -> chỉ chỗ mở hộp thoại Check nhập.
     fetches = []; alerts = []; prompts = [];
-    sandbox._mockCode = 'scan_catalog_mismatch';
-    await sandbox.__testTransition(1, 'scan_qc', 'complete');
-    assert.deepEqual(prompts, []);
-    assert.deepEqual(alerts, ['Mock message']);
-    
-    // 3. reason_required -> prompt -> sends reason
+    sandbox._mockCode = 'entry_qc_not_finalized';
+    await sandbox.__testTransition(1, 'normalization', 'complete');
+    assert.equal(alerts.length, 1);
+    assert.match(alerts[0], /^Mock message Mở nút "Check nhập"/);
+
+    // 3. Mở lại: hỏi lý do (bỏ trống thì không gửi), có lý do thì gửi kèm và tải lại bảng.
     fetches = []; alerts = []; prompts = [];
-    sandbox._mockCode = 'reason_required';
-    sandbox._mockPromptResult = '  My Reason  '; // trimmed -> 'My Reason'
-    
-    // override authFetch to return OK on the second call
-    sandbox.authFetch = async (url, options) => {
-        fetches.push({ url, options });
-        const reason = JSON.parse(options.body).reason;
-        if (reason === 'My Reason') return { ok: true, status: 200, json: async () => ({ status: 'ok' }) };
-        return { ok: false, status: 409, json: async () => ({ detail: { code: sandbox._mockCode, message: 'Mock message' } }) };
-    };
-    
-    await sandbox.__testTransition(1, 'scan_qc', 'complete');
+    sandbox._mockCode = null;
+    sandbox._mockPromptResult = '   ';
+    await sandbox.__testTransition(1, 'normalization', 'reopen');
     assert.equal(prompts.length, 1);
-    assert.equal(fetches.length, 2);
-    assert.equal(JSON.parse(fetches[1].options.body).reason, 'My Reason');
+    assert.equal(fetches.length, 0);
+    sandbox._mockPromptResult = '  Sai mã hồ sơ  ';
+    await sandbox.__testTransition(1, 'normalization', 'reopen');
+    assert.equal(fetches.length, 1);
+    assert.deepEqual(JSON.parse(fetches[0].options.body), { action: 'reopen', reason: 'Sai mã hồ sơ' });
     assert.equal(refreshed, true);
-    
+
     console.log('Project workflow self-check passed.');
 })().catch(e => { console.error(e); process.exitCode = 1; });

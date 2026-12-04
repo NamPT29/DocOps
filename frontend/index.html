@@ -310,43 +310,6 @@
         </div></div>
     </div>
 
-    <!-- NỘP S (dùng chung với admin.html; js/project_scan_submit.js) -->
-    <div class="modal fade" id="scanSubmitModal" tabindex="-1" aria-hidden="true">
-      <div class="modal-dialog modal-lg modal-dialog-scrollable">
-        <div class="modal-content">
-          <div class="modal-header bg-primary text-white">
-            <h5 class="modal-title"><i class="fas fa-file-import"></i> Nộp S: <span id="scanSubmitModalTitle"></span></h5>
-            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Đóng"></button>
-          </div>
-          <div class="modal-body">
-            <div class="fw-semibold mb-1">Thư mục trên máy chủ</div>
-            <div class="d-flex align-items-center gap-2 mb-2">
-              <button type="button" class="btn btn-sm btn-outline-secondary" id="scanSubmitUpButton"><i class="fas fa-level-up-alt"></i> Lên cấp cha</button>
-              <code id="scanSubmitCurrentPath" class="text-break"></code>
-              <button type="button" class="btn btn-sm btn-outline-primary ms-auto" id="scanSubmitChooseButton">Chọn thư mục này</button>
-            </div>
-            <div id="scanSubmitFolderList" class="list-group mb-2 admin-user-list-sm"></div>
-            <div id="scanSubmitSelectedPath" class="small text-muted mb-3"></div>
-            <div class="row g-2 align-items-end mb-3">
-              <div class="col-sm-6">
-                <label class="form-label fw-semibold" for="scanSubmitUserLevel">Cấp thư mục tên người scan</label>
-                <input type="number" class="form-control" id="scanSubmitUserLevel" min="0" step="1" value="1" inputmode="numeric">
-                <div class="form-text">1 = thư mục cha của thư mục hộp mang tên người scan; 0 = không lấy tên.</div>
-              </div>
-              <div class="col-sm-6">
-                <button type="button" class="btn btn-success w-100" id="scanSubmitSendButton" disabled><i class="fas fa-paper-plane"></i> Nộp</button>
-              </div>
-            </div>
-            <div id="scanSubmitError" class="alert alert-danger py-2 small d-none" role="alert"></div>
-            <div id="scanSubmitResult" class="mb-3" aria-live="polite"></div>
-            <h6 class="text-primary">Các lần nộp của hộp</h6>
-            <ul id="scanSubmitHistory" class="list-group mb-0"></ul>
-          </div>
-          <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button></div>
-        </div>
-      </div>
-    </div>
-
     <!-- Bootstrap JS Bundle -->
     <script src="vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
     <script src="index-page.js?v=1.04"></script>
@@ -362,9 +325,8 @@
     <script src="js/ocr_image.js?v=2"></script>
     <script src="vendor/tesseract/tesseract.min.js?v=1"></script>
     <script src="js/employee_ocr.js?v=3"></script>
-    <script src="js/project_scan_submit.js?v=1.07"></script>
-    <script src="js/project_entry_qc.js?v=1.08"></script>
-    <script src="js/my_work.js?v=1.04"></script>
+    <script src="js/project_entry_qc.js?v=1.09"></script>
+    <script src="js/my_work.js?v=1.05"></script>
     <script src="app.js?v=100.01"></script>
 </body>
 </html>

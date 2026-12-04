@@ -5,9 +5,7 @@ from server.models import (
     Project, ProjectMember, ProjectStage, ProjectStageMember, User, ProjectCase,
     ArrangementDossier, Submission, Template
 )
-from server.models_scan import CaseScanPackage
 from server.models_workflow import CaseStageState
-from server.services import scan_ingestion_service
 
 @pytest.fixture(scope="function")
 def sqlite_engine(tmp_path):
@@ -41,7 +39,6 @@ def client(db_session, tmp_path, monkeypatch):
     from server.database import get_db
     from server.routers.auth import get_current_user, get_admin_user
     
-    monkeypatch.setattr(scan_ingestion_service, "process_scan_package_background", lambda *a, **k: None)
     monkeypatch.setenv("DOCUMENT_SOURCE_ROOT", str(tmp_path))
     
     app.dependency_overrides[get_db] = lambda: db_session
@@ -154,50 +151,40 @@ def test_c_ctv_access(client, db_session, setup_data):
     assert resp.status_code == 200
     assert len(resp.json()["data"]) == 0
     
-    # scan-packages POST
-    resp = post_as(client, ctv, f"/api/projects/{setup_data['pA'].id}/cases/{setup_data['caseA'].id}/scan-packages", {"folder_path": "test"})
-    assert resp.status_code == 403
-    
-    # scan-packages GET
-    resp = get_as(client, ctv, f"/api/projects/{setup_data['pA'].id}/cases/{setup_data['caseA'].id}/scan-packages")
-    assert resp.status_code == 403
-    
     # server-folders GET
     resp = get_as(client, ctv, "/api/documents/server-folders")
     assert resp.status_code == 403
 
-def test_d_post_scan_packages(client, db_session, setup_data, tmp_path):
-    staff = setup_data["staff"]
-    staff_not = setup_data["staff_not"]
-    pA = setup_data["pA"]
-    pB = setup_data["pB"]
-    caseA = setup_data["caseA"]
-    caseB = setup_data["caseB"]
-    
-    # staff in pA -> 422 or 404 (not 403)
-    resp = post_as(client, staff, f"/api/projects/{pA.id}/cases/{caseA.id}/scan-packages", {"folder_path": "test"})
-    assert resp.status_code != 403
-    
-    # staff in pB -> 403
-    resp = post_as(client, staff, f"/api/projects/{pB.id}/cases/{caseB.id}/scan-packages", {"folder_path": "test"})
-    assert resp.status_code == 403
-    
-    # staff_not -> 403
-    resp = post_as(client, staff_not, f"/api/projects/{pA.id}/cases/{caseA.id}/scan-packages", {"folder_path": "test"})
-    assert resp.status_code == 403
+SCAN_PATHS = (
+    ("post", "/scan-packages"),
+    ("get", "/scan-packages"),
+    ("get", "/scan-packages/1/check-view"),
+    ("get", "/scan-packages/1/files/1"),
+    ("post", "/scan-packages/1/files/1/whiteout"),
+)
 
-def test_e_get_scan_packages(client, db_session, setup_data):
-    # Add staff to scan_qc for pA
-    staff = setup_data["staff"]
-    db_session.add(ProjectStageMember(project_id=setup_data["pA"].id, stage_key="scan_qc", user_id=staff.id, is_active=True))
-    db_session.commit()
-    
-    resp = get_as(client, staff, f"/api/projects/{setup_data['pA'].id}/cases/{setup_data['caseA'].id}/scan-packages")
-    assert resp.status_code == 200
-    
-    staff_not = setup_data["staff_not"]
-    resp = get_as(client, staff_not, f"/api/projects/{setup_data['pA'].id}/cases/{setup_data['caseA'].id}/scan-packages")
-    assert resp.status_code == 403
+
+def test_d_scan_api_is_gone(client, setup_data):
+    """Lát T2: bỏ Nộp S và Check scan; mọi đường dẫn gói scan không còn, kể cả với Admin."""
+    admin = setup_data["admin"]
+    base = f"/api/projects/{setup_data['pA'].id}/cases/{setup_data['caseA'].id}"
+    for method, suffix in SCAN_PATHS:
+        if method == "post":
+            resp = post_as(client, admin, base + suffix, {"folder_path": "test"})
+        else:
+            resp = get_as(client, admin, base + suffix)
+        # POST rơi vào route tĩnh chỉ nhận GET (/{filename:path}) nên là 405; GET là 404.
+        assert resp.status_code == (405 if method == "post" else 404), (method, suffix, resp.status_code)
+    assert not [route.path for route in client.app.routes if "scan-packages" in getattr(route, "path", "")]
+
+
+def test_e_server_folders_are_admin_only(client, setup_data):
+    """Duyệt thư mục máy chủ chỉ để Admin tạo dự án; thành viên bước Scan cũ không còn được vào."""
+    staff = setup_data["staff"]  # thành viên bước scan của dự án A (setup_data)
+    assert get_as(client, staff, "/api/documents/server-folders").status_code == 403
+    assert get_as(client, setup_data["staff_not"], "/api/documents/server-folders").status_code == 403
+    assert get_as(client, setup_data["admin"], "/api/documents/server-folders").status_code == 200
+
 
 def test_f_my_work_entry_qc(client, db_session, setup_data):
     staff = setup_data["staff"]
@@ -250,10 +237,6 @@ def test_f_my_work_entry_qc(client, db_session, setup_data):
 
 def test_g_admin_access(client, db_session, setup_data):
     admin = setup_data["admin"]
-    pA = setup_data["pA"]
-    caseA = setup_data["caseA"]
-    
+
     assert get_as(client, admin, "/api/workflow/my-projects").status_code == 200
     assert get_as(client, admin, "/api/documents/server-folders").status_code == 200
-    assert get_as(client, admin, f"/api/projects/{pA.id}/cases/{caseA.id}/scan-packages").status_code == 200
-    assert post_as(client, admin, f"/api/projects/{pA.id}/cases/{caseA.id}/scan-packages", {"folder_path": "test"}).status_code != 403

@@ -11,7 +11,6 @@ from server.models import (
 from server.repositories.workflow_repository import WorkflowRepository
 from server.services import account_policy_service as account_policy
 from server.services import workflow_engine as engine
-from server.services.name_utils import _normalize_name
 from server.services.entry_qc_service import check_entry_qc_gate
 
 _CLIENT_ERROR_CODES = {"unknown_stage", "unknown_action", "reason_required"}
@@ -443,55 +442,6 @@ def _current_statuses(repository, project_id, case_id, enabled):
     return statuses, stored
 
 
-def _check_scan_qc_complete(repository, case_id, is_admin, reason):
-    if not repository.catalog_dossier_count(case_id):
-        return
-        
-    pkg = repository.get_latest_scan_package(case_id)
-    if pkg and pkg.status == "processing":
-        raise HTTPException(
-            status_code=409,
-            detail={"code": "scan_processing", "message": "Gói scan đang được xử lý ngầm, vui lòng đợi."}
-        )
-        
-    is_mismatch = (
-        not pkg 
-        or pkg.status == "failed" 
-        or pkg.match_status != "matched"
-    )
-    
-    if is_mismatch:
-        if not is_admin:
-            raise HTTPException(
-                status_code=409,
-                detail={"code": "scan_catalog_mismatch", "message": "Hồ sơ scan lệch với mục lục. Chỉ Admin được duyệt."}
-            )
-        if not reason or not str(reason).strip():
-            raise HTTPException(
-                status_code=409,
-                detail={"code": "reason_required", "message": "Bắt buộc nhập lý do khi duyệt hồ sơ lệch mục lục."}
-            )
-
-
-def _check_br04_self_review(packages, actor):
-    norm_username = _normalize_name(actor.get("username"))
-    norm_fullname = _normalize_name(actor.get("full_name"))
-    
-    for pkg in packages:
-        if pkg.scanned_by_user_id == actor["id"]:
-            raise HTTPException(
-                status_code=409,
-                detail={"code": "self_review", "message": "Người check scan không được trùng người scan."}
-            )
-        if pkg.scanned_by_name:
-            norm_scanned = _normalize_name(pkg.scanned_by_name)
-            if norm_scanned and (norm_scanned == norm_username or norm_scanned == norm_fullname):
-                raise HTTPException(
-                    status_code=409,
-                    detail={"code": "self_review", "message": "Người check scan không được trùng người scan."}
-                )
-
-
 def transition_case_stage(db, *, project_id, case_id, stage_key, action, actor, reason=None):
     repository = WorkflowRepository(db)
     _project_or_404(repository, project_id)
@@ -507,15 +457,7 @@ def transition_case_stage(db, *, project_id, case_id, stage_key, action, actor, 
             raise HTTPException(status_code=403, detail="Chỉ quản trị viên được mở lại bước")
         if action != engine.REOPEN and stage_key in enabled:
             _require_stage_worker(repository, project_id, actor, stage_key)
-            
-        if stage_key == "scan_qc":
-            if action in (engine.START, engine.COMPLETE):
-                packages = repository.get_scan_packages(case_id)
-                _check_br04_self_review(packages, actor)
-            
-            if action == engine.COMPLETE:
-                _check_scan_qc_complete(repository, case_id, is_admin, reason)
-                
+
         if action == engine.START and engine.previous_enabled(stage_key, enabled) == "entry_qc":
             gate = check_entry_qc_gate(db, project_id, case_id)
             if gate["blocked"]:
@@ -687,8 +629,8 @@ def list_my_work(db, *, project_id, user):
                 and cell["assigned_user_id"] in (None, user["id"])
                 and engine.is_available(key, statuses, enabled)
             )
-            # Đang làm mà chưa có người phụ trách (vd. Nộp S không nhận ra người scan nên
-            # assigned_user_id = NULL): thành viên bước vẫn hoàn tất được, nên phải thấy.
+            # Đang làm mà chưa có người phụ trách (assigned_user_id = NULL): thành viên bước
+            # vẫn hoàn tất được, nên phải thấy.
             unassigned = cell["assigned_user_id"] is None
             if claimable or (cell["status"] == engine.IN_PROGRESS and (mine or unassigned)):
                 items.append({
@@ -712,31 +654,10 @@ def list_my_work(db, *, project_id, user):
                 })
     return items
 
-def enforce_can_create_scan_package(db, project_id: int, current_user: dict):
-    if current_user["role"] == "admin":
-        return
-    if _is_ctv(db, current_user):
-        raise HTTPException(status_code=403, detail="Không có quyền thực hiện thao tác này")
-    repository = WorkflowRepository(db)
-    if not repository.user_is_stage_member(project_id, current_user["id"], "scan"):
-        raise HTTPException(status_code=403, detail="Không có quyền thực hiện thao tác này")
-
-def enforce_can_view_scan_packages(db, project_id: int, current_user: dict):
-    if current_user["role"] == "admin":
-        return
-    if _is_ctv(db, current_user):
-        raise HTTPException(status_code=403, detail="Không có quyền thực hiện thao tác này")
-    repository = WorkflowRepository(db)
-    if not (repository.user_is_stage_member(project_id, current_user["id"], "scan") or 
-            repository.user_is_stage_member(project_id, current_user["id"], "scan_qc")):
-        raise HTTPException(status_code=403, detail="Không có quyền thực hiện thao tác này")
-
 def enforce_can_access_server_folders(db, current_user: dict):
-    if current_user["role"] == "admin":
-        return
-    if _is_ctv(db, current_user):
-        raise HTTPException(status_code=403, detail="Không có quyền thực hiện thao tác này")
-    repository = WorkflowRepository(db)
-    if not repository.user_is_stage_member_in_any_project(current_user["id"], "scan"):
-        raise HTTPException(status_code=403, detail="Không có quyền thực hiện thao tác này")
+    """Duyệt thư mục trên máy chủ chỉ dành cho quản trị viên (tạo dự án từ thư mục máy chủ).
 
+    Trước đây thành viên bước Scan được duyệt để Nộp S; bước Scan đã bỏ (lát T2).
+    """
+    if current_user["role"] != "admin":
+        raise HTTPException(status_code=403, detail="Không có quyền thực hiện thao tác này")

@@ -43,17 +43,14 @@ def test_seed_builds_core_and_locked_handover_projects(tmp_path):
         ).fetchone()
         return row[0] if row else "pending"
 
-    # Hộp 1 chờ nộp scan trực tiếp khi demo; thư mục scan đã có sẵn, hồ sơ 3 thiếu trang.
+    # Lát T2 bỏ Nộp S/Check scan: không còn thư mục scan hay gói scan nào.
+    assert not (root / "scan" / "DEMO_LOI").exists()
+    assert db.execute("select count(*) from case_scan_packages").fetchone()[0] == 0
+    # Hộp 1 đã chỉnh lý, chờ scan; hộp 2 đã scan, chờ Check scan; hộp 3 đã qua Check scan, giao nhập liệu.
     assert stage(core_id, 1, "arrangement") == "done"
     assert stage(core_id, 1, "scan") == "pending"
-    box1 = root / "scan" / "DEMO_LOI" / "nva" / "1"
-    assert sorted(p.name for p in box1.iterdir()) == ["1", "2", "3"]
-    assert len(list((box1 / "3").glob("*.pdf"))) == 3
-    # Hộp 2 đã scan và lệch mục lục; hộp 3 đã qua Check scan và được giao nhập liệu.
-    matches = dict(db.execute(
-        "select p.case_id, p.match_status from case_scan_packages p "
-        "join project_cases c on c.id = p.case_id where c.project_id = ?", (core_id,)))
-    assert matches == {case_id(core_id, 2): "mismatch", case_id(core_id, 3): "matched"}
+    assert stage(core_id, 2, "scan") == "done"
+    assert stage(core_id, 2, "scan_qc") == "pending"
     assert stage(core_id, 3, "scan_qc") == "done"
     assert db.execute(
         "select count(*) from case_input_assignments where case_id = ? and ended_at is null",

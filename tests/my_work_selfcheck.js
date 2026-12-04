@@ -16,12 +16,14 @@ for (const adminOnly of ['admin-page.js', 'js/project_management.js', 'js/projec
     assert.ok(!scripts.includes(adminOnly), `index.html không được nạp ${adminOnly}`);
 }
 const authIndex = scripts.indexOf('auth.js');
-const scanIndex = scripts.indexOf('js/project_scan_submit.js');
 const entryQcIndex = scripts.indexOf('js/project_entry_qc.js');
 const myWorkIndex = scripts.indexOf('js/my_work.js');
-assert.ok(authIndex >= 0 && scanIndex > authIndex && entryQcIndex > scanIndex && myWorkIndex > entryQcIndex,
-          'Thứ tự: auth.js, project_scan_submit.js, project_entry_qc.js, my_work.js');
-assert.equal((html.match(/id="scanSubmitModal"/g) || []).length, 1, 'Có đúng một hộp thoại Nộp S');
+assert.ok(authIndex >= 0 && entryQcIndex > authIndex && myWorkIndex > entryQcIndex,
+          'Thứ tự: auth.js, project_entry_qc.js, my_work.js');
+// Lát T2: bỏ Nộp S và Check scan; trang nhân viên không còn script hay hộp thoại của chúng.
+assert.ok(!scripts.includes('js/project_scan_submit.js'), 'index.html không còn nạp project_scan_submit.js');
+assert.doesNotMatch(html, /id="scanSubmitModal"/, 'index.html không còn hộp thoại Nộp S');
+assert.doesNotMatch(source, /openScanSubmit|openScanMatch/, 'my_work.js không còn gọi hộp thoại Nộp S/Check scan');
 for (const id of ['myWorkTabItem', 'myWorkProjectSelect', 'myWorkTable', 'btnRefreshMyWork']) {
     assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `Có đúng một #${id}`);
 }
@@ -31,17 +33,6 @@ const authSource = fs.readFileSync('frontend/auth.js', 'utf8');
 const capabilityUi = authSource.slice(authSource.indexOf('function configureCapabilityUI'), authSource.indexOf('async function refreshCurrentUserProfile'));
 assert.match(capabilityUi, /typeof applyMyWorkVisibility === 'function'\) applyMyWorkVisibility\(\)/,
              'configureCapabilityUI phải gọi applyMyWorkVisibility (nó ẩn cả thanh tab với người chỉ làm quy trình)');
-
-// index.html không có formatVietnamDateTime (của project_management.js): giờ Nộp S vẫn là giờ VN.
-{
-    const scanContext = { console, Intl, Date };
-    vm.createContext(scanContext);
-    vm.runInContext(fs.readFileSync('frontend/js/project_scan_submit.js', 'utf8'), scanContext);
-    assert.equal(typeof scanContext.formatVietnamDateTime, 'undefined');
-    assert.equal(vm.runInContext("scanSubmitTime('2026-10-05T17:30:00')", scanContext), '2026-10-06 00:30');
-    assert.equal(vm.runInContext("scanSubmitTime('2026-10-05T03:00:00+00:00')", scanContext), '2026-10-05 10:00');
-    assert.equal(vm.runInContext("scanSubmitTime('khong-phai-ngay')", scanContext), 'khong-phai-ngay');
-}
 
 // --- DOM giả tối thiểu ---
 function element(tag) {
@@ -100,7 +91,7 @@ function setup() {
     const links = [nodes['my-work-tab'], nodes['form-tab']];
     const requests = [];
     const routes = {};
-    const calls = { alert: [], openScanSubmit: [], openScanMatch: [], openEntryQc: [] };
+    const calls = { alert: [], openEntryQc: [] };
     const answers = { confirm: true, prompt: null };
     const context = {
         console,
@@ -130,8 +121,6 @@ function setup() {
         alert: message => calls.alert.push(message),
         confirm: () => answers.confirm,
         prompt: () => answers.prompt,
-        openScanSubmit: (caseId, name) => calls.openScanSubmit.push([caseId, name, context.projectWorkflowProjectId]),
-        openScanMatch: (caseId, name) => calls.openScanMatch.push([caseId, name, context.projectWorkflowProjectId]),
         openEntryQc: (caseId, name) => calls.openEntryQc.push([caseId, name, context.projectWorkflowProjectId]),
     };
     vm.createContext(context);
@@ -153,25 +142,22 @@ function button(row, text) {
     return found;
 }
 
-const PROJECTS = [{ project_id: 7, name: 'Dự án A', stages: ['scan', 'scan_qc'], is_reviewer: true },
+const PROJECTS = [{ project_id: 7, name: 'Dự án A', stages: ['arrangement'], is_reviewer: true },
                   { project_id: 9, name: 'Dự án B', stages: ['arrangement'], is_reviewer: false }];
+// Hộp 3, 4 là việc Scan/Check scan còn sót trong dữ liệu cũ: lát T2 đã bỏ nút Nộp S, Xem so khớp, Duyệt.
 const ITEMS = [
     { case_id: 1, case_key: '0001', display_name: 'Hộp 1', stage_key: 'arrangement', status: 'pending' },
     { case_id: 2, case_key: '0002', display_name: 'Hộp 2', stage_key: 'arrangement', status: 'in_progress' },
-    { case_id: 3, case_key: '0003', display_name: 'Hộp 3', stage_key: 'scan', status: 'rejected' },
-    { case_id: 4, case_key: '0004', display_name: 'Hộp 4', stage_key: 'scan', status: 'in_progress' },
-    { case_id: 5, case_key: '0005', display_name: 'Hộp 5', stage_key: 'scan_qc', status: 'pending' },
-    { case_id: 6, case_key: '0006', display_name: 'Hộp 6', stage_key: 'scan_qc', status: 'in_progress' },
+    { case_id: 3, case_key: '0003', display_name: 'Hộp 3', stage_key: 'scan', status: 'in_progress' },
+    { case_id: 4, case_key: '0004', display_name: 'Hộp 4', stage_key: 'scan_qc', status: 'in_progress' },
     { case_id: 8, case_key: '0008', display_name: 'Hộp 8', stage_key: 'entry_qc', status: 'in_progress',
       gate_code: 'entry_qc_not_finalized' },
 ];
 const EXPECTED_BUTTONS = [
     ['Bắt đầu'],
     ['Hoàn tất'],
-    ['Nộp S'],
-    ['Nộp S', 'Hoàn tất scan'],
-    ['Xem so khớp', 'Bắt đầu'],
-    ['Xem so khớp', 'Duyệt', 'Trả lại'],
+    [],
+    [],
     ['Check nhập'],
 ];
 const TRANSITION = (caseId, stage) => `POST /api/projects/7/workflow/cases/${caseId}/stages/${stage}/transition`;
@@ -205,9 +191,7 @@ async function runTests() {
         const table = rows(page.nodes.tbody);
         assert.deepEqual(table.map(row => row.buttons.map(node => node.textContent)), EXPECTED_BUTTONS);
         assert.deepEqual(table[0].cells.slice(0, 3), ['Hộp 1', 'Chỉnh lý', 'Chờ']);
-        assert.deepEqual(table[2].cells.slice(0, 3), ['Hộp 3', 'Scan', 'Bị trả lại']);
-        assert.deepEqual(table[5].cells.slice(0, 3), ['Hộp 6', 'Check scan', 'Đang làm']);
-        assert.deepEqual(table[6].cells.slice(0, 3), ['Hộp 8', 'Check nhập', 'Chưa chốt Check nhập']);
+        assert.deepEqual(table[4].cells.slice(0, 3), ['Hộp 8', 'Check nhập', 'Chưa chốt Check nhập']);
     }
     // Người chỉ làm quy trình: hiện lại thanh tab, ẩn thông báo "chưa phân công", mở luôn tab này;
     // auth.js ẩn lại thanh tab sau đó thì applyMyWorkVisibility hiện lại.
@@ -233,64 +217,36 @@ async function runTests() {
         assert.ok(page.nodes['form-pane'].classList.contains('active'), 'Giữ tab Nhập hồ sơ');
         assert.ok(!page.nodes['my-work-pane'].classList.contains('active'));
     }
-    // c) Trả lại: Hủy hoặc toàn dấu cách -> không gửi; có lý do -> gửi đúng URL và body.
+    // d) Hoàn tất: lỗi 409 -> báo đúng message; thành công -> tải lại; Bắt đầu gửi đúng hành động.
     {
         const page = await loaded();
-        const reject = button(rows(page.nodes.tbody)[5], 'Trả lại');
-        const before = page.requests.length;
-        page.answers.prompt = null;
-        await reject.listeners.click();
-        page.answers.prompt = '   ';
-        await reject.listeners.click();
-        assert.equal(page.requests.length, before, 'Không gửi khi chưa nhập lý do');
-        page.answers.prompt = 'Thiếu trang';
-        page.routes[TRANSITION(6, 'scan_qc')] = () => ({ status: 200, json: { status: 'ok' } });
-        await reject.listeners.click();
-        await new Promise(resolve => setImmediate(resolve));
-        const sent = page.requests.find(r => `${r.method} ${r.url}` === TRANSITION(6, 'scan_qc'));
-        assert.deepEqual(sent.body, { action: 'reject', reason: 'Thiếu trang' });
-    }
-    // d) Duyệt: không xác nhận -> không gửi; lỗi 409 -> báo đúng message; thành công -> tải lại.
-    {
-        const page = await loaded();
-        const approve = button(rows(page.nodes.tbody)[5], 'Duyệt');
-        const before = page.requests.length;
-        page.answers.confirm = false;
-        await approve.listeners.click();
-        assert.equal(page.requests.length, before);
-
-        page.answers.confirm = true;
-        page.routes[TRANSITION(6, 'scan_qc')] = () => ({
+        const complete = button(rows(page.nodes.tbody)[1], 'Hoàn tất');
+        page.routes[TRANSITION(2, 'arrangement')] = () => ({
             status: 409,
-            json: { detail: { code: 'scan_catalog_mismatch', message: 'Hồ sơ scan lệch với mục lục. Chỉ Admin được duyệt.' } },
+            json: { detail: { code: 'catalog_required', message: 'Hộp chưa có mục lục chỉnh lý.' } },
         });
-        await approve.listeners.click();
+        await complete.listeners.click();
         await new Promise(resolve => setImmediate(resolve));
-        assert.deepEqual(page.calls.alert, ['Hồ sơ scan lệch với mục lục. Chỉ Admin được duyệt.']);
+        assert.deepEqual(page.calls.alert, ['Hộp chưa có mục lục chỉnh lý.']);
         assert.deepEqual(page.requests.at(-1).body, { action: 'complete' });
 
-        page.routes[TRANSITION(6, 'scan_qc')] = () => ({ status: 200, json: { status: 'ok' } });
-        await approve.listeners.click();
+        page.routes[TRANSITION(2, 'arrangement')] = () => ({ status: 200, json: { status: 'ok' } });
+        await complete.listeners.click();
         await new Promise(resolve => setImmediate(resolve));
-        assert.equal(page.requests.at(-1).url, '/api/projects/7/workflow/my-work', 'Tải lại bảng sau khi duyệt');
+        assert.equal(page.requests.at(-1).url, '/api/projects/7/workflow/my-work', 'Tải lại bảng sau khi hoàn tất');
         assert.equal(page.calls.alert.length, 1);
 
-        // Bắt đầu / Hoàn tất gửi đúng hành động.
         await button(rows(page.nodes.tbody)[0], 'Bắt đầu').listeners.click();
         await new Promise(resolve => setImmediate(resolve));
         assert.ok(page.requests.some(r => `${r.method} ${r.url}` === TRANSITION(1, 'arrangement') && r.body.action === 'start'));
     }
-    // e) Nộp S / Xem so khớp: gán dự án đang chọn trước khi mở hộp thoại dùng chung.
+    // e) Check nhập: gán dự án đang chọn trước khi mở hộp thoại dùng chung.
     {
         const page = await loaded();
-        button(rows(page.nodes.tbody)[3], 'Nộp S').listeners.click();
-        button(rows(page.nodes.tbody)[4], 'Xem so khớp').listeners.click();
-        assert.deepEqual(page.calls.openScanSubmit.map(([id, name, pid]) => [id, name, Number(pid)]), [[4, 'Hộp 4', 7]]);
-        assert.deepEqual(page.calls.openScanMatch.map(([id, name, pid]) => [id, name, Number(pid)]), [[5, 'Hộp 5', 7]]);
         page.run('projectWorkflowProjectId = null');
-        button(rows(page.nodes.tbody)[6], 'Check nhập').listeners.click();
+        button(rows(page.nodes.tbody)[4], 'Check nhập').listeners.click();
         assert.deepEqual(page.calls.openEntryQc.map(([id, name, pid]) => [id, name, Number(pid)]), [[8, 'Hộp 8', 7]]);
-        // project_scan_submit.js gọi refreshProjectWorkflow() sau khi nộp: phải tải lại bảng.
+        // project_entry_qc.js gọi refreshProjectWorkflow() sau khi chốt: phải tải lại bảng.
         const before = page.requests.length;
         await page.run('refreshProjectWorkflow()');
         assert.deepEqual(page.requests.slice(before).map(r => r.url), ['/api/projects/7/workflow/my-work']);

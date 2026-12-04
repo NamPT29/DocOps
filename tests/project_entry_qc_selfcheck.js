@@ -148,7 +148,6 @@ const sandbox = {
         }
     }
 };
-sandbox.scanSubmitErrorText = (data, fallback) => data && data.detail && data.detail.message ? data.detail.message : fallback;
 vm.runInNewContext(formatter + '\n' + errorFormatter + '\n' + source, sandbox);
 
 async function runTest() {

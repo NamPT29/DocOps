@@ -161,70 +161,6 @@ function renderActionButtons(td, item) {
             btn.addEventListener('click', () => transitionStage(cid, stage_key, 'complete'));
             td.appendChild(btn);
         }
-    } else if (stage_key === 'scan') {
-        if (['pending', 'rejected', 'in_progress'].includes(status)) {
-            const btnSubmit = document.createElement('button');
-            btnSubmit.className = 'btn btn-sm btn-outline-primary me-2 mb-1';
-            btnSubmit.textContent = 'Nộp S';
-            btnSubmit.addEventListener('click', () => {
-                projectWorkflowProjectId = document.getElementById('myWorkProjectSelect').value;
-                if (typeof openScanSubmit === 'function') {
-                    openScanSubmit(cid, display_name);
-                }
-            });
-            td.appendChild(btnSubmit);
-        }
-        if (status === 'in_progress') {
-            const btn = document.createElement('button');
-            btn.className = 'btn btn-sm btn-success me-2 mb-1';
-            btn.textContent = 'Hoàn tất scan';
-            btn.addEventListener('click', () => {
-                if (confirm('Xác nhận hoàn tất scan hộp này?')) {
-                    transitionStage(cid, stage_key, 'complete');
-                }
-            });
-            td.appendChild(btn);
-        }
-    } else if (stage_key === 'scan_qc') {
-        const btnMatch = document.createElement('button');
-        btnMatch.className = 'btn btn-sm btn-outline-info me-2 mb-1';
-        btnMatch.textContent = 'Xem so khớp';
-        btnMatch.addEventListener('click', () => {
-            projectWorkflowProjectId = document.getElementById('myWorkProjectSelect').value;
-            if (typeof openScanMatch === 'function') {
-                openScanMatch(cid, display_name);
-            }
-        });
-        td.appendChild(btnMatch);
-        
-        if (status === 'pending' || status === 'rejected') {
-            const btn = document.createElement('button');
-            btn.className = btnClass;
-            btn.textContent = 'Bắt đầu';
-            btn.addEventListener('click', () => transitionStage(cid, stage_key, 'start'));
-            td.appendChild(btn);
-        } else if (status === 'in_progress') {
-            const btnComplete = document.createElement('button');
-            btnComplete.className = 'btn btn-sm btn-success me-2 mb-1';
-            btnComplete.textContent = 'Duyệt';
-            btnComplete.addEventListener('click', () => {
-                if (confirm('Xác nhận hộp đạt kiểm tra scan?')) {
-                    transitionStage(cid, stage_key, 'complete');
-                }
-            });
-            td.appendChild(btnComplete);
-            
-            const btnReject = document.createElement('button');
-            btnReject.className = 'btn btn-sm btn-danger mb-1';
-            btnReject.textContent = 'Trả lại';
-            btnReject.addEventListener('click', () => {
-                const reason = (prompt('Lý do trả lại (bắt buộc):') || '').trim();
-                if (reason) {
-                    transitionStage(cid, stage_key, 'reject', reason);
-                }
-            });
-            td.appendChild(btnReject);
-        }
     } else if (stage_key === 'entry_qc') {
         // Check nhập vòng 1/2 dùng chung hộp thoại với trang Admin (js/project_entry_qc.js).
         const btnQc = document.createElement('button');
@@ -240,14 +176,12 @@ function renderActionButtons(td, item) {
     }
 }
 
-async function transitionStage(caseId, stageKey, action, reason = null) {
+async function transitionStage(caseId, stageKey, action) {
     const pid = document.getElementById('myWorkProjectSelect').value;
     if (!pid) return;
     
     try {
         const body = { action };
-        if (reason) body.reason = reason;
-        
         const response = await authFetch(`/api/projects/${pid}/workflow/cases/${caseId}/stages/${stageKey}/transition`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },

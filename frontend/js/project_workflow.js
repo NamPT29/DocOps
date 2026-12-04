@@ -1,4 +1,4 @@
-/* global apiCall, projectManagementUsers, projectManagementProjects, scanSubmitCanSubmit, openScanSubmit */
+/* global apiCall, projectManagementUsers, projectManagementProjects */
 
 // =============================================================================
 // PROJECT PIPELINE ("Quy trình số hóa") ADMIN PANEL
@@ -213,27 +213,6 @@ function renderWorkflowCases(data) {
                 button.addEventListener('click', () => workflowTransition(item.case_id, key, action));
                 td.appendChild(button);
             });
-            // FR-SCN-01: submit the box's scan folder (js/project_scan_submit.js).
-            if (
-                key === 'scan'
-                && typeof scanSubmitCanSubmit === 'function'
-                && scanSubmitCanSubmit(cellData, item.stages.scan_qc)
-            ) {
-                const submit = document.createElement('button');
-                submit.type = 'button';
-                submit.className = 'btn btn-sm btn-outline-primary ms-1 py-0';
-                submit.textContent = 'Nộp S';
-                submit.addEventListener('click', () => openScanSubmit(item.case_id, item.display_name));
-                td.appendChild(submit);
-            }
-            if (key === 'scan_qc' && typeof openScanMatch === 'function') {
-                const matchBtn = document.createElement('button');
-                matchBtn.type = 'button';
-                matchBtn.className = 'btn btn-sm btn-outline-info ms-1 py-0';
-                matchBtn.textContent = 'Xem so khớp';
-                matchBtn.addEventListener('click', () => openScanMatch(item.case_id, item.display_name));
-                td.appendChild(matchBtn);
-            }
             if (key === 'entry_qc' && typeof openEntryQc === 'function') {
                 const entryQcBtn = document.createElement('button');
                 entryQcBtn.type = 'button';
@@ -410,9 +389,9 @@ async function saveProjectWorkflow() {
     }
 }
 
-async function workflowTransition(caseId, stageKey, action, initialReason = null) {
-    let reason = initialReason;
-    if (!reason && (action === 'reject' || action === 'reopen')) {
+async function workflowTransition(caseId, stageKey, action) {
+    let reason = null;
+    if (action === 'reject' || action === 'reopen') {
         reason = (window.prompt('Nhập lý do:') || '').trim();
         if (!reason) return;
     }
@@ -434,19 +413,8 @@ async function workflowTransition(caseId, stageKey, action, initialReason = null
         return;
     }
     
-    // Handle 409 Check scan specific errors
+    // Check nhập chưa chốt/không đạt chặn bước sau: chỉ chỗ mở hộp thoại Check nhập.
     if (res.status === 409 && data.detail) {
-        if (data.detail.code === 'scan_catalog_mismatch' || data.detail.code === 'scan_processing') {
-            alert(data.detail.message || 'Lỗi so khớp mục lục.');
-            return;
-        }
-        if (data.detail.code === 'reason_required') {
-            const promptReason = (window.prompt('Hồ sơ scan lệch mục lục. Vui lòng nhập lý do (Bắt buộc):') || '').trim();
-            if (promptReason) {
-                return workflowTransition(caseId, stageKey, action, promptReason);
-            }
-            return;
-        }
         if (data.detail.code === 'entry_qc_not_finalized' || data.detail.code === 'entry_qc_failed') {
             alert(data.detail.message + ' Mở nút "Check nhập" ở cột Check nhập liệu để chốt hoặc duyệt.');
             return;

@@ -12,13 +12,21 @@
 - Hộp "chờ scan" (placeholder_box_key) chỉ sinh ra khi nhập mục lục trước khi có scan: bỏ phần này ở lát T5.
 
 ## Các lát (mỗi lát một phiên mới, theo STATUS.md)
-- T1 Engine/quy trình: bỏ arrangement, scan, scan_qc khỏi STAGE_CATALOG; sửa workflow_service, review_workflow_service, workflow_repository, cấu hình bước theo dự án; migration dữ liệu xóa cấu hình/trạng thái của 3 bước; sửa test_workflow_engine, test_workflow_service.
-- T2 Backend Scan: xóa scan_ingestion_service, scan_check_service, scan_catalog_match_service, scan_repository, các route scan-packages/check-view trong routers/projects.py, models_scan; migration xóa bảng case_scan_*; xóa test_scan_*.
-- T3 Sổ giao nhận giấy: xóa models_paper, route, paper_handoff.js, test liên quan; migration xóa bảng.
-- T4 Frontend: gỡ project_scan_submit.js, paper_handoff.js, tab Chỉnh lý/Nộp S/Check scan ở my_work và index.html; menu admin; xóa selfcheck tương ứng; nâng ?v=.
-- T5 Mục lục: bỏ hộp chờ scan, đối chiếu scan; gọn project_upload_service, project_assignment_service, project_admin_service.
-- T6 Thống kê: bỏ chỉ số các bước đã gỡ ở project_dashboard, analytics, chấm công.
-- T7 Demo và tài liệu: sửa scripts/demo_data.py (không còn thư mục scan), design doc, báo cáo/slide; chỉ cách kiểm tra trên web.
+Thứ tự đã sửa ngày 04/12 khi làm T1: gỡ 3 bước khỏi engine trước thì backend Scan, demo, thống kê và mục lục
+vỡ cùng lúc (chúng còn dùng khóa bước arrangement/scan/scan_qc và bảng case_scan_*). Vì vậy làm từ chỗ dùng
+tới chỗ định nghĩa: xóa tính năng trước, gỡ engine và xóa bảng sau cùng.
+1. T2 Xóa Scan và Check scan đầu-cuối: scan_ingestion_service, scan_check_service, scan_catalog_match_service,
+   scan_repository, 5 route scan-packages, dọn gói kẹt lúc khởi động; điều kiện Check scan (BR-01 so khớp,
+   BR-04 người scan) trong workflow_service; duyệt thư mục máy chủ chỉ còn Admin; project_scan_submit.js,
+   hộp thoại Nộp S, nút Nộp S/Xem so khớp; demo không nộp gói scan; xóa test và selfcheck tương ứng.
+   GIỮ models_scan và bảng case_scan_* vì thống kê còn đọc (xóa ở T1).
+2. T3 Sổ giao nhận hồ sơ giấy đầu-cuối (giữ bảng tới T1 nếu còn chỗ đọc).
+3. T4 Giao diện còn lại của bước Chỉnh lý (tab Việc của tôi, chữ "chỉnh lý trước scan" khi tạo dự án).
+4. T5 Mục lục: bỏ hộp chờ scan (placeholder_box_key), cột "Thư mục scan", giữ/xóa hồ sơ theo "hộp đã scan".
+5. T6 Thống kê: bỏ chỉ số scan (trang A4 scan, năng suất scan) ở project_dashboard, analytics, chấm công.
+6. T1 Engine: bỏ arrangement, scan, scan_qc khỏi STAGE_CATALOG; migration mới xóa cấu hình, trạng thái, thành viên
+   của 3 bước và xóa bảng case_scan_* (và bảng sổ giao nhận nếu T3 để lại); demo chỉ còn tải PDF + mục lục.
+7. T7 Tài liệu, báo cáo, slide; chỉ cách kiểm tra trên web.
 
 ## Quy tắc mỗi lát
 Schema 0001 đóng băng: dùng migration mới nâng HEAD_REVISION, chạy được SQLite và PostgreSQL, không import server.*. Test xóa dữ liệu có khóa ngoại phải chạy thêm với PRAGMA foreign_keys=ON. Gate phải in "KẾT QUẢ CỔNG: ĐẠT" trước khi push.

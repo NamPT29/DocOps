@@ -14,7 +14,6 @@ from server.models import (
     Submission,
     User,
 )
-from server.models_scan import CaseScanPackage
 
 UNDER_REVIEW_STATUSES = ("pending_review", "pending_input_confirmation")
 
@@ -32,24 +31,6 @@ class WorkflowRepository:
         return self.session.query(func.count(ArrangementDossier.id)).filter(
             ArrangementDossier.case_id == case_id
         ).scalar() or 0
-
-    def get_latest_scan_package(self, case_id):
-        """Returns the latest scan package for the given case."""
-        return (
-            self.session.query(CaseScanPackage)
-            .filter(CaseScanPackage.case_id == case_id)
-            .order_by(CaseScanPackage.version.desc())
-            .first()
-        )
-
-    def get_scan_packages(self, case_id):
-        """Returns all scan packages for the given case."""
-        return (
-            self.session.query(CaseScanPackage)
-            .filter(CaseScanPackage.case_id == case_id)
-            .order_by(CaseScanPackage.version.desc())
-            .all()
-        )
 
     def stage_rows(self, project_id):
         return (
@@ -100,18 +81,6 @@ class WorkflowRepository:
             self.session.query(ProjectStageMember.user_id)
             .filter(
                 ProjectStageMember.project_id == project_id,
-                ProjectStageMember.user_id == user_id,
-                ProjectStageMember.stage_key == stage_key,
-                ProjectStageMember.is_active.is_(True),
-            )
-            .first()
-            is not None
-        )
-
-    def user_is_stage_member_in_any_project(self, user_id, stage_key):
-        return (
-            self.session.query(ProjectStageMember.user_id)
-            .filter(
                 ProjectStageMember.user_id == user_id,
                 ProjectStageMember.stage_key == stage_key,
                 ProjectStageMember.is_active.is_(True),

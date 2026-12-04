@@ -137,11 +137,11 @@ Làm lần lượt; lát trước được reviewer duyệt mới làm lát sau.
 ## Thu hẹp phạm vi 04/12/2026 (nhánh claude/nice-hamilton-7pg8bk; kế hoạch docs/plans/2026-12-04-thu-hep-pham-vi.md)
 Giữ Nhập liệu, Check nhập, Thống kê, Chuẩn hóa, Bàn giao, OCR, Quản lý dự án; xóa hẳn Chỉnh lý (bước), Scan, Check scan, sổ giao nhận giấy. Mục lục Excel giữ làm nguồn thông tin hồ sơ.
 - [x] T0 Kế hoạch + chia lát (lát này, chỉ tài liệu)
-- [ ] T1 Engine/quy trình: bỏ arrangement, scan, scan_qc
-- [ ] T2 Xóa backend Scan và Check scan (kèm migration xóa bảng)
+Thứ tự làm (sửa ở T2, lý do trong kế hoạch): T2 → T3 → T4 → T5 → T6 → T1 → T7.
+- [x] T2 Xóa Scan và Check scan đầu-cuối: 3 service + scan_repository + 5 route scan-packages; điều kiện BR-01/BR-04 của Check scan trong workflow_service; duyệt thư mục máy chủ chỉ Admin; project_scan_submit.js + hộp thoại Nộp S (admin.html, index.html), nút Nộp S/Xem so khớp; lỗi API của Check nhập dùng hàm riêng _entryQcErrorText; demo không nộp gói scan; giữ bảng case_scan_* cho T6/T1. project_workflow.js v1.12, project_entry_qc.js v1.09, my_work.js v1.05
 - [ ] T3 Xóa sổ giao nhận hồ sơ giấy
-- [ ] T4 Gỡ giao diện Chỉnh lý/Nộp S/Check scan
+- [ ] T4 Gỡ giao diện còn lại của bước Chỉnh lý
 - [ ] T5 Mục lục: bỏ hộp chờ scan và đối chiếu scan
-- [ ] T6 Thống kê: bỏ chỉ số các bước đã gỡ
+- [ ] T6 Thống kê: bỏ chỉ số scan
+- [ ] T1 Engine bỏ arrangement, scan, scan_qc + migration xóa dữ liệu 3 bước và bảng scan
 - [ ] T7 Demo, tài liệu, báo cáo, slide
-

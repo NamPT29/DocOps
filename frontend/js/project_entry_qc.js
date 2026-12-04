@@ -1,10 +1,20 @@
-/* global authFetch, formatApiErrorDetail, formatVietnamDateTime, refreshProjectWorkflow, projectWorkflowProjectId, scanSubmitErrorText, WORKFLOW_STATUS_LABELS, currentUser */
+/* global authFetch, formatApiErrorDetail, formatVietnamDateTime, refreshProjectWorkflow, projectWorkflowProjectId, WORKFLOW_STATUS_LABELS, currentUser */
 
 function _entryQcElement(tag, className, text) {
     const el = document.createElement(tag);
     if (className) el.className = className;
     if (text !== undefined && text !== null) el.textContent = String(text);
     return el;
+}
+
+/** Lời báo lỗi của API: detail dạng {code, message} thì hiện message. */
+function _entryQcErrorText(data, fallback) {
+    const body = data || {};
+    const detail = body.detail;
+    if (detail && typeof detail === 'object' && !Array.isArray(detail) && typeof detail.message === 'string') {
+        return detail.message;
+    }
+    return formatApiErrorDetail(detail || body.message || fallback);
 }
 
 // Dùng cả ở index.html (người kiểm tra), nơi không có project_workflow.js / project_management.js.
@@ -39,7 +49,7 @@ async function _loadEntryQcData(projectId, caseId, body, errorBox) {
     if (!res) return null;
     const payload = await res.json().catch(() => ({}));
     if (!res.ok || payload.status !== 'ok') {
-        errorBox.textContent = scanSubmitErrorText(payload, 'Lỗi khi tải dữ liệu Check nhập liệu.');
+        errorBox.textContent = _entryQcErrorText(payload, 'Lỗi khi tải dữ liệu Check nhập liệu.');
         errorBox.classList.remove('d-none');
         return null;
     }
@@ -177,7 +187,7 @@ async function openEntryQc(caseId, caseName) {
                 }
                 const rData = await r.json().catch(() => ({}));
                 if (!r.ok || rData.status !== 'ok') {
-                    errorBox.textContent = scanSubmitErrorText(rData, 'Lỗi khi chốt kết quả.');
+                    errorBox.textContent = _entryQcErrorText(rData, 'Lỗi khi chốt kết quả.');
                     errorBox.classList.remove('d-none');
                     chotBtn.disabled = false;
                 } else {
@@ -216,7 +226,7 @@ async function openEntryQc(caseId, caseName) {
                 }
                 const rData = await r.json().catch(() => ({}));
                 if (!r.ok || rData.status !== 'ok') {
-                    errorBox.textContent = scanSubmitErrorText(rData, 'Lỗi khi duyệt.');
+                    errorBox.textContent = _entryQcErrorText(rData, 'Lỗi khi duyệt.');
                     errorBox.classList.remove('d-none');
                     resolveBtn.disabled = false;
                 } else {

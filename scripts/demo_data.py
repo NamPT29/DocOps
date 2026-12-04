@@ -3,8 +3,7 @@
     python scripts/demo_data.py seed  D:\\docops-demo     # dựng dữ liệu (chỉ chạy trên thư mục mới)
     python scripts/demo_data.py serve D:\\docops-demo     # chạy máy chủ trên dữ liệu demo
 
-Mọi thứ nằm trong thư mục đã chọn: cơ sở dữ liệu SQLite, kho PDF, thư mục scan,
-thư mục bàn giao. Không đụng tới cơ sở dữ liệu thật trong file .env.
+Mọi thứ nằm trong thư mục đã chọn: cơ sở dữ liệu SQLite, kho PDF, thư mục bàn giao. Không đụng tới cơ sở dữ liệu thật trong file .env.
 Toàn bộ dữ liệu là giả lập, không có thông tin khách hàng.
 """
 import argparse
@@ -33,13 +32,10 @@ CATALOG_HEADER = (
 DEMO_YEAR = 2020
 # Số tờ của từng hồ sơ trong mục lục. Hồ sơ n tờ hợp lệ khi có n + 1 đến 2n + 1 trang.
 CORE_BOXES = {
-    1: {1: 2, 2: 2, 3: 3},   # hộp 1: nộp scan trực tiếp khi demo; hồ sơ 3 cố ý thiếu trang
-    2: {1: 2, 2: 2, 3: 2},   # hộp 2: đã nộp scan, thiếu thư mục hồ sơ 3 (lệch mục lục)
+    1: {1: 2, 2: 2, 3: 3},   # hộp 1: đã chỉnh lý, chờ scan
+    2: {1: 2, 2: 2, 3: 2},   # hộp 2: đã scan, chờ Check scan
     3: {1: 2, 2: 2},         # hộp 3: đã qua Check scan, đã giao nhập liệu cho Nhân viên A
 }
-MISSING_FOLDERS = {2: {3}}
-SHORT_DOSSIERS = {(1, 3)}    # có 3 trang thay vì tối thiểu 4
-STAPLE_MARK = (1, 1, "1.pdf")
 HANDOVER_BOXES = {1: {1: 2}}
 
 
@@ -64,8 +60,8 @@ def configure_environment(root: Path) -> None:
     os.chdir(REPO)
 
 
-def pdf_page_bytes(lines, *, staple_mark=False) -> bytes:
-    """Một trang A4 có vài dòng chữ ASCII, tùy chọn có vết đen giả lập vết ghim."""
+def pdf_page_bytes(lines) -> bytes:
+    """Một trang A4 có vài dòng chữ ASCII."""
     from pypdf import PdfWriter
     from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
@@ -76,8 +72,6 @@ def pdf_page_bytes(lines, *, staple_mark=False) -> bytes:
         safe = line.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
         ops.append(("" if index == 0 else "0 -22 Td ") + f"({safe}) Tj")
     ops.append("ET")
-    if staple_mark:
-        ops.append("0 0 0 rg 520 790 14 34 re f")
     stream = DecodedStreamObject()
     stream.set_data("\n".join(ops).encode("latin-1"))
     page[NameObject("/Contents")] = writer._add_object(stream)
@@ -94,19 +88,16 @@ def pdf_page_bytes(lines, *, staple_mark=False) -> bytes:
     return buffer.getvalue()
 
 
-def dossier_files(box, dossier, sheets, *, short=False, staple=None):
-    """BIA.pdf + mỗi tờ một file một trang. Trả {tên file: bytes}."""
-    files = {"BIA.pdf": pdf_page_bytes([f"BIA HO SO {dossier} - HOP {box}", "DU LIEU GIA LAP"])}
-    count = sheets - 1 if short else sheets
-    for sheet in range(1, count + 1):
-        name = f"{sheet}.pdf"
-        files[name] = pdf_page_bytes(
+def dossier_files(box, dossier, sheets):
+    """Mỗi tờ một file PDF một trang. Trả {tên file: bytes}."""
+    return {
+        f"{sheet}.pdf": pdf_page_bytes(
             [f"VAN BAN GIA LAP - HOP {box} - HO SO {dossier} - TO {sheet}",
              "So: 12/CV-DEMO", "Ngay 20 thang 03 nam 2020",
              "Noi dung minh hoa, khong phai du lieu that."],
-            staple_mark=staple == name,
         )
-    return files
+        for sheet in range(1, sheets + 1)
+    }
 
 
 def catalog_bytes(boxes, fonds_name) -> bytes:
@@ -128,20 +119,6 @@ def catalog_bytes(boxes, fonds_name) -> bytes:
     return buffer.getvalue()
 
 
-def write_scan_folder(root: Path, scanner: str, box: int, dossiers: dict) -> Path:
-    box_dir = root / scanner / str(box)
-    for dossier, sheets in dossiers.items():
-        if dossier in MISSING_FOLDERS.get(box, set()):
-            continue
-        folder = box_dir / str(dossier)
-        folder.mkdir(parents=True, exist_ok=True)
-        staple = STAPLE_MARK[2] if STAPLE_MARK[:2] == (box, dossier) else None
-        for name, content in dossier_files(box, dossier, sheets,
-                                           short=(box, dossier) in SHORT_DOSSIERS, staple=staple).items():
-            (folder / name).write_bytes(content)
-    return box_dir
-
-
 def seed(root: Path, password: str) -> dict:
     configure_environment(root)
     from sqlalchemy.orm import sessionmaker
@@ -160,9 +137,6 @@ def seed(root: Path, password: str) -> dict:
     from server.services.handover_lock_service import lock_project
     from server.services.project_assignment_service import assign_case_input
     from server.services.project_service import create_project
-    from server.services.scan_ingestion_service import (
-        process_scan_package_background, submit_scan_package,
-    )
 
     upgrade_database(engine, base_dir=REPO, adopt_existing=True)
     factory = sessionmaker(bind=engine)
@@ -184,7 +158,6 @@ def seed(root: Path, password: str) -> dict:
     admin, nva, nvb = users["admin"], users["nva"], users["nvb"]
     actor = {u.username: dict(id=u.id, username=u.username, full_name=u.full_name,
                               role=u.role, session_id=f"demo-{u.username}") for u in users.values()}
-    scan_root = Path(os.environ["DOCUMENT_SOURCE_ROOT"])
 
     def new_project(name, root_folder):
         project = create_project(
@@ -214,19 +187,16 @@ def seed(root: Path, password: str) -> dict:
         workflow.transition_case_stage(db, project_id=project.id, case_id=case.id,
                                        stage_key=stage, action=action, actor=actor[who])
 
-    def scan(project, case, box, dossiers):
-        box_dir = write_scan_folder(scan_root / project.root_folder_name, "nva", box, dossiers)
-        batch = submit_scan_package(db, project_id=project.id, case_id=case.id,
-                                    folder_path=box_dir.relative_to(scan_root).as_posix(), actor=actor["nva"])
-        process_scan_package_background(batch.id, session_factory=factory)
+    def scan(project, case):
+        # Lát T2 bỏ Nộp S: bước Scan chỉ còn chuyển trạng thái (bỏ hẳn ở lát T1).
+        move(project, case, "scan", "start", "nva")
         move(project, case, "scan", "complete", "nva")
 
     def upload_pdfs(project, box, dossiers):
         files = {}
         for dossier, sheets in dossiers.items():
             for name, content in dossier_files(box, dossier, sheets).items():
-                if name != "BIA.pdf":
-                    files[f"{DEMO_YEAR}/{box}/{dossier}/{name}"] = content
+                files[f"{DEMO_YEAR}/{box}/{dossier}/{name}"] = content
         items = [{"relative_path": path, "size": len(content), "sha256": hashlib.sha256(content).hexdigest(),
                   "last_modified": "1787247000000"} for path, content in files.items()]
         session = upload.create_or_resume_upload_session(
@@ -243,9 +213,8 @@ def seed(root: Path, password: str) -> dict:
     for box, case in core_cases.items():
         move(core, case, "arrangement", "start")
         move(core, case, "arrangement", "complete")
-    write_scan_folder(scan_root / core.root_folder_name, "nva", 1, CORE_BOXES[1])  # hộp 1: chờ nộp khi demo
-    scan(core, core_cases[2], 2, CORE_BOXES[2])                    # hộp 2: lệch mục lục
-    scan(core, core_cases[3], 3, CORE_BOXES[3])                    # hộp 3: tới nhập liệu
+    scan(core, core_cases[2])                                      # hộp 2: chờ Check scan
+    scan(core, core_cases[3])                                      # hộp 3: tới nhập liệu
     move(core, core_cases[3], "scan_qc", "start", "nvb")
     move(core, core_cases[3], "scan_qc", "complete", "nvb")
     upload_pdfs(core, 3, CORE_BOXES[3])
@@ -256,7 +225,7 @@ def seed(root: Path, password: str) -> dict:
     done_case = import_catalog(done, HANDOVER_BOXES)[1]
     move(done, done_case, "arrangement", "start")
     move(done, done_case, "arrangement", "complete")
-    scan(done, done_case, 1, HANDOVER_BOXES[1])
+    scan(done, done_case)
     move(done, done_case, "scan_qc", "start", "nvb")
     move(done, done_case, "scan_qc", "complete", "nvb")
     upload_pdfs(done, 1, HANDOVER_BOXES[1])
