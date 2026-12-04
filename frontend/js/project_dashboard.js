@@ -102,7 +102,8 @@ function renderProjectDashboard(data) {
             stage.label,
             `${dashboardNumber(stage.boxes_done)} / ${dashboardNumber(stage.boxes_total)}`,
             `${stage.percent_done}%`,
-            `${dashboardNumber(stage.volume_done)} ${stage.unit}`,
+            // Bước không đo khối lượng (unit null, vd. Scan còn trong dữ liệu cũ) hiện "—".
+            stage.unit ? `${dashboardNumber(stage.volume_done)} ${stage.unit}` : '—',
             dashboardNumber(stage.boxes_in_progress),
             dashboardNumber(stage.boxes_rejected),
         ]),
@@ -112,19 +113,19 @@ function renderProjectDashboard(data) {
     const daily = data.daily || [];
     const maxValue = Math.max(0, ...daily.map(day => Math.max(day.entered || 0, day.approved || 0)));
     const dailyTable = dashboardTable(
-        ['Ngày', 'Nhập (thanh trên) / Duyệt (thanh dưới)', 'Nhập / Duyệt / Trang scan'],
+        ['Ngày', 'Nhập (thanh trên) / Duyệt (thanh dưới)', 'Nhập / Duyệt'],
         daily.map(day => [
             dashboardShortDate(day.date),
             dashboardBarCell(day, maxValue),
-            `${dashboardNumber(day.entered)} / ${dashboardNumber(day.approved)} / ${dashboardNumber(day.scan_pages)}`,
+            `${dashboardNumber(day.entered)} / ${dashboardNumber(day.approved)}`,
         ]),
     );
     dailyTable.dataset.section = 'daily';
 
     const people = dashboardTable(
-        ['Họ tên', 'Nhập', 'Duyệt', 'Trang scan'],
+        ['Họ tên', 'Nhập', 'Duyệt'],
         (data.people || []).map(person => [
-            person.name, dashboardNumber(person.entered), dashboardNumber(person.approved), dashboardNumber(person.scan_pages),
+            person.name, dashboardNumber(person.entered), dashboardNumber(person.approved),
         ]),
     );
     people.dataset.section = 'people';

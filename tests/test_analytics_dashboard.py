@@ -156,10 +156,11 @@ def test_kpi_counts_only_active_pdfs_and_vn_day_range(db, world):
     assert kpi["reviewed_in_range"] == 1         # bản chưa kiểm xong (assessed_at trống) không tính
     assert kpi["error_rate_percent"] == 10.0
     assert kpi["error_threshold_percent"] == 3.0  # ngưỡng chặt nhất trong các dự án
-    assert kpi["scan_pages_in_range"] == 32      # gói lỗi không tính
+    # Lát T6: bước Scan đã bỏ; gói scan cũ còn trong CSDL không được tính.
+    assert "scan_pages_in_range" not in kpi
     assert kpi["overdue_boxes"] == 1
     assert kpi["boxes_total"] == 3
-    assert kpi["active_staff"] == 3
+    assert kpi["active_staff"] == 2              # người chỉ có gói scan cũ không còn tính là đang làm
 
 
 def test_daily_series_buckets_by_vietnam_day(db, world):
@@ -169,20 +170,21 @@ def test_daily_series_buckets_by_vietnam_day(db, world):
     assert daily["2026-11-10"]["entered"] == 0
     assert daily["2026-11-11"]["entered"] == 2
     assert daily["2026-11-12"]["reviewed"] == 1
-    assert daily["2026-11-10"]["scan_pages"] == 32
+    assert daily["2026-11-10"] == {"date": "2026-11-10", "entered": 0, "reviewed": 0}, "không còn trang scan"
     assert sum(row["entered"] for row in daily.values()) == 3
 
 
 def test_staff_productivity(db, world):
     staff = {row["username"]: row for row in dashboard(db)["staff"]}
-    hc1, hc2, sc = staff["hc1"], staff["hc2"], staff["sc"]
+    hc1, hc2 = staff["hc1"], staff["hc2"]
     assert (hc1["entered"], hc1["active_days"], hc1["entered_per_day"]) == (3, 2, 1.5)
     assert (hc1["assessed_entries"], hc1["error_entries"], hc1["error_rate_percent"]) == (1, 1, 10.0)
     assert (hc1["open_boxes"], hc1["overdue_boxes"]) == (2, 1)
     assert hc1["name"] == "Người nhập 1" and hc1["account_type"] == "staff"
     assert (hc2["reviewed"], hc2["entered"], hc2["error_rate_percent"], hc2["open_boxes"]) == (1, 0, None, 0)
-    assert (sc["scan_boxes"], sc["scan_pages"], sc["active_days"]) == (1, 32, 1)
-    assert "admin" not in staff  # người nộp gói scan thay không được tính khi đã ghi người scan
+    # Lát T6: người scan và người nộp gói scan cũ không còn trong bảng sản lượng.
+    assert "sc" not in staff and "admin" not in staff
+    assert not [key for row in staff.values() for key in row if key.startswith("scan")]
     assert [row["username"] for row in dashboard(db)["staff"]][0] == "hc1"
 
 

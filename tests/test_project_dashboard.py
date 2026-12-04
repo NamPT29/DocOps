@@ -184,8 +184,9 @@ def test_volume_done_per_stage_unit(db, world):
     project, _users = world
     stages = {stage["key"]: stage for stage in build_dashboard(db, project.id, NOW)["stages"]}
     assert (stages["arrangement"]["unit"], stages["arrangement"]["volume_done"]) == ("hồ sơ", 5), "3 + 2 hồ sơ, bỏ hồ sơ đã bị bỏ"
-    assert (stages["scan"]["unit"], stages["scan"]["volume_done"]) == ("trang A4", 120), "gói done mới nhất; failed và gói cũ không tính"
-    assert stages["scan_qc"]["volume_done"] == 120
+    # Lát T6: bước Scan đã bỏ; gói scan cũ trong CSDL không còn được tính khối lượng.
+    assert (stages["scan"]["unit"], stages["scan"]["volume_done"]) == (None, None)
+    assert (stages["scan_qc"]["unit"], stages["scan_qc"]["volume_done"]) == (None, None)
     assert (stages["data_entry"]["unit"], stages["data_entry"]["volume_done"]) == ("văn bản", 3)
     assert stages["entry_qc"]["volume_done"] == 2
 
@@ -207,12 +208,10 @@ def test_daily_uses_vietnam_days_and_first_review_only(db, world):
     assert by_date["2026-10-01"]["entered"] == 1, "không có baseline thì lấy ngày tạo hồ sơ"
     assert by_date["2026-10-07"]["approved"] == 1
     assert by_date["2026-10-08"]["approved"] == 0, "duyệt lại lần 2 và duyệt bìa không tính"
-    assert by_date["2026-09-28"]["scan_pages"] == 100
-    assert by_date["2026-10-06"]["scan_pages"] == 120
-    assert by_date["2026-10-07"]["scan_pages"] == 0, "gói failed không tính"
-    assert by_date["2026-10-08"]["scan_pages"] == 57
     assert sum(item["entered"] for item in daily) == 3
-    assert by_date["2026-09-30"] == {"date": "2026-09-30", "entered": 0, "approved": 0, "scan_pages": 0}
+    # Lát T6: không còn trang scan theo ngày dù CSDL còn gói scan cũ.
+    assert by_date["2026-09-30"] == {"date": "2026-09-30", "entered": 0, "approved": 0}
+    assert by_date["2026-10-06"] == {"date": "2026-10-06", "entered": 0, "approved": 0}
 
 
 def test_forecast_and_zero_average(db, world):
@@ -228,11 +227,11 @@ def test_people_last_seven_days(db, world):
     project, users = world
     people = build_dashboard(db, project.id, NOW)["people"]
     assert people == [
-        {"user_id": users["ctv"].id, "name": "An CTV", "entered": 1, "approved": 0, "scan_pages": 0},
-        {"user_id": users["reviewer"].id, "name": "Bùi Duyệt", "entered": 0, "approved": 1, "scan_pages": 0},
-        {"user_id": users["staff"].id, "name": "Nguyễn Nhập", "entered": 1, "approved": 0, "scan_pages": 0},
-        {"user_id": users["scanner"].id, "name": "scan", "entered": 0, "approved": 0, "scan_pages": 170},
-    ]
+        {"user_id": users["ctv"].id, "name": "An CTV", "entered": 1, "approved": 0},
+        {"user_id": users["reviewer"].id, "name": "Bùi Duyệt", "entered": 0, "approved": 1},
+        {"user_id": users["staff"].id, "name": "Nguyễn Nhập", "entered": 1, "approved": 0},
+    ], "người chỉ scan (gói scan cũ) không còn trong bảng người"
+
 
 
 def test_norms_and_project_info(db, world):
@@ -240,12 +239,11 @@ def test_norms_and_project_info(db, world):
     data = build_dashboard(db, project.id, NOW)
     assert data["project"] == {"id": project.id, "name": "Bộ Y tế"}
     norms = {norm["code"]: norm for norm in data["norms"]}
-    assert norms["SC-A4-1"] == {"code": "SC-A4-1", "label": "Scan A4 giấy thường", "unit": "trang", "per_8h": 3500, "source": "Mẫu"}
-    assert norms["NL-1"]["source"] == "Giả định"
-    # QC-01 v0.2.1: check scan và check nhập liệu chỉ còn một vòng, không còn định mức vòng 2.
-    assert norms["CS-1"]["label"] == "Check scan"
+    # Lát T6: chỉ còn định mức các bước giữ lại (bỏ Chỉnh lý, Scan, Check scan).
+    assert list(norms) == ["NL-1", "NL-2", "CN-1", "CH"]
+    assert norms["NL-1"] == {"code": "NL-1", "label": "Nhập liệu tài liệu thường", "unit": "văn bản", "per_8h": 250, "source": "Giả định"}
     assert norms["CN-1"]["label"] == "Check nhập liệu"
-    assert "CS-2" not in norms and "CN-2" not in norms
+    assert "CN-2" not in norms
     assert not [norm for norm in data["norms"] if "vòng" in norm["label"]]
 
 

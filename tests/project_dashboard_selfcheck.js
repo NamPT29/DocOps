@@ -60,19 +60,20 @@ const sandbox = {
 vm.createContext(sandbox);
 vm.runInContext(fs.readFileSync('frontend/js/project_dashboard.js', 'utf8'), sandbox);
 
-const day = (date, entered, approved, scan) => ({ date, entered, approved, scan_pages: scan });
+const day = (date, entered, approved) => ({ date, entered, approved });
 const DATA = {
     stages: [
         { key: 'arrangement', label: 'Chỉnh lý', boxes_total: 4, boxes_done: 2, boxes_in_progress: 1, boxes_rejected: 1,
           boxes_pending: 0, percent_done: 50.0, unit: 'hồ sơ', volume_done: 5 },
+        // Lát T6: bước không đo khối lượng (Scan còn trong dữ liệu cũ) có unit/volume_done = null.
         { key: 'scan', label: 'Scan', boxes_total: 4, boxes_done: 1, boxes_in_progress: 1, boxes_rejected: 0,
-          boxes_pending: 2, percent_done: 25.0, unit: 'trang A4', volume_done: 12345 },
+          boxes_pending: 2, percent_done: 25.0, unit: null, volume_done: null },
     ],
     documents: { total: 200, entered: 120, completed: 50, remaining: 150 },
-    daily: [day('2026-09-25', 0, 0, 0), ...Array.from({ length: 11 }, (_, i) => day(`2026-09-${26 + i}`.replace('-09-31', '-10-01'), 10, 5, 0)),
-        day('2026-10-07', 40, 20, 300), day('2026-10-08', 20, 10, 0)],
+    daily: [day('2026-09-25', 0, 0), ...Array.from({ length: 11 }, (_, i) => day(`2026-09-${26 + i}`.replace('-09-31', '-10-01'), 10, 5)),
+        day('2026-10-07', 40, 20), day('2026-10-08', 20, 10)],
     forecast: { avg_entered_per_day_7d: 17.1, avg_approved_per_day_7d: 8.6, estimated_finish_date: '2026-10-26' },
-    people: [{ user_id: 3, name: '<i>An</i>', entered: 7, approved: 0, scan_pages: 1500 }],
+    people: [{ user_id: 3, name: '<i>An</i>', entered: 7, approved: 0 }],
     norms: [],
 };
 
@@ -94,7 +95,8 @@ const DATA = {
     // Bảng hạng mục: mỗi bước một dòng
     const stageRows = bodyRows(section('stages'));
     assert.equal(stageRows.length, 2);
-    assert.deepEqual(texts(stageRows[1]), ['Scan', '1 / 4', '25%', '12.345 trang A4', '1', '0']);
+    assert.deepEqual(texts(stageRows[0]), ['Chỉnh lý', '2 / 4', '50%', '5 hồ sơ', '1', '1']);
+    assert.deepEqual(texts(stageRows[1]), ['Scan', '1 / 4', '25%', '—', '1', '0']);
 
     // Thanh 14 ngày: tỷ lệ với ngày lớn nhất
     const dailyRows = bodyRows(section('daily'));
@@ -106,10 +108,12 @@ const DATA = {
     assert.equal(dailyRows[12].children[1].tagName, 'TD', 'ô thanh là phần tử, không phải chữ');
     assert.equal(dailyRows[12].children[1].children.length, 2);
     assert.equal(dailyRows[12].children[0].textContent, '07/10');
-    assert.equal(dailyRows[12].children[2].textContent, '40 / 20 / 300');
+    assert.equal(dailyRows[12].children[2].textContent, '40 / 20');
+    assert.deepEqual(texts(section('daily')).slice(0, 3), ['Ngày', 'Nhập (thanh trên) / Duyệt (thanh dưới)', 'Nhập / Duyệt']);
 
     // Bảng người: tên chứa thẻ hiện nguyên chữ
-    assert.deepEqual(texts(bodyRows(section('people'))[0]), ['<i>An</i>', '7', '0', '1.500']);
+    assert.deepEqual(texts(bodyRows(section('people'))[0]), ['<i>An</i>', '7', '0']);
+    assert(!texts(section('people')).some(text => /scan/i.test(text)), 'Bảng người không còn cột Trang scan');
     assert.deepEqual(walk(elements.projectDashboardBody).flatMap(node => node.innerHTMLWrites), []);
 
     // Chưa đủ số liệu dự kiến
@@ -133,7 +137,7 @@ const DATA = {
 
     // Trang, menu, nút Làm mới
     const admin = fs.readFileSync('frontend/admin.html', 'utf8');
-    assert.equal(admin.split('js/project_dashboard.js?v=1.00').length - 1, 1, 'admin.html nạp đúng 1 lần');
+    assert.equal(admin.split('js/project_dashboard.js?v=1.01').length - 1, 1, 'admin.html nạp đúng 1 lần');
     assert(!fs.readFileSync('frontend/index.html', 'utf8').includes('project_dashboard.js'));
     assert(admin.includes('data-admin-action="reload-project-dashboard"'));
     assert(fs.readFileSync('frontend/admin-page.js', 'utf8').includes("'reload-project-dashboard': () => loadProjectDashboard()"));

@@ -9,7 +9,7 @@ const source = fs.readFileSync(path.join(root, 'frontend', 'js', 'analytics_dash
 const html = fs.readFileSync(path.join(root, 'frontend', 'admin.html'), 'utf8');
 
 // ----------------------------------------------------------------- trang admin nạp đúng file
-assert.match(html, /src="js\/analytics_dashboard\.js\?v=1\.01"/);
+assert.match(html, /src="js\/analytics_dashboard\.js\?v=1\.02"/);
 assert.match(html, /href="css\/analytics\.css\?v=1\.00"/);
 assert.match(html, /id="analytics-tab"[^>]*data-bs-target="#analytics-pane"[^>]*data-admin-action="fetch-analytics"/);
 assert.ok(html.indexOf('js/analytics_dashboard.js') < html.indexOf('admin-page.js'), 'nạp trước admin-page.js');
@@ -185,10 +185,10 @@ function sample(overrides = {}) {
         kpi: {
             pdf_total: 6, entered_total: 4, entered_percent: 66.67, completed_total: 1, boxes_total: 3, boxes_completed: 1,
             entered_in_range: 3, reviewed_in_range: 1, error_rate_percent: 10, error_threshold_percent: 3,
-            scan_pages_in_range: 32, pending_review: 1, awaiting_input_confirmation: 1, overdue_boxes: 1, active_staff: 3,
+            pending_review: 1, awaiting_input_confirmation: 1, overdue_boxes: 1, active_staff: 3,
         },
         daily: ['09', '10', '11', '12', '13', '14', '15'].map((d, i) => ({
-            date: `2026-11-${d}`, entered: [1, 0, 2, 0, 0, 0, 0][i], reviewed: [0, 0, 0, 1, 0, 0, 0][i], scan_pages: i === 1 ? 32 : 0,
+            date: `2026-11-${d}`, entered: [1, 0, 2, 0, 0, 0, 0][i], reviewed: [0, 0, 0, 1, 0, 0, 0][i],
         })),
         stages: [
             { key: 'data_entry', label: 'Nhập liệu', counts: { done: 1, in_progress: 1, pending: 2, rejected: 0 }, backlog: 3 },
@@ -202,14 +202,14 @@ function sample(overrides = {}) {
               entered_percent: 0, completed_percent: 0, error_rate_percent: null, error_threshold_percent: 5, bottleneck: null },
         ],
         staff: [
-            { user_id: 2, name: 'Người nhập 1', username: 'hc1', account_type: 'staff', entered: 3, reviewed: 0, scan_boxes: 0,
-              scan_pages: 0, assessed_entries: 1, error_entries: 1, error_rate_percent: 10, active_days: 2, entered_per_day: 1.5,
+            { user_id: 2, name: 'Người nhập 1', username: 'hc1', account_type: 'staff', entered: 3, reviewed: 0,
+              assessed_entries: 1, error_entries: 1, error_rate_percent: 10, active_days: 2, entered_per_day: 1.5,
               open_boxes: 2, overdue_boxes: 1 },
-            { user_id: 3, name: 'Người kiểm 2', username: 'hc2', account_type: 'staff', entered: 0, reviewed: 1, scan_boxes: 0,
-              scan_pages: 0, assessed_entries: 0, error_entries: 0, error_rate_percent: null, active_days: 1, entered_per_day: 0,
+            { user_id: 3, name: 'Người kiểm 2', username: 'hc2', account_type: 'staff', entered: 0, reviewed: 1,
+              assessed_entries: 0, error_entries: 0, error_rate_percent: null, active_days: 1, entered_per_day: 0,
               open_boxes: 0, overdue_boxes: 0 },
-            { user_id: 4, name: 'Người scan', username: 'sc', account_type: 'ctv', entered: 0, reviewed: 0, scan_boxes: 1,
-              scan_pages: 32, assessed_entries: 0, error_entries: 0, error_rate_percent: null, active_days: 1, entered_per_day: 0,
+            { user_id: 4, name: 'Người thời vụ 3', username: 'ctv3', account_type: 'ctv', entered: 0, reviewed: 0,
+              assessed_entries: 0, error_entries: 0, error_rate_percent: null, active_days: 3, entered_per_day: 0,
               open_boxes: 0, overdue_boxes: 0 },
         ],
         ...overrides,
@@ -231,7 +231,7 @@ const okResponse = data => Promise.resolve({ ok: true, status: 200, json: () => 
 
     // Bộ lọc tự chọn: đổi ngày chuyển sang "Tự chọn" và nạp đúng khoảng; kỳ trước cùng độ dài.
     requests.length = 0;
-    let previousKpi = { ...sample().kpi, entered_in_range: 2, reviewed_in_range: 1, scan_pages_in_range: 64 };
+    let previousKpi = { ...sample().kpi, entered_in_range: 2, reviewed_in_range: 1 };
     respond = url => okResponse(url.includes('start=2026-11-09') ? sample() : sample({ kpi: previousKpi }));
     elements.analyticsStart.value = '2026-11-09';
     elements.analyticsEnd.value = '2026-11-15';
@@ -247,7 +247,9 @@ const okResponse = data => Promise.resolve({ ok: true, status: 200, json: () => 
 
     // Ô chỉ số.
     const tiles = elements.analyticsKpis.children;
-    assert.equal(tiles.length, 8);
+    assert.equal(tiles.length, 7);
+    // Lát T6: bỏ ô "Trang scan trong kỳ" (bước Scan đã bỏ).
+    assert.ok(!tiles.some(tile => /scan/i.test(textOf(tile))), 'không còn ô chỉ số scan');
     const tileText = label => textOf(tiles.find(tile => tile.children[0].textContent === label));
     assert.ok(tileText('Tiến độ nhập liệu').includes(`${vi(66.67, 2)}%`));
     assert.ok(tileText('Tiến độ nhập liệu').includes('4 / 6 PDF'));
@@ -256,7 +258,6 @@ const okResponse = data => Promise.resolve({ ok: true, status: 200, json: () => 
     assert.ok(tileText('Hộp hoàn thành quy trình').includes('1 / 3'));
     assert.ok(tileText('Bản nhập trong kỳ').includes(`▲ ${vi(50, 1)}% so với 7 ngày trước đó`), tileText('Bản nhập trong kỳ'));
     assert.ok(tileText('Bản kiểm duyệt trong kỳ').includes('Không đổi so với 7 ngày trước đó'));
-    assert.ok(tileText('Trang scan trong kỳ').includes(`▼ ${vi(50, 1)}%`));
     const errorTile = tiles.find(tile => tile.children[0].textContent === 'Tỉ lệ lỗi nhập liệu');
     assert.ok(errorTile.className.includes('analytics-kpi-critical'));
     assert.ok(textOf(errorTile).includes('Vượt ngưỡng'));
@@ -283,7 +284,7 @@ const okResponse = data => Promise.resolve({ ok: true, status: 200, json: () => 
     assert.ok(textOf(tooltip).includes('11/11/2026'), textOf(tooltip));
     assert.ok(textOf(tooltip).includes('Bản nhập: 2'));
     overlay.listeners.mousemove({ clientX: xOf(1) });
-    assert.ok(textOf(tooltip).includes('Trang scan: 32'));
+    assert.ok(!textOf(tooltip).includes('scan'), 'chú thích không còn Trang scan');
     overlay.listeners.mouseleave();
     assert.equal(tooltip.hidden, true);
     assert.equal(svgNode.attributes.role, 'img');
@@ -296,6 +297,8 @@ const okResponse = data => Promise.resolve({ ok: true, status: 200, json: () => 
     assert.equal(elements.analyticsDailyTable.hidden, false);
     assert.equal(elements.analyticsDailyTableToggle.textContent, 'Ẩn bảng số liệu');
     assert.equal(elements.analyticsDailyTable.findAll(node => node.tagName === 'TR').length, 8);
+    assert.deepEqual(elements.analyticsDailyTable.findAll(node => node.tagName === 'TH').map(node => node.textContent),
+        ['Ngày', 'Bản nhập', 'Bản kiểm duyệt']);
 
     // Bước quy trình: thanh xếp chồng, tỉ lệ đúng, đánh dấu điểm nghẽn.
     const stageRows = elements.analyticsStages.children.filter(node => node.className === 'analytics-stage-row');
@@ -325,9 +328,10 @@ const okResponse = data => Promise.resolve({ ok: true, status: 200, json: () => 
 
     // Bảng nhân viên: mặc định nhiều bản nhập nhất lên đầu; bấm tiêu đề để đổi chiều/cột.
     const staffNames = () => elements.analyticsStaffRows.children.map(row => row.children[0].children[0].textContent);
-    assert.deepEqual(staffNames(), ['Người nhập 1', 'Người kiểm 2', 'Người scan']);
+    assert.deepEqual(staffNames(), ['Người nhập 1', 'Người kiểm 2', 'Người thời vụ 3']);
     const header = elements.analyticsStaffHead.children[0].children;
-    assert.equal(header.length, 11);
+    assert.equal(header.length, 9, 'bỏ 2 cột Trang scan, Hộp scan');
+    assert.ok(!textOf(elements.analyticsStaffHead).includes('scan'));
     assert.equal(header[2].attributes['aria-sort'], 'descending');
     const sortBy = key => {
         const button = new FakeNode('button');
@@ -335,14 +339,14 @@ const okResponse = data => Promise.resolve({ ok: true, status: 200, json: () => 
         button.dataset.sortKey = key;
         docListeners.click({ target: button });
     };
-    sortBy('scan_pages');
-    assert.equal(staffNames()[0], 'Người scan');
-    sortBy('scan_pages');
-    assert.equal(staffNames()[2], 'Người scan', 'bấm lần hai đổi chiều');
+    sortBy('active_days');
+    assert.equal(staffNames()[0], 'Người thời vụ 3');
+    sortBy('active_days');
+    assert.equal(staffNames()[2], 'Người thời vụ 3', 'bấm lần hai đổi chiều');
     sortBy('name');
-    assert.deepEqual(staffNames(), ['Người kiểm 2', 'Người nhập 1', 'Người scan'], 'cột chữ sắp tăng dần trước');
+    assert.deepEqual(staffNames(), ['Người kiểm 2', 'Người nhập 1', 'Người thời vụ 3'], 'cột chữ sắp tăng dần trước');
     assert.ok(textOf(elements.analyticsStaffRows.children[2]).includes('Cộng tác viên'));
-    const overdueCell = elements.analyticsStaffRows.children[1].children[10];
+    const overdueCell = elements.analyticsStaffRows.children[1].children[8];
     assert.ok(overdueCell.className.includes('analytics-critical-text'));
 
     // Xuất CSV theo đúng thứ tự đang sắp.
@@ -352,6 +356,8 @@ const okResponse = data => Promise.resolve({ ok: true, status: 200, json: () => 
     assert.equal(downloads.length, 1);
     const exported = downloads[0].text.slice(1).trim().split('\r\n');
     assert.ok(exported[2].startsWith('Người kiểm 2,hc2,'));
+    assert.ok(!exported[1].includes('scan'), 'CSV không còn cột scan');
+    assert.equal(exported[1].split(',').length, 12);
     assert.equal(body.children.length, 0, 'thẻ tải xuống được gỡ sau khi bấm');
 
     // Bấm tên dự án: lọc theo dự án đó.

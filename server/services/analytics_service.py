@@ -65,21 +65,17 @@ def get_dashboard(db, *, start=None, end=None, project_id=None, now=None):
     assets = repository.active_asset_counts(project_ids)
     submissions = repository.submissions(project_ids)
     assessments = repository.assessments(project_ids)
-    packages = repository.scan_packages(project_ids)
     assignments = repository.open_input_assignments(project_ids)
 
     # --- Theo ngày -------------------------------------------------------------------------
     days = [start_day + timedelta(days=offset) for offset in range((end_day - start_day).days + 1)]
-    daily = {day: {"date": day.isoformat(), "entered": 0, "reviewed": 0, "scan_pages": 0} for day in days}
+    daily = {day: {"date": day.isoformat(), "entered": 0, "reviewed": 0} for day in days}
     for row in submissions:
         if in_range(row.created_at):
             daily[_vn_day(row.created_at)]["entered"] += 1
     for row in assessments:
         if in_range(row.assessed_at):
             daily[_vn_day(row.assessed_at)]["reviewed"] += 1
-    for row in packages:
-        if in_range(row.created_at):
-            daily[_vn_day(row.created_at)]["scan_pages"] += int(row.total_a4_equivalent or row.total_pages or 0)
 
     # --- Tiến độ quy trình theo dự án (dùng lại bảng trạng thái của trang Quy trình) --------
     stage_totals = {}
@@ -137,7 +133,7 @@ def get_dashboard(db, *, start=None, end=None, project_id=None, now=None):
     # --- Nhân viên ------------------------------------------------------------------------
     staff = defaultdict(lambda: {
         "entered": 0, "reviewed": 0, "assessed_entries": 0, "error_entries": 0,
-        "fields_visible": 0, "fields_changed": 0, "scan_boxes": set(), "scan_pages": 0,
+        "fields_visible": 0, "fields_changed": 0,
         "active_days": set(), "open_boxes": 0, "overdue_boxes": 0,
     })
     for row in submissions:
@@ -158,13 +154,6 @@ def get_dashboard(db, *, start=None, end=None, project_id=None, now=None):
             author["error_entries"] += 1 if row.is_error_report else 0
             author["fields_visible"] += int(row.visible_field_count or 0)
             author["fields_changed"] += int(row.changed_field_count or 0)
-    for row in packages:
-        worker = row.scanned_by_user_id or row.submitted_by_user_id
-        if worker is not None and in_range(row.created_at):
-            item = staff[worker]
-            item["scan_boxes"].add(row.case_id)
-            item["scan_pages"] += int(row.total_a4_equivalent or row.total_pages or 0)
-            item["active_days"].add(_vn_day(row.created_at))
     for row in assignments:
         item = staff[row.user_id]
         item["open_boxes"] += 1
@@ -182,8 +171,6 @@ def get_dashboard(db, *, start=None, end=None, project_id=None, now=None):
             "account_type": user.account_type if user else None,
             "entered": item["entered"],
             "reviewed": item["reviewed"],
-            "scan_boxes": len(item["scan_boxes"]),
-            "scan_pages": item["scan_pages"],
             "assessed_entries": item["assessed_entries"],
             "error_entries": item["error_entries"],
             "error_rate_percent": _rate(item["fields_changed"], item["fields_visible"]),
@@ -192,7 +179,7 @@ def get_dashboard(db, *, start=None, end=None, project_id=None, now=None):
             "open_boxes": item["open_boxes"],
             "overdue_boxes": item["overdue_boxes"],
         })
-    staff_rows.sort(key=lambda row: (-row["entered"], -row["reviewed"], -row["scan_pages"], row["name"]))
+    staff_rows.sort(key=lambda row: (-row["entered"], -row["reviewed"], row["name"]))
 
     # --- Chỉ số chính ---------------------------------------------------------------------
     pdf_total = sum(int(value) for value in assets.values())
@@ -212,7 +199,6 @@ def get_dashboard(db, *, start=None, end=None, project_id=None, now=None):
         "reviewed_in_range": len(assessed_in_range),
         "error_rate_percent": _rate(changed, visible),
         "error_threshold_percent": min(thresholds) if thresholds else None,
-        "scan_pages_in_range": sum(day["scan_pages"] for day in daily.values()),
         "pending_review": sum(1 for row in submissions if row.status == "pending_review"),
         "awaiting_input_confirmation": sum(1 for row in submissions if row.status == "pending_input_confirmation"),
         "overdue_boxes": len(overdue_cases),

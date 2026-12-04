@@ -28,8 +28,6 @@
         { key: 'account_type', label: 'Loại', type: 'text' },
         { key: 'entered', label: 'Bản nhập', type: 'number' },
         { key: 'reviewed', label: 'Kiểm duyệt', type: 'number' },
-        { key: 'scan_pages', label: 'Trang scan', type: 'number' },
-        { key: 'scan_boxes', label: 'Hộp scan', type: 'number' },
         { key: 'error_rate_percent', label: 'Tỉ lệ lỗi', type: 'number' },
         { key: 'active_days', label: 'Ngày làm việc', type: 'number' },
         { key: 'entered_per_day', label: 'Nhập TB/ngày', type: 'number' },
@@ -202,7 +200,7 @@
     }
 
     function buildStaffCsv(rows, range) {
-        const header = ['Nhân viên', 'Tài khoản', 'Loại', 'Bản nhập', 'Kiểm duyệt', 'Trang scan', 'Hộp scan',
+        const header = ['Nhân viên', 'Tài khoản', 'Loại', 'Bản nhập', 'Kiểm duyệt',
             'Bản được kiểm', 'Bản có lỗi', 'Tỉ lệ lỗi (%)', 'Ngày làm việc', 'Nhập TB/ngày', 'Hộp đang giao', 'Hộp quá hạn'];
         const lines = [
             [`Sản lượng nhân viên từ ${range.start} đến ${range.end}`].map(csvCell).join(','),
@@ -211,7 +209,7 @@
         rows.forEach(row => {
             lines.push([
                 row.name, row.username, accountTypeLabel(row.account_type), row.entered, row.reviewed,
-                row.scan_pages, row.scan_boxes, row.assessed_entries, row.error_entries,
+                row.assessed_entries, row.error_entries,
                 row.error_rate_percent, row.active_days, row.entered_per_day, row.open_boxes, row.overdue_boxes,
             ].map(csvCell).join(','));
         });
@@ -319,11 +317,6 @@
                 sub: kpi.error_threshold_percent === null || kpi.error_threshold_percent === undefined
                     ? 'Trường bị sửa / trường đã kiểm'
                     : `Ngưỡng ${formatPercent(kpi.error_threshold_percent)} · trường bị sửa / trường đã kiểm`,
-            }),
-            kpiTile({
-                label: 'Trang scan trong kỳ', value: formatNumber(kpi.scan_pages_in_range),
-                sub: 'Quy đổi khổ A4, gói scan đã xử lý xong',
-                extra: prevKpi ? deltaBadge(computeDelta(kpi.scan_pages_in_range, prevKpi.scan_pages_in_range), periodLabel) : null,
             }),
             kpiTile({
                 label: 'Hộp nhập quá hạn', value: formatNumber(kpi.overdue_boxes),
@@ -443,7 +436,6 @@
                 line.appendChild(el('strong', '', formatNumber(row[series.key])));
                 lines.push(line);
             });
-            lines.push(el('div', 'analytics-tooltip-row analytics-muted', `Trang scan: ${formatNumber(row.scan_pages)}`));
             tooltip.replaceChildren(...lines);
             tooltip.hidden = false;
             const left = x(index) + 12;
@@ -474,7 +466,7 @@
         const table = el('table', 'table table-sm table-hover analytics-table mb-0');
         const head = el('thead');
         const headRow = el('tr');
-        ['Ngày', 'Bản nhập', 'Bản kiểm duyệt', 'Trang scan'].forEach((label, index) => {
+        ['Ngày', 'Bản nhập', 'Bản kiểm duyệt'].forEach((label, index) => {
             headRow.appendChild(el('th', index ? 'text-end' : '', label));
         });
         head.appendChild(headRow);
@@ -484,7 +476,6 @@
             tr.appendChild(el('td', '', formatLongDate(row.date)));
             tr.appendChild(el('td', 'text-end', formatNumber(row.entered)));
             tr.appendChild(el('td', 'text-end', formatNumber(row.reviewed)));
-            tr.appendChild(el('td', 'text-end', formatNumber(row.scan_pages)));
             body.appendChild(tr);
         });
         table.appendChild(head);
@@ -624,8 +615,6 @@
             enteredCell.appendChild(enteredLine);
             tr.appendChild(enteredCell);
             tr.appendChild(el('td', 'text-end', formatNumber(row.reviewed)));
-            tr.appendChild(el('td', 'text-end', formatNumber(row.scan_pages)));
-            tr.appendChild(el('td', 'text-end', formatNumber(row.scan_boxes)));
             const errorTd = el('td', 'text-end');
             errorTd.textContent = formatPercent(row.error_rate_percent);
             if (row.assessed_entries) errorTd.title = `${row.error_entries}/${row.assessed_entries} bản có lỗi`;

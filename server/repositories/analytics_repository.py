@@ -4,13 +4,11 @@ from sqlalchemy import func
 from server.models import (
     CaseInputAssignment,
     Project,
-    ProjectCase,
     ProjectDocumentAsset,
     Submission,
     SubmissionQualityAssessment,
     User,
 )
-from server.models_scan import CaseScanPackage
 
 
 class AnalyticsRepository:
@@ -77,25 +75,6 @@ class AnalyticsRepository:
             ProjectDocumentAsset.project_id.in_(project_ids),
             ProjectDocumentAsset.status == "active",
             SubmissionQualityAssessment.assessed_at.isnot(None),
-        ).all()
-
-    def scan_packages(self, project_ids):
-        """Gói scan đã xử lý xong: (project_id, case_id, người scan, người nộp, số trang, trang quy A4, lúc xong)."""
-        if not project_ids:
-            return []
-        return self.session.query(
-            ProjectCase.project_id,
-            CaseScanPackage.case_id,
-            CaseScanPackage.scanned_by_user_id,
-            CaseScanPackage.submitted_by_user_id,
-            CaseScanPackage.total_pages,
-            CaseScanPackage.total_a4_equivalent,
-            func.coalesce(CaseScanPackage.finished_at, CaseScanPackage.started_at).label("created_at"),
-        ).join(
-            ProjectCase, ProjectCase.id == CaseScanPackage.case_id,
-        ).filter(
-            ProjectCase.project_id.in_(project_ids),
-            CaseScanPackage.status == "done",
         ).all()
 
     def open_input_assignments(self, project_ids):

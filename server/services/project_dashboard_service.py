@@ -3,20 +3,19 @@
 - stages: mỗi bước đang bật (thứ tự STAGE_CATALOG) đếm hộp theo trạng thái và khối lượng đã xong.
 - documents: văn bản (file nhập liệu đang dùng, trừ bìa) đã nhập / hoàn thành / còn lại.
 - daily: 14 ngày gần nhất theo giờ Việt Nam; entered = lần nộp kiểm tra đầu tiên (baseline chất lượng,
-  như sheet Chấm công), approved = lần "review_confirmed" đầu tiên, scan_pages = trang A4 quy đổi của gói S
-  `done` xong trong ngày.
+  như sheet Chấm công), approved = lần "review_confirmed" đầu tiên. Lát T6 bỏ trang scan (bước Scan đã bỏ).
+- Bước không có đơn vị khối lượng (Scan, Check scan còn trong dữ liệu cũ tới lát T1): unit, volume_done = None.
 - forecast: trung bình 7 ngày gần nhất; ngày dự kiến xong = hôm nay + ceil(còn lại / duyệt trung bình).
 - people: số liệu 7 ngày gần nhất của từng người.
 """
 
-from datetime import datetime, time, timedelta, timezone
+from datetime import datetime, timedelta
 
 from fastapi import HTTPException
 
 from server.repositories.project_dashboard_repository import ProjectDashboardRepository
 from server.repositories.timesheet_repository import TimesheetRepository
 from server.services import workflow_engine as engine
-from server.services.account_policy_service import VIETNAM_TZ
 from server.services.normalization_plan_service import is_cover_file
 from server.services.timesheet_service import vietnam_date
 from server.services.workflow_service import case_status_matrix
@@ -27,20 +26,14 @@ AVERAGE_DAYS = 7
 # Đơn vị khối lượng của từng bước; khối lượng tính trong _volume_done.
 STAGE_UNITS = {
     "arrangement": "hồ sơ",
-    "scan": "trang A4",
-    "scan_qc": "trang A4",
     "data_entry": "văn bản",
     "entry_qc": "văn bản",
     "normalization": "hồ sơ",
     "handover": "hồ sơ",
 }
 
-# Định mức QC-10 (QC-01). Giả định trừ SC-A4-1 (lấy từ sổ mẫu).
+# Định mức QC-10 (QC-01), chỉ các bước còn giữ (lát T6 bỏ Chỉnh lý, Scan, Check scan).
 NORMS = (
-    {"code": "CL", "label": "Chỉnh lý, lập mục lục", "unit": "hồ sơ", "per_8h": 40, "source": "Giả định"},
-    {"code": "SC-A4-1", "label": "Scan A4 giấy thường", "unit": "trang", "per_8h": 3500, "source": "Mẫu"},
-    {"code": "SC-A4-2", "label": "Scan A4 giấy xấu", "unit": "trang", "per_8h": 2000, "source": "Giả định"},
-    {"code": "CS-1", "label": "Check scan", "unit": "trang", "per_8h": 6000, "source": "Giả định"},
     {"code": "NL-1", "label": "Nhập liệu tài liệu thường", "unit": "văn bản", "per_8h": 250, "source": "Giả định"},
     {"code": "NL-2", "label": "Nhập liệu tài liệu xấu", "unit": "văn bản", "per_8h": 150, "source": "Giả định"},
     {"code": "CN-1", "label": "Check nhập liệu", "unit": "văn bản", "per_8h": 600, "source": "Giả định"},
@@ -70,17 +63,17 @@ def _document_progress(repository, project_id):
     }, entered
 
 
-def _volume_done(stage_key, done_case_ids, dossiers, scan_a4, documents):
+def _volume_done(stage_key, done_case_ids, dossiers, documents):
+    if stage_key not in STAGE_UNITS:
+        return None
     if stage_key in ("arrangement", "normalization", "handover"):
         return sum(dossiers.get(case_id, 0) for case_id in done_case_ids)
-    if stage_key in ("scan", "scan_qc"):
-        return sum(scan_a4.get(case_id, 0) for case_id in done_case_ids)
     if stage_key == "data_entry":
         return documents["entered"]
     return documents["completed"]
 
 
-def _stages(enabled, cases, matrix, dossiers, scan_a4, documents):
+def _stages(enabled, cases, matrix, dossiers, documents):
     stages = []
     for stage in engine.STAGE_CATALOG:
         if stage.key not in enabled:
@@ -101,8 +94,8 @@ def _stages(enabled, cases, matrix, dossiers, scan_a4, documents):
             "boxes_rejected": counts[engine.REJECTED],
             "boxes_pending": counts[engine.PENDING],
             "percent_done": _percent(counts[engine.DONE], len(cases)),
-            "unit": STAGE_UNITS[stage.key],
-            "volume_done": _volume_done(stage.key, done_case_ids, dossiers, scan_a4, documents),
+            "unit": STAGE_UNITS.get(stage.key),
+            "volume_done": _volume_done(stage.key, done_case_ids, dossiers, documents),
         })
     return stages
 
@@ -117,24 +110,20 @@ def build_dashboard(db, project_id: int, now_utc: datetime) -> dict:
     today = vietnam_date(now_utc)
     days = [today - timedelta(days=offset) for offset in range(DAILY_DAYS - 1, -1, -1)]
     recent = set(days[-AVERAGE_DAYS:])
-    window_start_utc = (
-        datetime.combine(days[0], time.min, tzinfo=VIETNAM_TZ).astimezone(timezone.utc).replace(tzinfo=None)
-    )
 
     enabled, cases, matrix = case_status_matrix(db, project_id=project_id)
     documents, entered_submissions = _document_progress(repository, project_id)
     stages = _stages(
         enabled, cases, matrix,
         repository.dossier_counts_by_case(project_id),
-        repository.latest_done_scan_a4_by_case(project_id),
         documents,
     )
 
-    daily = {day: {"entered": 0, "approved": 0, "scan_pages": 0} for day in days}
+    daily = {day: {"entered": 0, "approved": 0} for day in days}
     people = {}
 
     def person(user_id):
-        return people.setdefault(user_id, {"entered": 0, "approved": 0, "scan_pages": 0})
+        return people.setdefault(user_id, {"entered": 0, "approved": 0})
 
     timesheet = TimesheetRepository(db)
     submission_ids = [submission.id for submission in entered_submissions]
@@ -156,13 +145,6 @@ def build_dashboard(db, project_id: int, now_utc: datetime) -> dict:
                 daily[review_date]["approved"] += 1
             if review_date in recent and reviewer_user_id is not None:
                 person(reviewer_user_id)["approved"] += 1
-
-    for scanned_by_user_id, a4, finished_at in repository.done_scan_packages_finished_since(project_id, window_start_utc):
-        scan_date = vietnam_date(finished_at)
-        if scan_date in daily:
-            daily[scan_date]["scan_pages"] += a4 or 0
-        if scan_date in recent and scanned_by_user_id is not None:
-            person(scanned_by_user_id)["scan_pages"] += a4 or 0
 
     last_week = [daily[day] for day in days[-AVERAGE_DAYS:]]
     entered_7d = sum(item["entered"] for item in last_week)
