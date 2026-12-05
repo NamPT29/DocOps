@@ -310,6 +310,15 @@ QC-14 để dán vào "Kho Từ điển > Thêm hàng loạt": `docs/standards/T
   hồ sơ của biểu mẫu trong cùng thư mục (kể cả thư mục con).
 - Biểu mẫu từ 30 trường trở xuống mở sẵn mọi nhóm; biểu mẫu lớn hơn chỉ mở nhóm đầu như cũ.
 
+- Bản bìa (TG13, người dùng xác nhận 05/12/2026): tệp bìa nhận theo tên tệp (bỏ dấu, không phân biệt hoa
+  thường, bắt đầu bằng "bia" và chữ kế tiếp không phải chữ cái: BIA.pdf, Bìa.pdf, BIA_01.pdf); bản bìa chỉ bắt
+  buộc các trường bìa đang hiện, bản văn bản bắt buộc required_cols.
+- Nộp duyệt (TG15, máy chủ chặn từ R-API1 05/12/2026): người nhập chỉ nộp cả hồ sơ. `bulk-action` submit_for_review
+  của người không phải Admin: mỗi thư mục hồ sơ (thư mục chứa PDF, trong cùng folder_group) có bản trong lô thì mọi
+  bản nháp khác của chính người đó trong thư mục phải cùng lô, thiếu thì 409 `{code: submit_whole_dossier, message,
+  items[{submission_id, file}]}`, không nộp bản nào; `PUT /api/submissions/{id}` với status pending_review cho bản
+  nháp: 409 cùng mã. Admin nộp lẻ được. Tệp chưa nhập không chặn (giao diện hỏi xác nhận).
+
 ## Chuẩn hóa: kế hoạch đổi tên (08/10, G1)
 
 Code: `server/services/normalization_plan_service.py`, `server/repositories/normalization_repository.py`,

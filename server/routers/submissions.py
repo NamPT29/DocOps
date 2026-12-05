@@ -690,6 +690,15 @@ def api_update_submission(
                 status_code=409,
                 detail="Hồ sơ đã nộp duyệt nên không thể chỉnh sửa",
             )
+        if req.status == "pending_review" and current_user["role"] != "admin" and sub.status == "draft":
+            # TG15: người nhập nộp duyệt cả hồ sơ ở tab "Hồ sơ đã nhập" (bulk-action), không nộp lẻ một bản.
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "submit_whole_dossier",
+                    "message": "Chỉ nộp duyệt cả hồ sơ: chọn hồ sơ ở tab \"Hồ sơ đã nhập\" rồi bấm Nộp duyệt.",
+                },
+            )
         ReviewWorkflowService.require_active_submission_lease(
             sub,
             current_user,

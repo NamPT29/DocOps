@@ -74,7 +74,11 @@ def submission_file_label(data: dict, submission_id: object = None) -> str:
 
 
 def is_cover_pdf(data: dict) -> bool:
-    """Bản nhập của tệp bìa (BIA.pdf, Bia_01.pdf, Bìa.pdf…): chỉ cần nhập các trường bìa."""
+    """Bản nhập của tệp bìa (BIA.pdf, Bia_01.pdf, Bìa.pdf…): chỉ cần nhập các trường bìa.
+
+    Quy tắc TG13 (nhận theo tên tệp; bìa bắt buộc mọi trường bìa đang hiện) đã được người dùng
+    xác nhận ngày 05/12/2026, không còn là giả định.
+    """
     name = str((data or {}).get("_pdf_filename") or "").strip()
     if not name:
         name = str((data or {}).get("_pdf_relative_path") or "").replace("\\", "/").rsplit("/", 1)[-1]
@@ -106,7 +110,72 @@ def document_cover_folder(folder_group: object, relative_path: object) -> str:
     return "/".join([folder, *parent_parts[len(case_parts):]])
 
 
+WHOLE_DOSSIER_CODE = "submit_whole_dossier"
+
+
+def dossier_dir_key(relative_path: object) -> str:
+    """Thư mục hồ sơ chứa PDF (bỏ tên tệp), so không phân biệt hoa thường, NFC, \\ như /."""
+    path = unicodedata.normalize("NFC", str(relative_path or "")).replace("\\", "/").strip("/")
+    return path.rsplit("/", 1)[0].casefold() if "/" in path else ""
+
+
 class SubmissionService:
+
+    @staticmethod
+    def ensure_whole_dossiers(db: Session, selected: list[Submission], user_id: int) -> None:
+        """Người nhập chỉ nộp duyệt cả hồ sơ (TG15, chặn ở máy chủ từ R-API1).
+
+        Mỗi thư mục hồ sơ có bản trong lô: mọi bản nháp khác của chính người nhập trong thư mục đó
+        phải cùng lô. Thiếu thì 409, không nộp bản nào. Tệp chưa nhập không chặn (giao diện hỏi xác nhận).
+        """
+        document_repository = DocumentRepository(db)
+        submission_repository = SubmissionRepository(db)
+        selected_ids = {submission.id for submission in selected}
+        metadata = document_repository.metadata_map({
+            submission.assigned_document_id
+            for submission in selected
+            if submission.assigned_document_id is not None
+        })
+        dossiers = set()
+        for submission in selected:
+            meta = metadata.get(submission.assigned_document_id)
+            if meta and meta.get("folder_path"):
+                dossiers.add((meta["folder_path"], dossier_dir_key(meta.get("relative_path"))))
+        candidate_paths: dict[int, str] = {}
+        for folder_group in sorted({folder for folder, _ in dossiers}):
+            for _document, relative_path, submission_id, status in document_repository.list_folder_files(folder_group):
+                if (
+                    submission_id is not None
+                    and status == "draft"
+                    and submission_id not in selected_ids
+                    and (folder_group, dossier_dir_key(relative_path)) in dossiers
+                ):
+                    candidate_paths[submission_id] = str(relative_path or "")
+        if not candidate_paths:
+            return
+        candidates = submission_repository.list_by_ids(sorted(candidate_paths))
+        owners = submission_repository.active_input_user_ids(candidates)
+        missing = sorted(
+            (
+                {"submission_id": candidate.id, "file": candidate_paths[candidate.id].replace("\\", "/")}
+                for candidate in candidates
+                if owners.get(candidate.id) == user_id
+            ),
+            key=lambda item: item["file"],
+        )
+        if missing:
+            lines = "\n".join(f"• {item['file']}" for item in missing)
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": WHOLE_DOSSIER_CODE,
+                    "message": (
+                        "Chỉ nộp duyệt cả hồ sơ. Chưa nộp bản nào vì còn "
+                        f"{len(missing)} bản nháp cùng hồ sơ chưa chọn:\n{lines}"
+                    ),
+                    "items": missing,
+                },
+            )
 
     @staticmethod
     def sync_cover_data(
@@ -316,6 +385,8 @@ class SubmissionService:
                     status_code=409,
                     detail="Chỉ hồ sơ lưu nháp mới có thể nộp duyệt",
                 )
+            if current_user["role"] != "admin":
+                SubmissionService.ensure_whole_dossiers(db, selected, current_user["id"])
 
             parsed_data: dict[int, dict] = {}
             for submission in selected:
