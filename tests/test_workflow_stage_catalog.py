@@ -56,7 +56,8 @@ def test_migration_0021_deletes_removed_stage_data_and_drops_scan_tables():
 
     source = (ROOT / "migrations" / "versions" / "0021_remove_scan_stages.py").read_text(encoding="utf-8")
     assert "from server" not in source and "import server" not in source
-    assert HEAD_REVISION == "0021_remove_scan_stages"
+    # 0021 không còn là head (0022 bỏ chuẩn xuất khối Đảng); vẫn phải nằm trên đường nâng tới head.
+    assert HEAD_REVISION != "0021_remove_scan_stages"
 
     engine_ = create_engine("sqlite+pysqlite:///:memory:")
     config = _alembic_config(ROOT)
@@ -90,7 +91,7 @@ def test_migration_0021_deletes_removed_stage_data_and_drops_scan_tables():
         _insert(connection, "INSERT INTO case_paper_handoffs (project_id, case_id, milestone, happened_at, handed_by, "
                             "received_by, recorded_by_user_id) VALUES (1, 1, 'to_scan', CURRENT_TIMESTAMP, 'A', 'B', 1)")
 
-        command.upgrade(config, "head")
+        command.upgrade(config, "0021_remove_scan_stages")
         assert current_database_revision(connection) == "0021_remove_scan_stages"
         tables = set(inspect(connection).get_table_names())
         assert not DROPPED_TABLES & tables
@@ -110,4 +111,5 @@ def test_migration_0021_deletes_removed_stage_data_and_drops_scan_tables():
         for table in DROPPED_TABLES:
             assert connection.execute(text(f"SELECT COUNT(*) FROM {table}")).scalar() == 0
         command.upgrade(config, "head")
+        assert current_database_revision(connection) == HEAD_REVISION
         assert not DROPPED_TABLES & set(inspect(connection).get_table_names())
