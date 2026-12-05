@@ -4,7 +4,10 @@ import os
 import sqlite3
 import subprocess
 import sys
+from datetime import date
 from pathlib import Path
+
+import pytest
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -74,23 +77,105 @@ def test_seed_builds_core_and_locked_handover_projects(tmp_path):
         "select dossier_number from arrangement_dossiers where project_id = ? order by box_number, dossier_number",
         (core_id,))]
     assert numbers == list(range(1, 9))
-    db.close()
     assert "core_project" in json.dumps(result.stdout) or "Đã dựng" in result.stdout
 
-    # Bộ tải lên dựng sẵn: thư mục <Năm>/<Hộp>/<Hồ sơ> khớp mục lục kèm theo, và bộ cập nhật PDF cho hộp 1 dự án lõi.
+    # Một cơ quan giả cho mọi dự án demo; dự án đã bàn giao nhập đúng theo đáp án (metadata có nội dung như thật).
+    assert {row[0] for row in db.execute("select organ_code from project_policies")} == {"H99.12"}
+    entered = " ".join(row[0] for row in db.execute(
+        "select s.data_json from submissions s join project_document_assets a "
+        "on a.assigned_document_id = s.assigned_document_id where a.project_id = ?", (handover_id,)))
+    assert "Công tác văn thư, lưu trữ năm 2019" in entered and "/KH-SNV" in entered
+    assert "Dữ liệu giả lập" not in entered
+    db.close()
+
+    # Bộ dữ liệu tải lên: thư mục <Năm>/<Hộp>/<Hồ sơ> (bù số 0) khớp mục lục kèm theo, số tờ = số PDF.
     from openpyxl import load_workbook
 
+    from server.services.arrangement_catalog_parser import parse_catalog_workbook
+
     kit = root / "bo_tai_len"
-    folders = {pdf.parent.relative_to(kit / "PHONG_DEMO").as_posix() for pdf in (kit / "PHONG_DEMO").rglob("*.pdf")}
-    sheet = load_workbook(kit / "muc_luc_PHONG_DEMO.xlsx").active
+    pdfs = sorted(pdf.relative_to(kit / "PHONG_SO_NOI_VU").as_posix() for pdf in (kit / "PHONG_SO_NOI_VU").rglob("*.pdf"))
+    assert pdfs == ["2021/001/01/01.pdf", "2021/001/01/02.pdf", "2021/001/02/01.pdf", "2021/001/02/02.pdf",
+                    "2021/002/03/01.pdf"]
+    sheet = load_workbook(kit / "muc_luc_PHONG_SO_NOI_VU.xlsx").active
     header = [cell.value for cell in sheet[1]]
     rows = [dict(zip(header, values)) for values in sheet.iter_rows(min_row=2, values_only=True)]
-    assert folders == {f"{row['Năm']}/{row['Hộp số']}/{row['Hồ sơ số']}" for row in rows}
-    assert [row["Hồ sơ số"] for row in rows] == [1, 2, 3]
+    per_folder = {}
+    for path in pdfs:
+        year, box, dossier, _name = path.split("/")
+        key = (int(year), int(box), int(dossier))
+        per_folder[key] = per_folder.get(key, 0) + 1
+    assert {(row["Năm"], row["Hộp số"], row["Hồ sơ số"]): row["Số tờ"] for row in rows} == per_folder
+    assert [row["Hồ sơ số"] for row in rows] == [1, 2, 3], "số hồ sơ liên tục trong năm"
+    assert rows[0]["Tiêu đề hồ sơ"] == "Kế hoạch, báo cáo công tác văn thư, lưu trữ năm 2021"
+    assert all(row["Thời gian bắt đầu"].endswith("/2021") and row["Thời gian kết thúc"].endswith("/2021")
+               for row in rows)
+    today = date.today()
+    assert parse_catalog_workbook((kit / "muc_luc_PHONG_SO_NOI_VU.xlsx").read_bytes(), today=today).errors == []
+    # Mục lục cố ý sai để cho xem Xem trước bắt lỗi: ngày không có thật, đánh lại số hồ sơ ở hộp 2.
+    wrong = parse_catalog_workbook((kit / "muc_luc_CO_LOI.xlsx").read_bytes(), today=today).errors
+    assert [(error["row"], error["column"]) for error in wrong] == [(3, "Thời gian kết thúc"), (4, "Hồ sơ số")]
+
+    # Phiếu đáp án: mỗi PDF một dòng, ký hiệu giữ "/" đầu như OCR điền.
+    answers = load_workbook(kit / "dap_an_nhap_lieu.xlsx")
+    kit_sheet = answers["PHONG_SO_NOI_VU"]
+    answer_header = [cell.value for cell in kit_sheet[1]]
+    kit_rows = [dict(zip(answer_header, values)) for values in kit_sheet.iter_rows(min_row=2, values_only=True)]
+    assert [row["File PDF"] for row in kit_rows] == pdfs
+    assert kit_rows[0]["Ký hiệu của văn bản"] == "/KH-SNV" and kit_rows[0]["Người ký"] == "Nguyễn Văn A"
+    assert [row["Thể loại văn bản"] for row in kit_rows] == ["Kế hoạch", "Báo cáo", "Tờ trình", "Quyết định", "Công văn"]
+
     update = {pdf.parent.relative_to(kit / "DEMO_LOI").as_posix() for pdf in (kit / "DEMO_LOI").rglob("*.pdf")}
-    assert update == {"2020/1/1", "2020/1/2", "2020/1/3"}
-    assert (kit / "HUONG_DAN.txt").is_file()
+    assert update == {"2020/001/01", "2020/001/02", "2020/001/03"}
+    assert len(answers["DEMO_LOI"]["A"]) - 1 == len(list((kit / "DEMO_LOI").rglob("*.pdf")))
+    assert "H99.12" in (kit / "HUONG_DAN.txt").read_text(encoding="utf-8")
     assert "bo_tai_len" in result.stdout
+
+
+def test_dossier_content_stays_inside_its_year_and_reads_well_with_ocr():
+    sys.path.insert(0, str(REPO))
+    from scripts import demo_data
+
+    seen = {}
+    for number in range(1, 2 * len(demo_data.THEMES) + 1):
+        content = demo_data.dossier_content(2021, number)
+        dates = [tuple(map(int, doc["issuedDate"].split("/")))[::-1] for doc in content["documents"]]
+        assert dates == sorted(dates) and all(year == 2021 for year, _month, _day in dates)
+        assert (content["start"], content["end"]) == (content["documents"][0]["issuedDate"],
+                                                      content["documents"][-1]["issuedDate"])
+        assert content["sheets"] == len(content["documents"])
+        for doc in content["documents"]:
+            assert doc["code"] not in seen, f"số văn bản trùng: {doc['code']}"
+            seen[doc["code"]] = number
+
+
+def test_ocr_reads_every_document_used_in_the_demo(tmp_path):
+    """Các PDF bấm "Gợi ý thông tin văn bản" khi demo phải được đọc đúng cả 5 trường.
+
+    Đã gặp: công văn ký hiệu "231/SNV" bị đọc thành "231/5NV" và mất trích yếu, nên công văn dùng "SNV-CCVTLT".
+    Chạy được khi máy có Pillow, font tiếng Việt và tesserocr (requirements-ocr.txt); không thì bỏ qua.
+    """
+    pytest.importorskip("PIL")
+    pytest.importorskip("tesserocr")
+    pytest.importorskip("pypdfium2")
+    sys.path.insert(0, str(REPO))
+    from scripts import demo_data
+    from server.services import document_ocr_service as ocr
+
+    if not demo_data.has_vietnamese_pdf():
+        pytest.skip("không có font tiếng Việt")
+    documents = (demo_data.box_documents(demo_data.KIT_YEAR, demo_data.KIT_BOXES)
+                 + demo_data.box_documents(demo_data.DEMO_YEAR, demo_data.CORE_BOXES))
+    wrong = {}
+    for path, _content, document in documents:
+        target = tmp_path / path.replace("/", "_")
+        target.write_bytes(demo_data.document_pdf(document))
+        result = ocr.recognize_document(target)
+        fields = result.get("fields", result)
+        bad = {key: fields.get(key) for key in ocr.FIELDS if (fields.get(key) or "").strip() != document[key]}
+        if bad:
+            wrong[document["code"]] = bad
+    assert wrong == {}
 
 
 def test_seed_refuses_a_non_empty_directory(tmp_path):

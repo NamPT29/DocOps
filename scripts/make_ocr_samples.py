@@ -153,6 +153,13 @@ def render(doc: dict, fonts):
         "2. Các đơn vị liên quan có trách nhiệm thực hiện.",
     )):
         draw.text((150, body_y + offset * 52), line, fill=0, font=regular)
+    # Khối chữ ký (tùy chọn, dữ liệu demo): chức vụ, "(Đã ký)", họ tên; bộ đo OCR không có khối này.
+    if doc.get("signer"):
+        sign_y = body_y + 4 * 52 + 90
+        for offset, (line, font) in enumerate(((doc["signer"]["title"].upper(), bold), ("(Đã ký)", regular),
+                                               ("", regular), (doc["signer"]["name"], bold))):
+            if line:
+                centered(line, right_x, sign_y + offset * 52, font)
     centered("DỮ LIỆU GIẢ LẬP – KHÔNG PHẢI VĂN BẢN THẬT", PAGE[0] / 2, PAGE[1] - 150, small)
     return degrade(image, doc["variant"], seed=doc["file"])
 
