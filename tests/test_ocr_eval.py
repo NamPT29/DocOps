@@ -2,6 +2,7 @@
 import csv
 import json
 import random
+from pathlib import Path
 
 import pytest
 from openpyxl import Workbook
@@ -96,7 +97,7 @@ def test_evaluate_and_summarize(tmp_path):
     calls = []
 
     def recognize(path, *, from_image=False):
-        calls.append((path.rsplit("/", 1)[-1], from_image))
+        calls.append((Path(path).name, from_image))  # Windows dùng dấu \\ trong đường dẫn
         if path.endswith("b.pdf"):
             return result(**dict(ANSWER, organName="SAI"))
         return result(**ANSWER)

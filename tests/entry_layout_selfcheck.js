@@ -3,6 +3,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
+// Git trên Windows (core.autocrlf) lấy tệp về với CRLF: đổi về LF trước khi so chuỗi có \n.
+const readLf = (file) => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+
 function createElement(tagName) {
     const classes = new Set();
     return {
@@ -55,7 +58,7 @@ const sandbox = {
     },
 };
 vm.createContext(sandbox);
-const source = fs.readFileSync('frontend/js/pdf_handler.js', 'utf8');
+const source = readLf('frontend/js/pdf_handler.js');
 vm.runInContext(source, sandbox);
 
 // 1. Đếm tiến độ: bản nhập dùng completed, bản kiểm duyệt dùng review_status.
@@ -123,17 +126,17 @@ vm.runInContext('togglePdfToolbar()', sandbox);
 assert.equal(pdfFrame.src, 'blob:pdf-4#view=FitH', 'bộ nhớ bị chặn vẫn bật/tắt được trong phiên');
 storageBroken = false;
 assert(source.includes('        currentPdfBlob = blob;\n        showPdfBlob(iframe);'));
-const indexPageSource = fs.readFileSync('frontend/index-page.js', 'utf8');
+const indexPageSource = readLf('frontend/index-page.js');
 assert(indexPageSource.includes('togglePdfToolbar: () => togglePdfToolbar(),'));
 assert(indexPageSource.includes("if (typeof restorePdfToolbarButton === 'function') restorePdfToolbarButton();"));
 
 // 6. Bố cục: khung tiến độ có trong trang, thanh nút lưu dính đáy cột biểu mẫu, PDF rộng hơn danh sách.
-const html = fs.readFileSync('frontend/index.html', 'utf8');
+const html = readLf('frontend/index.html');
 assert.match(html, /id="queueProgress"/);
 assert.match(html, /class="[^"]*index-form-actions[^"]*" id="formActionBar"/);
-const pageCss = fs.readFileSync('frontend/css/index-page.css', 'utf8');
+const pageCss = readLf('frontend/css/index-page.css');
 assert.match(pageCss, /\.index-form-actions\s*\{[^}]*position:\s*sticky;[^}]*bottom:\s*0;/);
-const uiCss = fs.readFileSync('frontend/css/windows-ui.css', 'utf8');
+const uiCss = readLf('frontend/css/windows-ui.css');
 const widths = /#fileSidebar\s*\{\s*flex:\s*0 0 (\d+)%;[\s\S]*?#pdfViewerCol\s*\{\s*flex:\s*0 0 (\d+)%;/.exec(uiCss);
 assert(widths, 'thiếu khai báo bề rộng cột');
 assert(Number(widths[2]) >= 70 && Number(widths[1]) + Number(widths[2]) === 100);
@@ -176,7 +179,7 @@ assert.match(html, /id="entryPdfRow"/);
 assert.match(html, /id="entryFocusBtn" data-action="toggleEntryFocus"/);
 assert.match(html, /class="col-lg-8 index-entry-left"/);
 assert.match(html, /class="col-lg-4 index-entry-right"/);
-const indexPage = fs.readFileSync('frontend/index-page.js', 'utf8');
+const indexPage = readLf('frontend/index-page.js');
 assert(indexPage.includes('toggleEntryFocus: () => toggleEntryFocus(),'));
 assert(indexPage.includes("if (typeof restoreEntryFocus === 'function') restoreEntryFocus();"));
 
@@ -199,7 +202,7 @@ assert.doesNotMatch(pageCss, /entry-pane-offset/);
 
 // 12. Danh sách chia theo hồ sơ trong hộp (dùng đúng getCoverFolder của form_renderer.js).
 const rendererContext = vm.createContext({ console, window: {}, document: { getElementById() { return null; } } });
-vm.runInContext(fs.readFileSync('frontend/js/form_renderer.js', 'utf8'), rendererContext);
+vm.runInContext(readLf('frontend/js/form_renderer.js'), rendererContext);
 sandbox.getCoverFolder = rendererContext.getCoverFolder;
 const BOX = 'project/1/hc1/1997/001';
 vm.runInContext(`
