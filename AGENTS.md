@@ -21,8 +21,9 @@ giấy, chi trả sản lượng đã xóa khỏi code; mục lục Excel chỉ 
 - Thử giao diện: `python scripts/demo_data.py seed <thư mục mới>` rồi `python scripts/demo_data.py serve <thư mục đó>`.
 
 ## Quy trình làm việc
-- Nhánh làm việc: `claude/nice-hamilton-7pg8bk` (chứa toàn bộ `claude/charming-planck-b2k42f` và `test_ocr`;
-  `main` đã cũ từ 19/09/2026). Không tạo PR, không force push, không sửa lịch sử đã push.
+- Nhánh làm việc: `main` (từ 05/12/2026 đã gộp toàn bộ `claude/nice-hamilton-7pg8bk`, gồm cả
+  `claude/charming-planck-b2k42f` và `test_ocr`; nhánh cũ giữ lại làm lịch sử, không làm tiếp trên đó).
+  Không tạo PR, không force push, không sửa lịch sử đã push.
 - Mỗi nhiệm vụ chia thành các LÁT nhỏ ghi ở docs/plans/STATUS.md. Mỗi lát: sửa -> `python scripts/gate.py` phải in "KẾT QUẢ CỔNG: ĐẠT" -> commit -> push.
 - Phiên mới: git pull, đọc AGENTS.md và docs/plans/STATUS.md, làm lát kế tiếp; không đọc lại cả repo; chỉ sửa các file nêu trong lát; mở chat mới cho mỗi lát.
 - Báo cáo cuối lát: dán nguyên đầu ra của gate.py. Không ghi "pass"/"xong" nếu chưa có dòng "KẾT QUẢ CỔNG: ĐẠT".
