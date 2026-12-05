@@ -242,3 +242,13 @@ def test_g_admin_access(client, db_session, setup_data):
 
     assert get_as(client, admin, "/api/workflow/my-projects").status_code == 200
     assert get_as(client, admin, "/api/documents/stats").status_code == 200
+
+
+def test_h_notification_api_is_gone(client, setup_data):
+    """Lát R2: bỏ tính năng thông báo (không còn chỗ gửi; người dùng chọn bỏ 05/12/2026). Bảng CSDL giữ nguyên."""
+    import importlib.util
+
+    assert importlib.util.find_spec("server.routers.notifications") is None
+    admin = setup_data["admin"]
+    assert get_as(client, admin, "/api/notifications").status_code == 404
+    assert post_as(client, admin, "/api/notifications", {"title": "x", "message": "y", "recipient_user_ids": [admin.id]}).status_code == 405

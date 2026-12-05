@@ -65,15 +65,20 @@ assert(!adminHtml.includes('id="assignReviewerCheckboxes"'));
 assert(!adminHtml.includes('id="assignmentRevocationTableBody"'));
 assert(!adminHtml.includes('id="reassignReviewerCheckboxes"'));
 assert(!adminHtml.includes('id="reviewerFolderReassignmentPreview"'));
-assert(adminHtml.includes('auth.js?v=102.09'));
+assert(adminHtml.includes('auth.js?v=102.10'));
 // R1: module điều phối tài liệu cũ (kho, giao, thu hồi, chia lại người kiểm tra) đã gỡ hẳn.
 for (const page of [adminHtml, employeeHtml]) {
     assert(!page.includes('admin_operations.js'));
     assert(!page.includes('id="assignedFoldersModal"'));
 }
 assert(!fs.existsSync('frontend/js/admin_operations.js'));
-assert(adminHtml.includes('js/admin_panel.js?v=203.13'));
-assert(employeeHtml.includes('js/admin_panel.js?v=203.13'));
+// R2: bỏ tính năng thông báo (không còn chỗ gửi; người dùng chọn bỏ): không chuông, không hộp thoại, không gọi API.
+assert(!employeeHtml.includes('notificationModal') && !employeeHtml.includes('fa-bell'));
+for (const file of ['frontend/auth.js', 'frontend/index-page.js']) {
+    assert(!/otification/.test(fs.readFileSync(file, 'utf8')), `${file} không còn mã thông báo`);
+}
+assert(adminHtml.includes('js/admin_panel.js?v=203.14'));
+assert(employeeHtml.includes('js/admin_panel.js?v=203.14'));
 assert(!adminHtml.includes('id="reviewFolderTree"'));
 assert(employeeHtml.includes('id="reviewFolderTree"'));
 assert(!adminHtml.includes('id="newUserCanReview"'));

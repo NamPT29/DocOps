@@ -204,11 +204,6 @@ function resetVisualUi() {
     if (errorThresholdInput) errorThresholdInput.value = '5';
 }
 
-function clearCheckboxes(panelId) {
-    const el = document.getElementById(panelId);
-    if (el) el.querySelectorAll('input[type=checkbox]').forEach(cb => cb.checked = false);
-}
-
 function getFieldName(colIdx) {
     const f = templateFields.find(x => x.col == colIdx);
     return f ? f.label : `[Cột ${colIdx}]`;

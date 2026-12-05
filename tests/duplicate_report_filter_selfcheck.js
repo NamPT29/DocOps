@@ -13,17 +13,12 @@ assert(employeeHtml.includes('id="filterReviewDuplicates"'));
 const calls = [];
 const elements = {
     filterReviewDuplicates: { checked: true },
-    filterCompletedDuplicates: { checked: true },
-    filterReviewTemplateId: { value: '' },
     filterTemplateId: { value: '', options: [{}, {}] },
-    filterStartDate: { value: '' },
-    filterEndDate: { value: '' },
     reviewTableBody: { innerHTML: '' },
     submissionsTableBody: { innerHTML: '' },
     reviewSubmissionsPagination: { innerHTML: '', appendChild() {} },
     submissionsPagination: { innerHTML: '', appendChild() {} },
     selectedReviewFolderTitle: { textContent: '' },
-    selectedCompletedFolderTitle: { textContent: '' },
     reviewFolderTree: { innerHTML: '', appendChild() {} },
     completedFolderTree: { innerHTML: '', appendChild() {} },
 };
@@ -78,7 +73,11 @@ vm.runInContext(source, sandbox, { filename: 'frontend/js/admin_panel.js' });
         '/api/submissions',
     ].includes(url.pathname));
     assert.equal(relevant.length, 4);
-    relevant.forEach(url => assert.equal(url.searchParams.get('duplicate_only'), 'true'));
+    // Lọc trùng chỉ có ở tab kiểm tra của nhân viên (filterReviewDuplicates); tab hoàn chỉnh không có ô lọc trùng.
+    const isReview = url => url.pathname.startsWith('/api/review-folder');
+    relevant.filter(isReview).forEach(url => assert.equal(url.searchParams.get('duplicate_only'), 'true'));
+    relevant.filter(url => !isReview(url)).forEach(url => assert.equal(url.searchParams.get('duplicate_only'), null));
+    assert.equal(relevant.filter(isReview).length, 2);
     console.log('Duplicate report filter UI self-check: OK');
 })().catch(error => {
     console.error(error);

@@ -69,9 +69,6 @@ class ProjectWorkspaceRepository:
             ProjectDocumentAsset.id,
         ).all()
 
-    def get_document(self, document_id):
-        return self.session.get(AssignedDocument, document_id)
-
     def documents_by_ids(self, document_ids):
         if not document_ids:
             return {}

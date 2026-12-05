@@ -318,8 +318,8 @@ function open(pdf) {
     // Phiên bản script đã nâng trong cả hai trang
     for (const page of ['frontend/index.html', 'frontend/admin.html']) {
         const html = fs.readFileSync(page, 'utf8');
-        assert(html.includes('js/form_renderer.js?v=101.05'), `${page}: form_renderer.js phải là v101.05`);
-        assert(html.includes('js/submission.js?v=100.10'), `${page}: submission.js phải là v100.10`);
+        assert(html.includes('js/form_renderer.js?v=101.06'), `${page}: form_renderer.js phải là v101.06`);
+        assert(html.includes('js/submission.js?v=100.11'), `${page}: submission.js phải là v100.11`);
     }
     console.log('Cover scope self-check: OK');
 })().catch(error => {

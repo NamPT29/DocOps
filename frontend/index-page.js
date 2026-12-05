@@ -33,7 +33,6 @@
     }
 
     const clickActions = Object.freeze({
-        loadNotifications: () => loadNotifications(),
         doLogout: () => doLogout(),
         fetchSubmissions: () => fetchSubmissions(),
         fetchReviewSubmissions: () => fetchReviewSubmissions(),
@@ -51,7 +50,6 @@
         clearSubmissionSelection: () => clearSubmissionSelection(),
         bulkSubmitSelectedSubmissions: () => bulkSubmitSelectedSubmissions(),
         bulkDeleteSelectedSubmissions: () => bulkDeleteSelectedSubmissions(),
-        markAllNotificationsRead: () => markAllNotificationsRead(),
     });
 
     const changeActions = Object.freeze({

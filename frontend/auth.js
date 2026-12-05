@@ -263,7 +263,6 @@ function checkAuth() {
 
 async function handlePostAuthInit() {
     if (!(await refreshCurrentUserProfile())) return;
-    await loadNotifications();
     configureCapabilityUI();
     const hasCheckId = new URLSearchParams(window.location.search).has('check_id');
     if (
@@ -280,79 +279,6 @@ async function handlePostAuthInit() {
     if (!currentUserCanInput() && currentUserCanReview() && !hasCheckId) {
         await fetchReviewSubmissions();
     }
-}
-
-let notificationItems = [];
-
-async function loadNotifications() {
-    const data = await apiCall('/api/notifications', {}, 'Không thể tải thông báo');
-    if (!data) return;
-    notificationItems = data.data || [];
-    const badge = document.getElementById('notificationBadge');
-    if (badge) {
-        badge.textContent = data.unread_count > 99 ? '99+' : String(data.unread_count || '');
-        badge.classList.toggle('d-none', !data.unread_count);
-    }
-    const list = document.getElementById('notificationList');
-    if (!list) return;
-    if (!notificationItems.length) {
-        list.innerHTML = '<div class="text-center text-muted py-4">Chưa có thông báo.</div>';
-        return;
-    }
-    list.innerHTML = notificationItems.map(item => `
-        <button type="button" class="list-group-item list-group-item-action ${item.read_at ? '' : 'fw-semibold bg-light'}" data-auth-action="mark-notification-read" data-notification-id="${Number(item.id)}">
-            <div class="d-flex justify-content-between gap-2"><span>${escapeHTML(item.title)}</span><small class="text-muted text-nowrap">${formatNotificationDate(item.created_at)}</small></div>
-            <div class="small text-muted mt-1 text-start">${escapeHTML(item.message).replace(/\n/g, '<br>')}</div>
-        </button>
-    `).join('');
-}
-
-function formatNotificationDate(value) {
-    if (!value) return '';
-    const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? '' : date.toLocaleString('vi-VN');
-}
-
-async function markNotificationRead(notificationId) {
-    const data = await apiCall(`/api/notifications/${Number(notificationId)}/read`, { method: 'POST' });
-    if (data) await loadNotifications();
-}
-
-async function markAllNotificationsRead() {
-    const data = await apiCall('/api/notifications/read-all', { method: 'POST' });
-    if (data) await loadNotifications();
-}
-
-async function loadNotificationRecipients() {
-    const data = await apiCall('/api/users');
-    const container = document.getElementById('notificationRecipients');
-    if (!data || !container) return;
-    container.innerHTML = data.data.map(user => `
-        <label class="list-group-item d-flex align-items-center gap-2">
-            <input class="form-check-input notification-recipient" type="checkbox" value="${Number(user.id)}">
-            <span>${escapeHTML(user.username)}${user.role === 'admin' ? ' <span class="badge bg-danger">Admin</span>' : ''}</span>
-        </label>
-    `).join('');
-}
-
-async function sendNotification() {
-    const title = document.getElementById('notificationTitle')?.value.trim();
-    const message = document.getElementById('notificationMessage')?.value.trim();
-    const recipientUserIds = [...document.querySelectorAll('.notification-recipient:checked')].map(input => Number(input.value));
-    if (!title || !message || !recipientUserIds.length) {
-        alert('Vui lòng nhập tiêu đề, nội dung và chọn ít nhất một người nhận.');
-        return;
-    }
-    const data = await apiCall('/api/notifications', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title, message, recipient_user_ids: recipientUserIds }),
-    });
-    if (!data) return;
-    document.getElementById('notificationTitle').value = '';
-    document.getElementById('notificationMessage').value = '';
-    document.querySelectorAll('.notification-recipient').forEach(input => { input.checked = false; });
-    alert(`Đã gửi thông báo đến ${data.recipient_count} người.`);
 }
 
 async function doLogin() {
@@ -1166,95 +1092,6 @@ async function revokeUserSessions(userId, username) {
     alert(`Đã giải phóng ${Number(data.revoked_sessions) || 0} phiên đăng nhập.`);
 }
 
-function setExportAllStatus(message, isError = false) {
-    const status = document.getElementById('exportAllStatus');
-    if (!status) return;
-    status.textContent = message || '';
-    status.className = `small ${isError ? 'text-danger' : 'text-muted'}`;
-}
-
-async function exportAllReportsAsJob(params, templateId) {
-    const button = document.getElementById('exportAllBtn');
-    if (button) button.disabled = true;
-    setExportAllStatus('Đang khởi tạo tác vụ xuất...');
-    try {
-        const createResponse = await authFetch(`/api/export-jobs?${params.toString()}`, {
-            method: 'POST',
-        });
-        if (!createResponse) return;
-        const createData = await createResponse.json().catch(() => ({}));
-        if (!createResponse.ok) {
-            throw new Error(formatApiErrorDetail(createData.detail || createData.message));
-        }
-        const jobId = createData.job && createData.job.job_id;
-        if (!jobId) throw new Error('Máy chủ không trả về mã tác vụ xuất');
-
-        const deadline = Date.now() + 60 * 60 * 1000;
-        while (Date.now() < deadline) {
-            await new Promise(resolve => setTimeout(resolve, 2000));
-            const statusResponse = await authFetch(`/api/export-jobs/${jobId}`, { cache: 'no-store' });
-            if (!statusResponse) return;
-            const statusData = await statusResponse.json().catch(() => ({}));
-            if (!statusResponse.ok) {
-                throw new Error(formatApiErrorDetail(statusData.detail || statusData.message));
-            }
-            const job = statusData.job || {};
-            setExportAllStatus(job.message || 'Đang tạo file Excel...');
-            if (job.state === 'error') throw new Error(job.message || 'Tác vụ xuất thất bại');
-            if (job.state !== 'completed') continue;
-
-            const downloadResponse = await authFetch(`/api/export-jobs/${jobId}/download`);
-            if (!downloadResponse) return;
-            if (!downloadResponse.ok) {
-                const errorData = await downloadResponse.json().catch(() => ({}));
-                throw new Error(formatApiErrorDetail(errorData.detail || errorData.message));
-            }
-            await downloadExportResponse(
-                downloadResponse,
-                job.filename || `BaoCao_TatCa_${templateId}.xlsx`,
-            );
-            setExportAllStatus(`Đã tải ${Number(job.rows_total || 0).toLocaleString('vi-VN')} báo cáo.`);
-            return;
-        }
-        throw new Error('Tác vụ xuất quá 60 phút chưa hoàn tất');
-    } catch (error) {
-        setExportAllStatus(error.message, true);
-        alert(`Lỗi xuất báo cáo: ${error.message}`);
-    } finally {
-        if (button) button.disabled = false;
-    }
-}
-
-async function exportExcelByTemplate(includePendingReview = false) {
-    const tid = document.getElementById('filterTemplateId').value;
-    if (!tid) return alert("Vui lòng chọn 1 biểu mẫu để xuất toàn bộ hồ sơ!");
-    const params = new URLSearchParams({ template_id: tid });
-    const startDate = document.getElementById('filterStartDate');
-    const endDate = document.getElementById('filterEndDate');
-    if (includePendingReview) {
-        params.set('include_pending_review', 'true');
-        return exportAllReportsAsJob(params, tid);
-    } else {
-        if (startDate && startDate.value) params.set('start_date', startDate.value);
-        if (endDate && endDate.value) params.set('end_date', endDate.value);
-    }
-    
-    // We can do a fetch but since it's downloading a file, we can just redirect to the download URL
-    // since the API is protected by tokens, it's better to fetch and create a blob URL
-    try {
-        const res = await authFetch(`/api/export?${params.toString()}`);
-        if (!res) return;
-        if (!res.ok) {
-            const data = await res.json();
-            return alert("Lỗi: " + formatApiErrorDetail(data.detail || data.message));
-        }
-        
-        await downloadExportResponse(res, `BaoCao_${tid}.xlsx`);
-    } catch (e) {
-        alert("Lỗi xuất báo cáo: " + e.message);
-    }
-}
-
 // ---------------- USER LOGIC ----------------
 async function populateTemplateDropdown() {
     const data = await apiCall('/api/templates');
@@ -1294,7 +1131,6 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 const AUTH_GENERATED_ACTIONS = Object.freeze({
-    'mark-notification-read': trigger => markNotificationRead(Number(trigger.dataset.notificationId)),
     'delete-user': trigger => deleteUser(Number(trigger.dataset.userId)),
     'change-user-password': trigger => openChangePasswordModal(Number(trigger.dataset.userId), trigger.dataset.username),
     'edit-user': trigger => openEditUserModal(Number(trigger.dataset.userId)),

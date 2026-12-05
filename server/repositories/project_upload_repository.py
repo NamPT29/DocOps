@@ -72,17 +72,6 @@ class ProjectUploadRepository:
             .all()
         )
 
-    def count_session_files_by_status(self, session_id, status):
-        return (
-            self.session.query(func.count(ProjectUploadFile.id))
-            .filter(
-                ProjectUploadFile.session_id == session_id,
-                ProjectUploadFile.status == status,
-            )
-            .scalar()
-            or 0
-        )
-
     def list_open_sessions_with_latest_file_activity(self):
         return (
             self.session.query(

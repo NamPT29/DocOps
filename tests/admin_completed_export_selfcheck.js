@@ -27,7 +27,7 @@ const sandbox = {
     document: {
         getElementById(id) {
             if (id === 'filterTemplateId') return filterTemplateId;
-            if (id === 'filterStartDate' || id === 'filterEndDate') return { value: '' };
+            if (id === 'filterStartDate' || id === 'filterEndDate') return { value: '2020-01-01' };
             if (id === 'submissionsTableBody') return submissionsTableBody;
             if (id === 'submissionsPagination') return submissionsPagination;
             if (id === 'selectedCompletedFolderTitle') return selectedCompletedFolderTitle;
@@ -100,11 +100,12 @@ vm.runInContext(
     assert.equal(secondUrl.searchParams.get('page_size'), '20');
 
     const authSource = fs.readFileSync('frontend/auth.js', 'utf8');
-    assert(authSource.includes('formatApiErrorDetail(data.detail || data.message)'));
-    assert(!authSource.includes('folder_path: folderPath'));
-    assert(authSource.includes('new URLSearchParams({ template_id: tid })'));
-    assert(authSource.includes('start_date'));
-    assert(authSource.includes('end_date'));
+    // R2: hàm xuất toàn bộ theo biểu mẫu (không có nút nào gọi) đã xóa; xuất Excel đi theo dự án (project_reports.js).
+    for (const removed of ['exportExcelByTemplate', 'exportAllReportsAsJob', 'setExportAllStatus']) {
+        assert(!authSource.includes(removed), `auth.js không còn ${removed}`);
+    }
+    // Bộ lọc ngày và tiêu đề thư mục hoàn chỉnh không còn trên trang nào: không đọc, không gửi.
+    assert(!firstUrl.searchParams.has('start_date') && !firstUrl.searchParams.has('end_date'));
     console.log('Admin completed export self-check: OK');
 })().catch(error => {
     console.error(error);

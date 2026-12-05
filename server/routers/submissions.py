@@ -3,18 +3,13 @@ import logging
 import os
 import json
 from typing import Literal, Optional
-from urllib.parse import quote
 from fastapi import APIRouter, Depends, BackgroundTasks, Header
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
-from datetime import timedelta, datetime, timezone
+from datetime import datetime, timezone
 from server.database import get_db
-from server.models import (
-    Submission,
-    SubmissionReviewAssignment,
-    AssignedDocument,
-)
+from server.models import Submission
 from server.routers.auth import (
     get_current_user,
     get_admin_user,
@@ -28,16 +23,12 @@ from server.repositories import (
     ReviewRepository,
     SubmissionRepository,
     SubmissionViewRepository,
-    TemplateRepository,
 )
 from server.repositories.project_reporting_repository import ProjectReportingRepository
 from server.repositories.submission_view_repository import (
     VIEWER_PRESENCE_TIMEOUT_SECONDS,
 )
-from server.services.submission_metadata_service import (
-    apply_submission_metadata,
-)
-from server.services.submission_service import COMPLETED_WITHOUT_FOLDER, SubmissionService, _load_submission_document_metadata
+from server.services.submission_service import SubmissionService, _load_submission_document_metadata
 from server.services.handover_lock_service import ensure_document_editable, ensure_submission_editable
 from server.services.project_workspace_service import project_names_for_folders
 from server.services.submission_helpers import create_document_file_response
@@ -1258,7 +1249,6 @@ def api_get_pdf_file(
     document = document_repository.get_by_uuid(safe_filename)
     if not document:
         raise HTTPException(status_code=404, detail="File không tồn tại")
-    original_filename = document.original_filename
 
     if current_user["role"] != "admin":
         # A document can be reviewed by a user who is not its input/owner

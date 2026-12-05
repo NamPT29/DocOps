@@ -93,24 +93,6 @@ function buildFolderTreeNodes(folders) {
     };
     return [...nodes.values()].sort(compare);
 }
-
-function generatePaginationHTML(pagination, onPageClickFnName) {
-    if (pagination.total_pages <= 1) return '';
-    let html = `<nav><ul class="pagination pagination-sm justify-content-end mb-0">`;
-    html += `<li class="page-item ${pagination.page === 1 ? 'disabled' : ''}">
-                <a class="page-link" href="#" data-admin-generated-action="paginate" data-page-function="${escapeHTML(onPageClickFnName)}" data-page="${pagination.page - 1}">Trước</a>
-             </li>`;
-    for (let i = 1; i <= pagination.total_pages; i++) {
-        html += `<li class="page-item ${pagination.page === i ? 'active' : ''}">
-                    <a class="page-link" href="#" data-admin-generated-action="paginate" data-page-function="${escapeHTML(onPageClickFnName)}" data-page="${i}">${i}</a>
-                 </li>`;
-    }
-    html += `<li class="page-item ${pagination.page === pagination.total_pages ? 'disabled' : ''}">
-                <a class="page-link" href="#" data-admin-generated-action="paginate" data-page-function="${escapeHTML(onPageClickFnName)}" data-page="${pagination.page + 1}">Sau</a>
-             </li>`;
-    html += `</ul></nav>`;
-    return html;
-}
 // -----------------
 
 let submissionsCurrentPage = 1;
@@ -337,16 +319,6 @@ async function fetchSubmissions(page = 1) {
         url.searchParams.append('template_id', window.activeTemplateId);
     }
 
-    const startDate = document.getElementById('filterStartDate');
-    if (startDate && startDate.value) {
-        url.searchParams.append('start_date', startDate.value);
-    }
-
-    const endDate = document.getElementById('filterEndDate');
-    if (endDate && endDate.value) {
-        url.searchParams.append('end_date', endDate.value);
-    }
-
     const res = await apiCall(url.toString());
     if (!res) return;
 
@@ -530,8 +502,6 @@ let completedFolderCache = [];
 async function fetchReviewSubmissions(resetPage = true) {
     if (resetPage) reviewSubmissionsCurrentPage = 1;
     let url = new URL('/api/review-folders', window.location.origin);
-    const filterTid = document.getElementById('filterReviewTemplateId');
-    if (filterTid && filterTid.value) url.searchParams.append('template_id', filterTid.value);
     const duplicateFilter = document.getElementById('filterReviewDuplicates');
     if (duplicateFilter && duplicateFilter.checked) url.searchParams.set('duplicate_only', 'true');
     const res = await apiCall(url.toString());
@@ -595,8 +565,6 @@ async function selectReviewFolder(folderPath, page = 1, rerenderTree = true) {
     url.searchParams.set('folder_path', folderPath);
     url.searchParams.set('page', reviewSubmissionsCurrentPage);
     url.searchParams.set('page_size', submissionsPageSize);
-    const filterTid = document.getElementById('filterReviewTemplateId');
-    if (filterTid && filterTid.value) url.searchParams.set('template_id', filterTid.value);
     const duplicateFilter = document.getElementById('filterReviewDuplicates');
     if (duplicateFilter && duplicateFilter.checked) url.searchParams.set('duplicate_only', 'true');
     const res = await apiCall(url.toString());
@@ -617,15 +585,9 @@ async function fetchCompletedSubmissions(page = 1, refreshFolders = Number(page)
         await populateTemplatesDropdown('filterTemplateId', true);
     }
 
-    const startDate = document.getElementById('filterStartDate');
-    const endDate = document.getElementById('filterEndDate');
-    const duplicateFilter = document.getElementById('filterCompletedDuplicates');
     if (refreshFolders) {
         const folderUrl = new URL('/api/completed-folders', window.location.origin);
         if (filterTid && filterTid.value) folderUrl.searchParams.set('template_id', filterTid.value);
-        if (startDate && startDate.value) folderUrl.searchParams.set('start_date', startDate.value);
-        if (endDate && endDate.value) folderUrl.searchParams.set('end_date', endDate.value);
-        if (duplicateFilter && duplicateFilter.checked) folderUrl.searchParams.set('duplicate_only', 'true');
         const folderResponse = await apiCall(folderUrl.toString());
         if (!folderResponse) return;
         completedFolderCache = Array.isArray(folderResponse.data) ? folderResponse.data : [];
@@ -635,22 +597,12 @@ async function fetchCompletedSubmissions(page = 1, refreshFolders = Number(page)
         renderCompletedFolderTree(completedFolderCache);
     }
 
-    const title = document.getElementById('selectedCompletedFolderTitle');
     const tbody = document.getElementById('submissionsTableBody');
     const pagination = document.getElementById('submissionsPagination');
     if (!activeCompletedFolderPath) {
-        if (title) title.textContent = 'Chọn một folder để xem hồ sơ hoàn thành';
         if (tbody) tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-4">Chưa có hồ sơ hoàn chỉnh theo bộ lọc hiện tại.</td></tr>';
         if (pagination) pagination.innerHTML = '';
         return;
-    }
-    const activeFolder = completedFolderCache.find(
-        folder => folder.folder_path === activeCompletedFolderPath
-    );
-    if (title) {
-        title.textContent = activeFolder?.folder_name === 'Chưa xác định folder'
-            ? activeFolder.folder_name
-            : folderDisplayPath(activeFolder || { folder_path: activeCompletedFolderPath });
     }
     if (tbody) tbody.innerHTML = `
         <tr class="skeleton-table-row">
@@ -678,9 +630,6 @@ async function fetchCompletedSubmissions(page = 1, refreshFolders = Number(page)
     url.searchParams.set('page', completedSubmissionsCurrentPage);
     url.searchParams.set('page_size', submissionsPageSize);
     if (filterTid && filterTid.value) url.searchParams.set('template_id', filterTid.value);
-    if (startDate && startDate.value) url.searchParams.set('start_date', startDate.value);
-    if (endDate && endDate.value) url.searchParams.set('end_date', endDate.value);
-    if (duplicateFilter && duplicateFilter.checked) url.searchParams.set('duplicate_only', 'true');
     const res = await apiCall(url.toString());
     if (!res) return;
     renderAdminSubmissionsTable(res.data, 'submissionsTableBody', false, res.pagination);

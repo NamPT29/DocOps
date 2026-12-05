@@ -229,22 +229,6 @@ function getConfiguredRequiredCols(config = window.activeTemplateConfig || {}) {
     );
 }
 
-function validateRequiredFields(showMessage = true) {
-    const missing = [];
-    getConfiguredRequiredCols().forEach(col => {
-        const input = document.getElementById(`col_${col - 1}`);
-        if (!input) return;
-        const isMissing = !String(input.value || '').trim();
-        input.classList.toggle('is-invalid', isMissing);
-        if (isMissing) missing.push(input);
-    });
-    if (missing.length && showMessage) {
-        missing[0].focus();
-        alert(`Vui lòng nhập ${missing.length} trường bắt buộc trước khi lưu hồ sơ.`);
-    }
-    return missing.length === 0;
-}
-
 let debounceTimer;
 async function debounceProcessField(fieldName, value, callback) {
     clearTimeout(debounceTimer);
@@ -389,8 +373,6 @@ function renderForm(schema, config = {}) {
 
     const loading = document.getElementById('loading');
     if (loading) loading.style.display = 'none';
-    const appTabs = document.getElementById('appTabs');
-    if (appTabs) appTabs.style.display = 'flex';
     if (dataForm) dataForm.style.display = 'block';
     initCoverStateForActiveFile();
     if (window.EmployeeOcr) window.EmployeeOcr.formReady();

@@ -1,30 +1,5 @@
 /* global currentEditingId:writable, isEditingFromList:writable, iframeCurrentIndex:writable */
 
-function removeLinkedPdfFromQueue(queueIndex) {
-    if (!Number.isInteger(queueIndex) || queueIndex < 0 || queueIndex >= uploadedFilesQueue.length) return;
-
-    uploadedFilesQueue.splice(queueIndex, 1);
-    saveQueueState();
-    renderFileQueue();
-
-    if (uploadedFilesQueue.length > 0) {
-        const nextIndex = queueIndex < uploadedFilesQueue.length ? queueIndex : 0;
-        selectFileFromQueue(nextIndex, { allowSubmissionNavigation: false });
-        return;
-    }
-
-    iframeCurrentIndex = -1;
-    const placeholder = document.getElementById('pdfPlaceholder');
-    const iframe = document.getElementById('pdfIframe');
-    if (placeholder) {
-        placeholder.style.display = 'block';
-        placeholder.innerHTML = 'Đã hoàn thành toàn bộ tài liệu!';
-    }
-    if (iframe) iframe.style.display = 'none';
-    window.pdfLinkState.setLinked(false);
-    updatePdfLinkUI();
-}
-
 function setSubmissionModeButtons(canSubmit = false, isResubmission = false) {
     const draftContainer = document.getElementById('draftButtonContainer');
     const submitContainer = document.getElementById('submitButtonContainer');

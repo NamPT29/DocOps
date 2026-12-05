@@ -84,19 +84,13 @@ vm.runInContext(`
     assert.equal(queueRendered, 1);
     assert.equal(selectedIndex, null, 'Thoát Xem/Sửa không được tự thêm PDF hồ sơ vào queue');
 
-    sandbox.uploadedFilesQueue = [{ name: 'cuoi-cung.pdf', uuid: 'uuid-cuoi-cung.pdf' }];
-    sandbox.iframeCurrentIndex = 0;
-    sandbox.window.pdfLinkState.setLinked(true);
-    vm.runInContext('removeLinkedPdfFromQueue(0)', sandbox);
-    assert.equal(sandbox.uploadedFilesQueue.length, 0);
-    assert.equal(sandbox.iframeCurrentIndex, -1);
-    assert.equal(elements.pdfPlaceholder.style.display, 'block');
-    assert.equal(elements.pdfIframe.style.display, 'none');
+    // R2: removeLinkedPdfFromQueue không ai gọi (tệp vừa nhập được giữ trong queue, đánh dấu completed) nên đã xóa.
+    assert.equal(typeof sandbox.removeLinkedPdfFromQueue, 'undefined');
 
     const employeeHtml = fs.readFileSync('frontend/index.html', 'utf8');
     const adminHtml = fs.readFileSync('frontend/admin.html', 'utf8');
-    assert(employeeHtml.includes('js/submission.js?v=100.10'));
-    assert(adminHtml.includes('js/submission.js?v=100.10'));
+    assert(employeeHtml.includes('js/submission.js?v=100.11'));
+    assert(adminHtml.includes('js/submission.js?v=100.11'));
     console.log('Submission queue after save self-check: OK');
 })().catch(error => {
     console.error(error);

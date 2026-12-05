@@ -130,11 +130,11 @@ const menuButton = (row, label) => walk(detailOf(row)).find(node => node.tagName
     assert.equal(formatter([{ loc: ['body', 'x'], msg: 'Thiếu' }]), 'x: Thiếu');
     assert.equal(formatter('Lỗi chuỗi'), 'Lỗi chuỗi');
     for (const page of ['frontend/admin.html', 'frontend/index.html']) {
-        assert(fs.readFileSync(page, 'utf8').includes('auth.js?v=102.09'), `${page} nạp auth.js?v=102.09`);
+        assert(fs.readFileSync(page, 'utf8').includes('auth.js?v=102.10'), `${page} nạp auth.js?v=102.10`);
     }
 
     assert(fs.readFileSync('frontend/admin.html', 'utf8').includes('js/project_reports.js?v=1.08'));
-    assert(fs.readFileSync('frontend/admin.html', 'utf8').includes('js/project_management.js?v=2.27'));
+    assert(fs.readFileSync('frontend/admin.html', 'utf8').includes('js/project_management.js?v=2.28'));
     console.log('Handover lock self-check: OK');
 })().catch(error => {
     console.error(error);

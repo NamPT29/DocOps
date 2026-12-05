@@ -11,7 +11,7 @@ const adminPanel = fs.readFileSync('frontend/js/admin_panel.js', 'utf8');
 
 // The admin page links to the input page in input mode (plain link, CSP-safe).
 assert.match(adminHtml, /<a href="index\.html\?mode=input" id="adminInputModeLink"[^>]*>/);
-assert.match(indexHtml, /src="index-page\.js\?v=1\.04"/);
+assert.match(indexHtml, /src="index-page\.js\?v=1\.05"/);
 // Input pickers list every account, admins included.
 assert.doesNotMatch(management, /role !== 'admin'/, 'Admins must not be filtered out of input pickers.');
 assert.match(management, /renderProjectUserOptions\('projectInputUsers', users, 'input'\)/);

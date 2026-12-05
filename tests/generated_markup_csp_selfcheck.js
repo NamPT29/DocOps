@@ -15,7 +15,6 @@ for (const [name, source] of Object.entries(sources)) {
 }
 
 for (const preservedCall of [
-    'markNotificationRead(Number(trigger.dataset.notificationId))',
     'openChangePasswordModal(Number(trigger.dataset.userId), trigger.dataset.username)',
     'openConfigModal(Number(trigger.dataset.templateId), decodeURIComponent(trigger.dataset.templateName))',
     'toggleSubmissionSelection(Number(trigger.dataset.submissionId), trigger.checked)',

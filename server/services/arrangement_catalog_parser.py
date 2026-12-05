@@ -481,16 +481,6 @@ def box_identity_of_case_key(case_key) -> tuple[int | None, int] | None:
     return year, number
 
 
-def box_number_of_case_key(case_key) -> int | None:
-    identity = box_identity_of_case_key(case_key)
-    return identity[1] if identity else None
-
-
-def box_year_of_case_key(case_key) -> int | None:
-    identity = box_identity_of_case_key(case_key)
-    return identity[0] if identity else None
-
-
 def catalog_case_level_problem(case_level) -> str | None:
     if isinstance(case_level, int) and case_level >= 2:
         return None

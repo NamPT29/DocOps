@@ -78,15 +78,6 @@ def previous_enabled(stage_key, enabled_keys):
     return None
 
 
-def next_enabled(stage_key, enabled_keys):
-    keys = ordered_enabled(enabled_keys)
-    if stage_key in keys:
-        index = keys.index(stage_key)
-        if index + 1 < len(keys):
-            return keys[index + 1]
-    return None
-
-
 def is_available(stage_key, statuses, enabled_keys):
     """A stage can be worked once the previous enabled stage is done."""
     if stage_key not in enabled_keys:

@@ -243,11 +243,6 @@ def test_chunk_upload_does_not_lock_or_count_the_shared_session(database, monkey
         "lock_session",
         unexpected_shared_session_operation,
     )
-    monkeypatch.setattr(
-        ProjectUploadRepository,
-        "count_session_files_by_status",
-        unexpected_shared_session_operation,
-    )
 
     result = write_upload_chunk(
         db,

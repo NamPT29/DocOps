@@ -429,11 +429,6 @@ function renderProjectMemberEditor(containerId, users, selectedUserIds, classNam
     });
 }
 
-// V2: "Người tham gia" nằm trong hộp thoại Cài đặt dự án (tab Người tham gia).
-function openProjectMembers(projectId) {
-    return openProjectPolicy(projectId, 'members');
-}
-
 function fillProjectMembersEditor(project) {
     document.getElementById('projectMembersProjectId').value = String(project.id);
     renderProjectMemberEditor(

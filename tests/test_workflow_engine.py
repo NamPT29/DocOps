@@ -14,7 +14,6 @@ def test_availability_follows_enabled_order_and_skips_disabled_stages():
     enabled = ["data_entry", "normalization", "handover"]
     assert engine.previous_enabled("normalization", enabled) == "data_entry"
     assert engine.previous_enabled("data_entry", enabled) is None
-    assert engine.next_enabled("normalization", enabled) == "handover"
     assert not engine.is_available("handover", {}, ["normalization"])  # bước chưa bật
 
 

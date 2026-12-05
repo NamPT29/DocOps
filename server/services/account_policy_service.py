@@ -38,10 +38,6 @@ def account_type_of(user) -> str:
     return CTV if getattr(user, "account_type", None) == CTV else STAFF
 
 
-def role_labels(account_types) -> str:
-    return ", ".join(ACCOUNT_TYPE_LABELS[item] for item in account_types)
-
-
 def is_expired(user, today: date | None = None) -> bool:
     """A CTV may work through the whole ``expires_on`` day (Vietnam time)."""
     if account_type_of(user) != CTV:
