@@ -69,8 +69,28 @@ def test_seed_builds_core_and_locked_handover_projects(tmp_path):
         "select s.status from submissions s join project_document_assets a "
         "on a.assigned_document_id = s.assigned_document_id where a.project_id = ?", (handover_id,))}
     assert statuses == {"completed"}
+    # Số hồ sơ đánh liên tục trong năm (mã hồ sơ không có số hộp, QC-03): không trùng mã khi chuẩn hóa/đóng gói.
+    numbers = [row[0] for row in db.execute(
+        "select dossier_number from arrangement_dossiers where project_id = ? order by box_number, dossier_number",
+        (core_id,))]
+    assert numbers == list(range(1, 9))
     db.close()
     assert "core_project" in json.dumps(result.stdout) or "Đã dựng" in result.stdout
+
+    # Bộ tải lên dựng sẵn: thư mục <Năm>/<Hộp>/<Hồ sơ> khớp mục lục kèm theo, và bộ cập nhật PDF cho hộp 1 dự án lõi.
+    from openpyxl import load_workbook
+
+    kit = root / "bo_tai_len"
+    folders = {pdf.parent.relative_to(kit / "PHONG_DEMO").as_posix() for pdf in (kit / "PHONG_DEMO").rglob("*.pdf")}
+    sheet = load_workbook(kit / "muc_luc_PHONG_DEMO.xlsx").active
+    header = [cell.value for cell in sheet[1]]
+    rows = [dict(zip(header, values)) for values in sheet.iter_rows(min_row=2, values_only=True)]
+    assert folders == {f"{row['Năm']}/{row['Hộp số']}/{row['Hồ sơ số']}" for row in rows}
+    assert [row["Hồ sơ số"] for row in rows] == [1, 2, 3]
+    update = {pdf.parent.relative_to(kit / "DEMO_LOI").as_posix() for pdf in (kit / "DEMO_LOI").rglob("*.pdf")}
+    assert update == {"2020/1/1", "2020/1/2", "2020/1/3"}
+    assert (kit / "HUONG_DAN.txt").is_file()
+    assert "bo_tai_len" in result.stdout
 
 
 def test_seed_refuses_a_non_empty_directory(tmp_path):

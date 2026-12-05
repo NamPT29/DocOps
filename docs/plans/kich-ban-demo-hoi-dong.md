@@ -11,7 +11,7 @@ Quy ước thư mục (đổi ổ đĩa tùy máy):
 |---|---|
 | `D:\DocOps` | Mã nguồn (nhánh `main`) |
 | `D:\DocOpsDemo\csdl` | Dữ liệu demo do script dựng (CSDL SQLite, kho PDF, thư mục bàn giao) |
-| `D:\DocOpsDemo\bo_A` | Bộ A: PDF giả lập do script tạo, kèm mục lục |
+| `D:\DocOpsDemo\csdl\bo_tai_len` | Bộ A: PDF giả lập tiếng Việt kèm mục lục, script dựng sẵn để tải lên khi demo |
 | `D:\DocOpsDemo\bo_B` | Bộ B: tài liệu giống thật có sẵn trên máy, kèm mục lục |
 
 ### A1. Mã nguồn và thư viện
@@ -33,19 +33,7 @@ python -c "import tesserocr; print(tesserocr.get_languages())"
 Nếu lệnh trên lỗi thì nút "Gợi ý thông tin văn bản" sẽ báo máy chủ chưa cài OCR (mã 503); phần khác vẫn chạy.
 Khi đó demo nhập tay và nói OCR bằng số đo ở `docs/ket-qua-ocr.md` (23/30 văn bản đúng cả 5 trường).
 
-### A2. Biểu mẫu nhập liệu (bắt buộc, do lỗi đã biết)
-
-Một số chỗ trong máy chủ đọc biểu mẫu ở `D:\DocOps\templates\` chứ không đọc thư mục dữ liệu demo.
-Thiếu file này thì bước Kiểm duyệt báo lỗi "Không thể tự nhận diện biểu mẫu Excel". Chép một lần:
-
-```
-mkdir D:\DocOps\templates
-copy D:\DocOps\docs\standards\Mau_Ho_So_Van_Ban.xlsx D:\DocOps\templates\
-```
-
-(`templates\` nằm trong .gitignore nên không ảnh hưởng Git.)
-
-### A3. Dữ liệu demo dựng sẵn (bộ A, phần 1)
+### A2. Dữ liệu demo dựng sẵn
 
 ```
 cd D:\DocOps
@@ -56,7 +44,10 @@ Nhập một mật khẩu từ 12 ký tự, dùng chung cho 3 tài khoản: `adm
 `nvb` (Nhân viên B, người kiểm tra). Script dựng 2 dự án:
 
 - **DEMO – Đã bàn giao**: 1 hộp đã đi hết 4 bước, đã đóng gói và khóa. Dùng để cho xem kết quả cuối.
-- **DEMO – Phần lõi**: hộp 1, 2 có mục lục, chưa có PDF; hộp 3 đã có PDF và đã giao cho Nhân viên A.
+- **DEMO – Phần lõi**: hộp 1 (hồ sơ 1–3), hộp 2 (hồ sơ 4–6) có mục lục, chưa có PDF; hộp 3 (hồ sơ 7–8) đã có PDF
+  và đã giao cho Nhân viên A. Số hồ sơ đánh liên tục trong năm nên đóng gói được trọn dự án.
+
+Script dựng luôn bộ file tải lên (bộ A) trong `D:\DocOpsDemo\csdl\bo_tai_len`, xem mục A3.
 
 `seed` chỉ chạy trên thư mục mới. Muốn làm lại từ đầu thì dùng thư mục khác (ví dụ `D:\DocOpsDemo\csdl2`).
 
@@ -68,37 +59,27 @@ python scripts\demo_data.py serve D:\DocOpsDemo\csdl
 
 Mở `http://127.0.0.1:8000`.
 
-### A4. Bộ A, phần 2: PDF giả lập tiếng Việt để OCR
+### A3. Bộ A: bộ file tải lên dựng sẵn
 
-PDF trong dữ liệu dựng sẵn chỉ là chữ không dấu, OCR gợi ý kém. Tạo PDF ảnh văn bản hành chính giả lập (có đáp án):
-
-```
-python scripts\make_ocr_samples.py --out D:\DocOpsDemo\ocr --count 10 --seed 3
-```
-
-Xếp vào cấu trúc `<Thư mục gốc>\<Năm>\<Hộp>\<Hồ sơ>\*.pdf` (QC-16), ví dụ:
+Không phải xếp tay. Lệnh `seed` ở A2 tạo sẵn:
 
 ```
-D:\DocOpsDemo\bo_A\PHONG_DEMO\2020\1\1\1.pdf   (chép từ ocr\pdf\vb_001.pdf)
-D:\DocOpsDemo\bo_A\PHONG_DEMO\2020\1\1\2.pdf   (vb_002.pdf)
-D:\DocOpsDemo\bo_A\PHONG_DEMO\2020\1\2\1.pdf   (vb_003.pdf)
-D:\DocOpsDemo\bo_A\PHONG_DEMO\2020\2\3\1.pdf   (vb_004.pdf)
+D:\DocOpsDemo\csdl\bo_tai_len\
+  PHONG_DEMO\2021\1\1\1.pdf, 2.pdf     (hộp 1, hồ sơ 1)
+  PHONG_DEMO\2021\1\2\1.pdf            (hộp 1, hồ sơ 2)
+  PHONG_DEMO\2021\2\3\1.pdf            (hộp 2, hồ sơ 3)
+  muc_luc_PHONG_DEMO.xlsx               (mục lục khớp 3 hồ sơ trên)
+  DEMO_LOI\2020\1\1..3\1.pdf           (PDF cho hộp 1 của "DEMO – Phần lõi")
+  HUONG_DAN.txt
 ```
 
-Làm mục lục `D:\DocOpsDemo\bo_A\muc_luc.xlsx` từ mẫu `docs\standards\Mau_Muc_luc_chinh_ly.xlsx`
-(đọc sheet Huong_dan; điền sheet Muc_luc, mỗi dòng một hồ sơ). Với ví dụ trên là 3 dòng:
+PDF là ảnh văn bản hành chính tiếng Việt giả lập, OCR đọc được. Nếu cuối lệnh `seed` có dòng "Lưu ý: máy chưa có
+Pillow/font tiếng Việt" thì PDF chỉ là chữ không dấu: chạy `pip install -r requirements-ocr.txt` rồi `seed` lại vào thư mục mới.
 
-| Năm | Hộp số | Hồ sơ số | Tiêu đề hồ sơ | Số tờ |
-|---|---|---|---|---|
-| 2020 | 1 | 1 | Hồ sơ kế hoạch năm 2020 | 2 |
-| 2020 | 1 | 2 | Hồ sơ công văn đi 2020 | 1 |
-| 2020 | 2 | 3 | Hồ sơ báo cáo tổng kết 2020 | 1 |
+### A4. Bộ B: tài liệu giống thật
 
-(các cột bắt buộc khác như Mã phông, Tên phông, Mục lục số, Thời gian bắt đầu/kết thúc, Thời hạn bảo quản điền theo hướng dẫn trong mẫu).
-
-### A5. Bộ B: tài liệu giống thật
-
-Xếp theo đúng cấu trúc và quy tắc như bộ A, kèm mục lục riêng. Ba quy tắc dễ sai:
+Xếp theo cấu trúc `<Thư mục gốc>\<Năm>\<Hộp>\<Hồ sơ>\*.pdf` (QC-16) như bộ A, kèm mục lục riêng làm từ mẫu
+`docs\standards\Mau_Muc_luc_chinh_ly.xlsx` (đọc sheet Huong_dan; sheet Muc_luc mỗi dòng một hồ sơ). Ba quy tắc dễ sai:
 
 1. **Số hồ sơ không lặp lại trong cùng một năm, kể cả khác hộp.** Mã hồ sơ là `{Mã cơ quan}.{Năm}.{Số hồ sơ}`, không có số hộp.
    Hai hồ sơ cùng năm cùng số (dù khác hộp) bị Kế hoạch chuẩn hóa báo "Trùng mã hồ sơ" và không được đóng gói.
@@ -122,9 +103,9 @@ làm tài khoản bị giữ phiên tới 30 phút.
 | 0 | 1' | — | Slide quy trình | Bài toán số hóa lưu trữ; quy trình 4 bước: Nhập liệu → Check nhập liệu → Chuẩn hóa → Bàn giao. Chỉnh lý, scan làm ngoài phần mềm. |
 | 1 | 2' | admin | Tab **Tổng quan**, tab **Dự án** | Danh sách dự án, tiến độ Nhập/Duyệt/PDF từng dự án. |
 | 2 | 2' | admin | **DEMO – Đã bàn giao** → Thao tác → **Tải biên bản bàn giao**; mở thư mục `D:\DocOpsDemo\csdl\ban_giao\CSDL_SOHOA_DEMO_Da_ban_giao` | Kết quả cuối: cây thư mục theo QC-04, `Metadata_NN-SIP.xlsx`, `SHA256SUMS.txt`, biên bản Word. Dự án đã khóa sửa. |
-| 3 | 2' | admin | **Thêm dự án** → chọn thư mục gốc (`PHONG_DEMO` hoặc thư mục bộ B) → Biểu mẫu `Mau_Ho_So_Van_Ban.xlsx` → Cấp hồ sơ **Cấp 2** → Cách tạo báo cáo **Mỗi PDF là một báo cáo** → tick Người nhập **Nhân viên A**, Người kiểm tra **Nhân viên B** → **Tạo dự án và tải PDF** | Tải cả cây thư mục một lần; tải lại chỉ gửi file mới/đổi (đối chiếu SHA-256). |
+| 3 | 2' | admin | **Thêm dự án** → chọn thư mục gốc (`csdl\bo_tai_len\PHONG_DEMO` hoặc thư mục bộ B) → Biểu mẫu `Mau_Ho_So_Van_Ban.xlsx` → Cấp hồ sơ **Cấp 2** → Cách tạo báo cáo **Mỗi PDF là một báo cáo** → tick Người nhập **Nhân viên A**, Người kiểm tra **Nhân viên B** → **Tạo dự án và tải PDF** | Tải cả cây thư mục một lần; tải lại chỉ gửi file mới/đổi (đối chiếu SHA-256). |
 | 4 | 1' | admin | Dự án mới → Thao tác → **Chính sách dự án**: nhập **Mã cơ quan** (ví dụ `DEMO`) → **Lưu chính sách** | Mã cơ quan dùng ghép mã hồ sơ (QC-03); thiếu thì không chuẩn hóa được. |
-| 5 | 2' | admin | Thao tác → **Mục lục chỉnh lý** → chọn file mục lục → **Xem trước** → **Xác nhận ghi** | Mục lục Excel là nguồn thông tin hồ sơ; hệ thống ghép với thư mục PDF theo Năm + Hộp + Hồ sơ, báo trước thêm/sửa/xóa. |
+| 5 | 2' | admin | Thao tác → **Mục lục chỉnh lý** → chọn file mục lục (`bo_tai_len\muc_luc_PHONG_DEMO.xlsx` hoặc của bộ B) → **Xem trước** → **Xác nhận ghi** | Mục lục Excel là nguồn thông tin hồ sơ; hệ thống ghép với thư mục PDF theo Năm + Hộp + Hồ sơ, báo trước thêm/sửa/xóa. |
 | 6 | 1' | admin | Thao tác → **Quy trình số hóa** → tab **Cấu hình**: tick đủ 4 bước → **Lưu cấu hình quy trình**; tab **Hộp chờ giao nhập** → chọn Nhân viên A → **Giao hộp** (từng hộp) | Dự án mới chưa bật quy trình. Giao việc theo hộp. |
 | 7 | 4' | nva | Đăng nhập trình duyệt 2 → chọn dự án ở "Dự án đang nhập" → mở thư mục hồ sơ → bấm PDF → **Gợi ý thông tin văn bản** → sửa nếu cần, điền "Người ký" → **Lưu nháp**; lặp cho các file của hộp | OCR tiếng Việt chạy trên máy chủ (dưới 1 giây/văn bản trên bộ giả lập), gợi ý 5 trường; người nhập kiểm lại trước khi lưu. |
 | 8 | 1' | nva | Tab **Hồ sơ đã nhập** → tick ô từng thư mục hồ sơ → **Nộp duyệt** → **Thoát** | Chỉ nộp được cả hồ sơ; máy chủ chặn nộp lẻ khi hồ sơ còn bản nháp. |
@@ -138,19 +119,25 @@ làm tài khoản bị giữ phiên tới 30 phút.
 Dự phòng: bước nào hỏng trên bộ B thì quay sang dự án dựng sẵn (**DEMO – Phần lõi**: hộp 3 đã giao sẵn cho Nhân viên A,
 nhập trực tiếp được; **DEMO – Đã bàn giao** cho xem kết quả cuối).
 
+Nếu còn thời gian, cho xem tải bổ sung PDF: dòng **DEMO – Phần lõi** → Thao tác → **Thêm / cập nhật PDF** → chọn thư mục
+`bo_tai_len\DEMO_LOI` → OK ở hộp thoại xác nhận. Hệ thống báo "3 PDF mới"; chọn lại lần nữa thì báo "0 PDF mới, 3 PDF đã có sẵn".
+
 ## C. Điểm vướng đã biết (gặp khi chạy thử 05/12/2026)
 
-1. **Thêm / cập nhật PDF cho dự án có sẵn:** chọn thư mục xong màn hình không đổi. Phải bấm **Thêm dự án** để mở khung,
-   rồi bấm **Cập nhật PDF cho dự án đã chọn**. Thư mục chọn phải đúng tên thư mục gốc lúc tạo dự án. Nên tránh bước này khi demo.
-2. **Không chép biểu mẫu vào `D:\DocOps\templates\`** thì Kiểm duyệt báo lỗi (mục A2).
-3. **Dữ liệu dựng sẵn "DEMO – Phần lõi" đánh số hồ sơ lại từ 1 trong mỗi hộp**, nên đóng gói dự án này chỉ chép được
-   hồ sơ không trùng số (hộp 1 hồ sơ 1, 2 trùng mã với hộp 3 hồ sơ 1, 2). Đi trọn luồng tới đóng gói thì dùng dự án tạo mới (bước 3–13).
-4. Tab **Hồ sơ đã nhập** gộp thư mục cùng đường dẫn của các dự án khác nhau (ví dụ `2020 / 1 / 1` của cả 2 dự án demo).
-5. Bảng Tổng quan quy trình còn cột "Trả lại" (luôn 0; giữ cho dữ liệu cũ).
+Đã sửa ngày 05/12/2026 (lát F1, F3, F-DEMO): Kiểm duyệt không còn cần chép biểu mẫu vào `D:\DocOps\templates\`;
+"Thêm / cập nhật PDF" tự hỏi xác nhận rồi tải lên ngay sau khi chọn thư mục; dữ liệu dựng sẵn đánh số hồ sơ liên tục.
+
+Còn lại (đang chờ duyệt phương án làm gọn giao diện):
+
+1. **Thêm dự án:** ô Cấp hồ sơ mặc định "Cấp 1". Với cấu trúc `<Năm>\<Hộp>\<Hồ sơ>` phải chọn **Cấp 2**, nếu không cả năm
+   bị tính là một hộp. Cách tạo báo cáo chọn **Mỗi PDF là một báo cáo**.
+2. Tạo dự án xong, khung Thêm dự án vẫn mở với dữ liệu cũ: bấm lại nút **Thêm dự án** để đóng.
+3. Tab **Hồ sơ đã nhập** gộp thư mục cùng đường dẫn của các dự án khác nhau (ví dụ `2020 / 1 / 1` của cả 2 dự án demo).
+4. Bảng Tổng quan quy trình còn cột "Trả lại" (luôn 0; giữ cho dữ liệu cũ).
 
 ## D. Tập dượt (bắt buộc, trước 1 ngày)
 
-1. Làm A1–A5 trên chính laptop sẽ mang đi.
+1. Làm A1–A4 trên chính laptop sẽ mang đi.
 2. Chạy hết bảng B một lượt trên thư mục `csdl` tập dượt, ghi lại chỗ vướng.
 3. Dựng lại dữ liệu sạch cho buổi thật: `python scripts\demo_data.py seed D:\DocOpsDemo\csdl_that`, chạy `serve` trên thư mục đó.
 4. Sáng hôm demo: mở máy chủ, đăng nhập thử 3 tài khoản rồi **Thoát**; tắt cập nhật Windows, thông báo, chế độ ngủ.

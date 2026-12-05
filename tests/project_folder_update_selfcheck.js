@@ -12,6 +12,9 @@ function element(id) {
             add: c => classes.add(c), remove: c => classes.delete(c), contains: c => classes.has(c),
             toggle: (c, on) => { if (on === undefined ? !classes.has(c) : on) classes.add(c); else classes.delete(c); },
         },
+        listeners: {},
+        addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); },
+        fire(type) { const fns = this.listeners[type] || []; this.listeners[type] = []; fns.forEach(fn => fn()); },
         click() { this.clicked += 1; },
         scrollIntoView() { this.scrolled += 1; },
     };
@@ -103,6 +106,17 @@ assert.equal(context.projectUploadDoneText({ total_files: 7, requested_files: 0,
 assert.equal(context.projectUploadDoneText({ total_files: 7, requested_files: 6, imported_files: 5, reused_files: 1 }),
     'Hoàn tất: 5 PDF mới, 2 PDF đã có sẵn.');
 assert.match(uploadSource, /const doneText = projectUploadDoneText\(finalized\.session\);/);
+
+// 7. Tải xong khi khung còn đang mở dần (Bootstrap "collapsing" bỏ qua hide): đóng sau khi mở xong.
+context.prepareProjectFolderUpdate(7);
+panel.classList.add('collapsing');
+const before = shown.length;
+context.finishProjectFolderUpdate('Đã cập nhật PDF cho dự án “DEMO – Phần lõi”. Hoàn tất: 3 PDF mới, 0 PDF đã có sẵn.');
+assert.equal(shown.length, before, 'chưa gọi hide khi khung đang mở dần');
+panel.classList.remove('collapsing');
+panel.fire('shown.bs.collapse');
+assert.equal(shown[shown.length - 1], '-projectCreatePanel');
+assert(!panel.classList.contains('show'));
 
 // HTML: ô chỉ dùng khi tạo dự án được đánh dấu, CSS ẩn chúng trong chế độ cập nhật.
 const html = fs.readFileSync('frontend/admin.html', 'utf8');

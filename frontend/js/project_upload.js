@@ -218,7 +218,13 @@ function finishProjectFolderUpdate(message) {
     if (summary) summary.textContent = 'Chưa chọn folder.';
     const panel = document.getElementById('projectCreatePanel');
     if (panel && typeof bootstrap !== 'undefined' && bootstrap.Collapse) {
-        bootstrap.Collapse.getOrCreateInstance(panel, {toggle: false}).hide();
+        const collapse = bootstrap.Collapse.getOrCreateInstance(panel, {toggle: false});
+        // Tải xong khi khung còn đang mở dần (~0,35 s) thì Bootstrap bỏ qua lệnh đóng: đợi mở xong rồi đóng.
+        if (panel.classList.contains('collapsing')) {
+            panel.addEventListener('shown.bs.collapse', () => collapse.hide(), {once: true});
+        } else {
+            collapse.hide();
+        }
     } else if (panel) {
         panel.classList.remove('show');
     }

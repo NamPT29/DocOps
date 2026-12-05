@@ -32,13 +32,20 @@ CATALOG_HEADER = (
 )
 # Mọi hộp demo nằm trong thư mục năm 2020 (<Năm>/<Hộp>/<Hồ sơ>, QC-16).
 DEMO_YEAR = 2020
-# Số tờ của từng hồ sơ trong mục lục. Hồ sơ n tờ hợp lệ khi có n + 1 đến 2n + 1 trang.
+# {hộp: {số hồ sơ: số tờ}}. Số hồ sơ đánh LIÊN TỤC trong năm, không lặp lại ở hộp khác:
+# mã hồ sơ là {Mã cơ quan}.{Năm}.{Số hồ sơ} (QC-03), không có số hộp, nên số lặp lại thì trùng mã và không đóng gói được.
 CORE_BOXES = {
-    1: {1: 2, 2: 2, 3: 3},   # hộp 1: có mục lục, chờ tải PDF (tải trực tiếp khi demo)
-    2: {1: 2, 2: 2, 3: 2},   # hộp 2: có mục lục, chờ tải PDF
-    3: {1: 2, 2: 2},         # hộp 3: đã tải PDF, đã giao nhập liệu cho Nhân viên A
+    1: {1: 2, 2: 2, 3: 3},   # hộp 1: có mục lục, chờ tải PDF (bộ tải lên: bo_tai_len/DEMO_LOI)
+    2: {4: 2, 5: 2, 6: 2},   # hộp 2: có mục lục, chờ tải PDF
+    3: {7: 2, 8: 2},         # hộp 3: đã tải PDF, đã giao nhập liệu cho Nhân viên A
 }
 HANDOVER_BOXES = {1: {1: 2}}
+# Bộ tải lên để demo tạo dự án mới từ thư mục PDF + mục lục (kịch bản bước 3–13).
+KIT_DIR = "bo_tai_len"
+KIT_ROOT = "PHONG_DEMO"
+KIT_YEAR = 2021
+KIT_BOXES = {1: {1: 2, 2: 1}, 2: {3: 1}}      # {hộp: {số hồ sơ: số văn bản}}
+KIT_CORE_BOX = 1                              # bộ cập nhật PDF cho hộp 1 của "DEMO – Phần lõi"
 
 
 def configure_environment(root: Path) -> None:
@@ -102,7 +109,7 @@ def dossier_files(box, dossier, sheets):
     }
 
 
-def catalog_bytes(boxes, fonds_name) -> bytes:
+def catalog_bytes(boxes, fonds_name, year=DEMO_YEAR) -> bytes:
     from openpyxl import Workbook
 
     book = Workbook()
@@ -113,12 +120,63 @@ def catalog_bytes(boxes, fonds_name) -> bytes:
     for box, dossiers in boxes.items():
         for dossier, sheets in dossiers.items():
             stt += 1
-            sheet.append([stt, "01", fonds_name, "1", DEMO_YEAR, box, dossier,
+            sheet.append([stt, "01", fonds_name, "1", year, box, dossier,
                           f"Hồ sơ {dossier} hộp {box} (dữ liệu giả lập)",
-                          "05/01/2020", "28/12/2020", "01", sheets])
+                          f"05/01/{year}", f"28/12/{year}", "01", sheets])
     buffer = io.BytesIO()
     book.save(buffer)
     return buffer.getvalue()
+
+
+def vietnamese_pdfs(count: int, seed: int):
+    """count PDF ảnh văn bản hành chính tiếng Việt giả lập (OCR đọc được), hoặc None nếu máy thiếu Pillow/font."""
+    try:
+        from scripts import make_ocr_samples as samples
+
+        fonts = samples.find_fonts()
+        import random
+
+        rng = random.Random(seed)
+        result = []
+        for index in range(1, count + 1):
+            buffer = io.BytesIO()
+            samples.render(samples.make_document(rng, index), fonts).convert("RGB").save(
+                buffer, "PDF", resolution=samples.DPI)
+            result.append(buffer.getvalue())
+        return result
+    except (ImportError, FileNotFoundError, OSError):
+        return None
+
+
+def write_upload_kit(root: Path) -> dict:
+    """Bộ file để tải lên khi demo, đặt sẵn trong <thư mục demo>/bo_tai_len (không cần xếp tay).
+
+    - PHONG_DEMO/<Năm>/<Hộp>/<Hồ sơ>/*.pdf + muc_luc_PHONG_DEMO.xlsx: tạo dự án mới rồi nhập mục lục.
+    - DEMO_LOI/2020/1/<Hồ sơ>/1.pdf: "Thêm / cập nhật PDF" cho hộp 1 của dự án "DEMO – Phần lõi".
+    """
+    kit = root / KIT_DIR
+    plan = [(KIT_ROOT, KIT_YEAR, box, dossier, number)
+            for box, dossiers in KIT_BOXES.items() for dossier, docs in dossiers.items()
+            for number in range(1, docs + 1)]
+    plan += [("DEMO_LOI", DEMO_YEAR, KIT_CORE_BOX, dossier, 1) for dossier in CORE_BOXES[KIT_CORE_BOX]]
+    images = vietnamese_pdfs(len(plan), seed=3)
+    for index, (top, year, box, dossier, number) in enumerate(plan):
+        folder = kit / top / str(year) / str(box) / str(dossier)
+        folder.mkdir(parents=True, exist_ok=True)
+        content = images[index] if images else pdf_page_bytes(
+            [f"VAN BAN GIA LAP - HOP {box} - HO SO {dossier} - VAN BAN {number}",
+             "Noi dung minh hoa, khong phai du lieu that."])
+        (folder / f"{number}.pdf").write_bytes(content)
+    sheets = {box: {dossier: docs + 1 for dossier, docs in dossiers.items()} for box, dossiers in KIT_BOXES.items()}
+    (kit / f"muc_luc_{KIT_ROOT}.xlsx").write_bytes(catalog_bytes(sheets, "Phông demo", year=KIT_YEAR))
+    (kit / "HUONG_DAN.txt").write_text(
+        "Bộ file tải lên khi demo (dữ liệu giả lập).\n"
+        f"1. Tạo dự án mới: Dự án > Thêm dự án > chọn thư mục {KIT_ROOT}; sau đó Thao tác > Mục lục chỉnh lý > "
+        f"chọn muc_luc_{KIT_ROOT}.xlsx.\n"
+        "2. Cập nhật PDF cho dự án có sẵn: dòng \"DEMO – Phần lõi\" > Thao tác > Thêm / cập nhật PDF > chọn thư mục DEMO_LOI.\n",
+        encoding="utf-8",
+    )
+    return {"upload_kit": str(kit), "vietnamese_pdf": bool(images), "files": len(plan)}
 
 
 def seed(root: Path, password: str) -> dict:
@@ -243,6 +301,7 @@ def seed(root: Path, password: str) -> dict:
     lock_project(db, project_id=done.id, note="Đã bàn giao (demo)", actor=actor["admin"])
     result = {"core_project": core.id, "handover_project": done.id}
     db.close()
+    result.update(write_upload_kit(root))
     return result
 
 
@@ -277,6 +336,10 @@ def main(argv=None) -> int:
     result = seed(root, password)
     print("Đã dựng dữ liệu demo:", json.dumps(result))
     print("Tài khoản: admin, nva (Nhân viên A), nvb (Nhân viên B); cùng mật khẩu vừa nhập.")
+    print(f"Bộ file tải lên khi demo: {result['upload_kit']} (đọc HUONG_DAN.txt trong đó).")
+    if not result["vietnamese_pdf"]:
+        print("Lưu ý: máy chưa có Pillow/font tiếng Việt nên PDF tải lên là chữ không dấu, OCR gợi ý kém. "
+              "Cài: pip install -r requirements-ocr.txt rồi dựng lại trong thư mục mới.")
     print(f"Chạy máy chủ: python scripts/demo_data.py serve \"{root}\"")
     return 0
 
