@@ -14,6 +14,8 @@ assert.match(html, /id="arrangementCatalogModal"/);
 assert.match(html, /<input type="file" class="form-control" id="arrangementCatalogFile" accept="\.xlsx/);
 assert.match(html, /id="arrangementImportButton" data-admin-action="import-arrangement-catalog" disabled/);
 assert.match(html, /data-admin-action="preview-arrangement-catalog"/);
+// N1: số hồ sơ đánh liên tục trong năm (người dùng chốt 05/12/2026), nhắc ngay trên hộp thoại nhập mục lục.
+assert.match(html, /<strong>Hồ sơ số<\/strong> đánh liên tục trong cả năm, không đánh lại từ 1 ở mỗi hộp/);
 assert.match(html, /src="js\/arrangement_catalog\.js\?v=[\d.]+"/);
 assert.match(html, /id="projectRootFolderInput"[^>]*data-admin-change="update-project-level-options"/);
 assert.match(adminPage, /'preview-arrangement-catalog': \(\) => previewArrangementCatalog\(\)/);

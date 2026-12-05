@@ -33,7 +33,7 @@ from server.services.project_manifest_service import derive_project_group_keys
 
 TODAY = date(2026, 10, 4)
 HEADER = [
-    "STT", "Mã phông (*)", "Tên phông (*)", "Mục lục số (*)", "Năm (*)", "Hộp số (*)", "Hồ sơ số (*)",
+    "STT", "Mã phông (*)", "Tên phông (*)", "Mục lục số (*)", "Năm (*)", "Hộp số (*)", "Hồ sơ số",
     "Ký hiệu hồ sơ", "Tiêu đề hồ sơ (*)", "Thời gian bắt đầu (*)", "Thời gian kết thúc (*)",
     "Thời hạn bảo quản (*)", "Số tờ (*)", "Giai đoạn/Nhiệm kỳ", "Giấy xấu", "Ghi chú",
 ]
@@ -246,6 +246,24 @@ def test_the_same_box_and_dossier_in_another_year_is_not_a_duplicate():
     assert parsed.errors == []
     assert [row.key for row in parsed.rows] == [(1997, 1, 1, ""), (1998, 1, 1, "")]
     assert parsed.boxes == {(1997, 1), (1998, 1)}
+
+
+def test_dossier_numbers_run_on_through_the_year_across_boxes():
+    # Người dùng chốt 05/12/2026: số hồ sơ đánh liên tục trong năm; mã hồ sơ QC-03 không có số hộp.
+    parsed = parse([dossier(1, 1), dossier(1, 2), dossier(2, 2), dossier(2, "012A"), dossier(3, "12a")])
+    assert [(error["row"], error["column"]) for error in parsed.errors] == [(4, "Hồ sơ số"), (6, "Hồ sơ số")]
+    assert parsed.errors[0]["message"] == (
+        "Hồ sơ số 2 năm 2020 đã có ở dòng 3 (Hộp số 1). "
+        "Số hồ sơ đánh liên tục trong năm, không đánh lại từ 1 ở mỗi hộp."
+    )
+    assert "Hồ sơ số 12a năm 2020 đã có ở dòng 5 (Hộp số 2)" in parsed.errors[1]["message"]
+    assert [row.key for row in parsed.rows] == [(2020, 1, 1, ""), (2020, 1, 2, ""), (2020, 2, 12, "a")]
+
+
+def test_the_same_dossier_number_is_free_in_another_year_or_with_another_suffix():
+    parsed = parse([dossier(1, 1, year=1997), dossier(2, 1, year=1998), dossier(3, 12), dossier(4, "12b")])
+    assert parsed.errors == []
+    assert len(parsed.rows) == 4
 
 
 def test_blank_rows_are_skipped_but_row_numbers_stay_true():
@@ -585,3 +603,53 @@ def test_box_name_shows_the_year_only_when_the_folder_above_is_a_year():
     assert name("1997/a12/0001/a.pdf", 2) == "1997 / Hộp a12"
     assert name("phong01/0020/0001/a.pdf", 2) == "0020"
     assert name("0020/0001/a.pdf", 1) == "0020"
+
+
+# --- số hồ sơ liên tục trong năm: so với hồ sơ đã nhập ở các hộp khác ----------
+
+
+def test_a_later_file_cannot_reuse_a_dossier_number_of_another_box_in_the_same_year(world):
+    apply(world, [dossier(1, 1), dossier(1, 2)])
+    rows = [dossier(2, 3), dossier(2, 2)]
+    result = preview(world, rows)
+    assert result["can_import"] is False and result["summary"] is None
+    assert result["error_count"] == 1
+    assert result["errors"] == [{
+        "row": 3, "column": "Hồ sơ số",
+        "message": ("Hồ sơ số 2 năm 2020 đã có ở Hộp số 1 (nhập lần trước). "
+                    "Số hồ sơ đánh liên tục trong năm, không đánh lại từ 1 ở mỗi hộp."),
+    }]
+    with pytest.raises(HTTPException) as blocked:
+        apply(world, rows, token="anything")
+    assert blocked.value.status_code == 400
+    assert {(d.box_number, d.dossier_number) for d in world.db.query(ArrangementDossier)} == {(1, 1), (1, 2)}
+
+    # Năm khác, hoặc số chưa dùng trong năm: nhập được.
+    apply(world, [dossier(2, 3), dossier(2, 2, year=2021)])
+    keys = {(d.box_year, d.box_number, d.dossier_number) for d in world.db.query(ArrangementDossier)}
+    assert keys == {(2020, 1, 1), (2020, 1, 2), (2020, 2, 3), (2021, 2, 2)}
+
+
+def test_moving_a_dossier_to_another_box_in_the_same_file_is_allowed_until_the_box_has_pdfs(world):
+    apply(world, [dossier(1, 1), dossier(1, 2)])
+    # Hộp 1 chưa có PDF: hồ sơ 2 bỏ khỏi hộp 1 bị xóa, nên hộp 2 dùng lại số 2 được.
+    moved = [dossier(1, 1), dossier(2, 2)]
+    assert preview(world, moved)["can_import"] is True
+    apply(world, moved)
+    assert {(d.box_number, d.dossier_number) for d in world.db.query(ArrangementDossier)} == {(1, 1), (2, 2)}
+
+    # Hộp 2 đã có PDF: hồ sơ 2 được giữ lại (gắn cờ), nên hộp 3 không dùng số 2 được.
+    _upload_case(world, "2020/0002/0002/1.pdf")  # thư mục hộp nhận hộp chờ PDF như khi tải lên thật
+    add_pdf(world, "2020/0002/0002/1.pdf")
+    result = preview(world, [dossier(2, 4), dossier(3, 2)])
+    assert result["can_import"] is False
+    assert [error["row"] for error in result["errors"]] == [3], result["file_errors"]
+    assert result["errors"][0]["message"].startswith("Hồ sơ số 2 năm 2020 đã có ở Hộp số 2 (nhập lần trước).")
+
+
+def test_rows_imported_before_the_year_column_count_in_their_start_year(world):
+    _legacy_box(world, 5, 7)  # chưa có năm hộp: mã hồ sơ dùng năm bắt đầu 2020
+    result = preview(world, [dossier(1, 7)])
+    assert result["can_import"] is False
+    assert "Hồ sơ số 7 năm 2020 đã có ở Hộp số 5" in result["errors"][0]["message"]
+    assert preview(world, [dossier(1, 7, year=2019)])["can_import"] is True

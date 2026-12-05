@@ -67,6 +67,19 @@ class ArrangementRepository(BaseRepository[ArrangementDossier]):
             ArrangementDossier.box_number.in_(numbers),
         ).all()
 
+    def dossier_numbers(self, project_id: int) -> list[tuple]:
+        """(id, box_year, start_year, box_number, dossier_number, dossier_suffix) of every row."""
+        return [
+            tuple(row) for row in self.session.query(
+                ArrangementDossier.id,
+                ArrangementDossier.box_year,
+                ArrangementDossier.start_year,
+                ArrangementDossier.box_number,
+                ArrangementDossier.dossier_number,
+                ArrangementDossier.dossier_suffix,
+            ).filter(ArrangementDossier.project_id == project_id).all()
+        ]
+
     def add_import(self, entry: ArrangementImport) -> ArrangementImport:
         self.session.add(entry)
         self.session.flush()

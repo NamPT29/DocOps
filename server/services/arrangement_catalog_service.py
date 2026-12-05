@@ -20,10 +20,12 @@ from server.models import ArrangementDossier, ArrangementImport, ProjectCase
 from server.repositories.arrangement_repository import ArrangementRepository
 from server.services import account_policy_service
 from server.services.arrangement_catalog_parser import (
+    DOSSIER_COLUMN_LABEL,
     DOSSIER_FIELDS,
     MAINTENANCE_CODES,
     MAX_REPORTED_ERRORS,
     PLACEHOLDER_BOX_KEY_PREFIX,
+    YEAR_NUMBERING_HINT,
     box_identity_of_case_key,
     catalog_case_level_problem,
     catalog_structure_problems,
@@ -66,6 +68,38 @@ def _box_cases(repository, project):
 
 def _dossier_label(item):
     return f"{item.dossier_number}{item.dossier_suffix}"
+
+
+def _year_numbering_errors(repository, project, rows, plan):
+    """Số hồ sơ đánh liên tục trong năm (QC-16): không trùng số với hồ sơ đã nhập ở hộp khác cùng năm.
+
+    File chỉ thay các hộp nó liệt kê; hồ sơ của hộp khác (và hồ sơ được giữ vì hộp đã có PDF) vẫn còn
+    sau lần nhập này. Mã hồ sơ QC-03 không có số hộp, nên trùng số là trùng mã khi đóng gói.
+    Năm của hồ sơ cũ theo mã hồ sơ: năm của hộp, chưa có năm thì năm bắt đầu (code_year).
+    """
+    replaced = {current.id for current, _row in plan["updated"] + plan["unchanged"]}
+    replaced.update(current.id for current in plan["removed"])
+    taken = {}
+    for item_id, box_year, start_year, box_number, number, suffix in repository.dossier_numbers(project.id):
+        if item_id in replaced:
+            continue
+        year = box_year if box_year is not None else start_year
+        taken.setdefault((year, number, suffix or ""), set()).add(box_number)
+    errors = []
+    for row in rows:
+        others = sorted(taken.get(row.year_key, set()) - {row.box_number})
+        if not others:
+            continue
+        box_number = others[0]
+        errors.append({
+            "row": row.row,
+            "column": DOSSIER_COLUMN_LABEL,
+            "message": (
+                f"Hồ sơ số {row.dossier_label} năm {row.box_year} đã có ở Hộp số {box_number} "
+                f"(nhập lần trước). {YEAR_NUMBERING_HINT}"
+            ),
+        })
+    return errors
 
 
 def _plan(repository, project, parsed):
@@ -122,6 +156,13 @@ def _plan(repository, project, parsed):
         plan["kept" if current.case_id in started else "removed"].append(current)
     for current in leftovers:
         plan["kept" if current.case_id in started else "removed"].append(current)
+
+    numbering_errors = _year_numbering_errors(repository, project, parsed.rows, plan)
+    if numbering_errors:
+        # Lỗi theo dòng như các lỗi khác của file: Xem trước hiện ra, không ghi gì.
+        parsed.errors.extend(numbering_errors)
+        parsed.errors.sort(key=lambda error: error["row"])
+        return file_errors, None
 
     # Boxes awaiting their PDFs from before the Năm column take the year now.
     adopted = {}

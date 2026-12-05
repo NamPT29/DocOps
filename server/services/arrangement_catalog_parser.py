@@ -20,6 +20,9 @@ MAX_REPORTED_ERRORS = 500
 CATALOG_SHEET = "Muc_luc"
 FIRST_VALID_YEAR = 1945
 
+# QC-16: số hồ sơ đánh liên tục trong năm (người dùng chốt 05/12/2026), mã hồ sơ QC-03 không có số hộp.
+YEAR_NUMBERING_HINT = "Số hồ sơ đánh liên tục trong năm, không đánh lại từ 1 ở mỗi hộp."
+
 # QC-13: thời hạn bảo quản.
 MAINTENANCE_CODES = {"01": "Vĩnh viễn", "02": "Có thời hạn (lâu dài)"}
 
@@ -58,6 +61,7 @@ CATALOG_COLUMNS = (
     CatalogColumn("note", "Ghi chú", False),
 )
 _COLUMN_LABELS = {column.key: column.label for column in CATALOG_COLUMNS}
+DOSSIER_COLUMN_LABEL = _COLUMN_LABELS["dossier"]
 _TEXT_LIMITS = {
     "fonds_code": 50,
     "fonds_name": 255,
@@ -100,6 +104,11 @@ class CatalogRow:
     @property
     def key(self):
         return (self.box_year, self.box_number, self.dossier_number, self.dossier_suffix)
+
+    @property
+    def year_key(self):
+        """Số hồ sơ đánh liên tục trong năm: (Năm, Hồ sơ số) không trùng giữa các hộp."""
+        return (self.box_year, self.dossier_number, self.dossier_suffix)
 
     @property
     def dossier_label(self):
@@ -356,6 +365,7 @@ def parse_catalog_workbook(content: bytes, *, today: date) -> ParsedCatalog:
             return parsed
 
         seen = {}
+        seen_in_year = {}
         data_rows = 0
         for row_number, raw in enumerate(rows, start=2):
             cells = {
@@ -394,7 +404,21 @@ def parse_catalog_workbook(content: bytes, *, today: date) -> ParsedCatalog:
                     ),
                 })
                 continue
+            # Số hồ sơ đánh liên tục trong năm (người dùng chốt 05/12/2026): mã hồ sơ QC-03 không có
+            # số hộp, nên cùng năm mà trùng số ở hộp khác thì hai hồ sơ ra trùng mã, không đóng gói được.
+            first_in_year = seen_in_year.get(catalog_row.year_key)
+            if first_in_year is not None:
+                parsed.errors.append({
+                    "row": row_number,
+                    "column": _COLUMN_LABELS["dossier"],
+                    "message": (
+                        f"Hồ sơ số {catalog_row.dossier_label} năm {catalog_row.box_year} đã có ở dòng "
+                        f"{first_in_year[0]} (Hộp số {first_in_year[1]}). {YEAR_NUMBERING_HINT}"
+                    ),
+                })
+                continue
             seen[catalog_row.key] = row_number
+            seen_in_year[catalog_row.year_key] = (row_number, catalog_row.box_number)
             parsed.rows.append(catalog_row)
         if data_rows == 0:
             parsed.file_errors.append("Sheet Muc_luc chưa có hồ sơ nào (dữ liệu bắt đầu từ dòng 2).")

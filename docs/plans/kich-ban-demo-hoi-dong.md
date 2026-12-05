@@ -82,8 +82,8 @@ Xếp theo cấu trúc `<Thư mục gốc>\<Năm>\<Hộp>\<Hồ sơ>\*.pdf` (QC-
 `docs\standards\Mau_Muc_luc_chinh_ly.xlsx` (đọc sheet Huong_dan; sheet Muc_luc mỗi dòng một hồ sơ). Ba quy tắc dễ sai:
 
 1. **Số hồ sơ không lặp lại trong cùng một năm, kể cả khác hộp.** Mã hồ sơ là `{Mã cơ quan}.{Năm}.{Số hồ sơ}`, không có số hộp.
-   Hai hồ sơ cùng năm cùng số (dù khác hộp) bị Kế hoạch chuẩn hóa báo "Trùng mã hồ sơ" và không được đóng gói.
-   Đánh số liên tục: hộp 1 có hồ sơ 1–3 thì hộp 2 bắt đầu từ 4.
+   Đánh số liên tục: hộp 1 có hồ sơ 1–3 thì hộp 2 bắt đầu từ 4. Từ lát N1, mục lục trùng số trong năm bị báo lỗi
+   ngay khi bấm **Xem trước** ("Hồ sơ số … năm … đã có ở …") và không ghi được; sửa file rồi xem trước lại.
 2. Tên thư mục Năm, Hộp, Hồ sơ phải khớp cột Năm, Hộp số, Hồ sơ số của mục lục (bù số 0 như `001` vẫn khớp `1`).
 3. File bìa đặt tên có chữ `BIA` (ví dụ `BIA.pdf`): không tính là văn bản, chỉ bắt buộc các trường bìa.
 
@@ -126,7 +126,7 @@ Nếu còn thời gian, cho xem tải bổ sung PDF: dòng **DEMO – Phần lõ
 
 Đã sửa ngày 05/12/2026 (lát F1, F3, F-DEMO): Kiểm duyệt không còn cần chép biểu mẫu vào `D:\DocOps\templates\`;
 "Thêm / cập nhật PDF" tự hỏi xác nhận rồi tải lên ngay sau khi chọn thư mục; dữ liệu dựng sẵn đánh số hồ sơ liên tục. Lát U1: Thêm dự án tự nhận cấp Hộp
-(không còn phải chọn "Cấp 2"); U4: nhân viên chỉ thấy dự án còn nhập được; U3: bỏ cột "Trả lại", "Làm lại"; U2: menu Thao tác còn 14 mục xếp theo thứ tự công việc ("Mục lục chỉnh lý" đổi thành "Mục lục hồ sơ", "Chính sách dự án" thành "Cài đặt dự án", "Quản lý nhân sự" thành "Người tham gia", "Hồ sơ hoàn chỉnh" + "Kiểm duyệt" gộp thành "Xem hồ sơ đã nhập").
+(không còn phải chọn "Cấp 2"); U4: nhân viên chỉ thấy dự án còn nhập được; U3: bỏ cột "Trả lại", "Làm lại"; U2: menu Thao tác còn 14 mục xếp theo thứ tự công việc ("Mục lục chỉnh lý" đổi thành "Mục lục hồ sơ", "Chính sách dự án" thành "Cài đặt dự án", "Quản lý nhân sự" thành "Người tham gia", "Hồ sơ hoàn chỉnh" + "Kiểm duyệt" gộp thành "Xem hồ sơ đã nhập"); U5: biểu mẫu chưa vẽ vùng OCR thì ẩn nút "Nhận dạng" ("Gợi ý thông tin văn bản" vẫn còn); N1: mục lục trùng số hồ sơ trong năm bị chặn ngay lúc Xem trước.
 
 Còn lại:
 

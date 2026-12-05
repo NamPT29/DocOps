@@ -1,4 +1,4 @@
-# QC-01. Quy chuẩn mặc định cho dự án số hóa (v0.4, 05/12/2026)
+# QC-01. Quy chuẩn mặc định cho dự án số hóa (v0.4.1, 05/12/2026)
 
 **Mục đích:** các câu hỏi nghiệp vụ chưa có câu trả lời chính thức được chốt tạm bằng giá trị mặc định ở đây, để hệ thống làm được ngay.
 Khi có thông tin thật (từ Duy Vũ hoặc khách hàng), chỉ cần **sửa giá trị trong tài liệu này và nâng phiên bản**.
@@ -40,7 +40,7 @@ Hai hồ sơ xuất, chọn khi tạo dự án:
 - **Mã hồ sơ:** `{Mã cơ quan}.{Năm}.{Số hồ sơ}[.{Ký hiệu}]`, ví dụ `H05.02.02.2008.01.HC`.
   - Mã cơ quan: Admin nhập khi tạo dự án (bắt buộc).
   - Năm: năm của hộp chứa hồ sơ (cột *Năm* của mục lục, cũng là thư mục năm `<Năm>\<Hộp>`, QC-16). Hồ sơ nhập từ mục lục cũ chưa có cột Năm thì dùng năm của *Thời gian bắt đầu*.
-  - Số hồ sơ: lấy từ mục lục, bù 0 cho đủ 2 chữ số (`1` → `01`; từ 100 giữ nguyên).
+  - Số hồ sơ: lấy từ mục lục, bù 0 cho đủ 2 chữ số (`1` → `01`; từ 100 giữ nguyên). Số hồ sơ **đánh liên tục trong cả năm**, không đánh lại từ 1 ở mỗi hộp (người dùng xác nhận 05/12/2026): mã hồ sơ không có số hộp, nên trong một năm không được có hai hồ sơ cùng số.
   - Ký hiệu: tùy chọn, theo phông/nhóm (ví dụ `HC`).
 - **Mã văn bản:** mã hồ sơ + `.` + STT 7 chữ số, ví dụ `H05.02.02.2008.01.HC.0000001`. STT đánh theo **thứ tự tự nhiên** của tên file trong thư mục hồ sơ (QC-12).
 - **File bìa** (`BIA.pdf` hoặc tên chứa `BIA`) không tính là văn bản: không đánh STT, đi theo hồ sơ.
@@ -180,9 +180,10 @@ Bổ sung theo dữ liệu đã bàn giao: **Dự thảo**, **Tờ trình**, **B
 Dùng file mẫu `docs/standards/Mau_Muc_luc_chinh_ly.xlsx`:
 - Mỗi dòng một hồ sơ, tiêu đề cột ở dòng 1, dữ liệu từ dòng 2.
 - Cột **Năm** (bắt buộc, 4 chữ số): năm của thư mục năm chứa hộp. Mỗi năm đánh số hộp lại từ 001, nên một hộp là cặp (Năm, Hộp số).
+- Cột **Hồ sơ số**: đánh liên tục trong cả năm, không đánh lại từ 1 ở mỗi hộp (QC-03). Trong cùng một Năm, hai dòng khác hộp không được trùng Hồ sơ số (hậu tố chữ như `12a` tính là số khác `12`), kể cả với hồ sơ của hộp đã nhập ở lần trước.
 - Cấu trúc thư mục PDF tải lên: `<Năm>\<Hộp>\<Hồ sơ>\*.pdf`, ví dụ `1997\001\0001\*.pdf`. Thư mục năm nằm ngay trên thư mục hộp, nên dự án dùng mục lục phải đặt cấp hộp từ 2 trở lên.
 - Khóa ghép mục lục với thư mục PDF: **Năm + Hộp số + Hồ sơ số** ↔ đường dẫn thư mục `<Năm>\<Hộp>\<Hồ sơ>` (bù 0 theo số chữ số lớn nhất trong hộp).
-- Lỗi theo dòng: thiếu cột bắt buộc, Năm sai, trùng (Năm, Hộp số, Hồ sơ số), ngày sai định dạng, ngày bắt đầu > ngày kết thúc, THBQ không có trong danh mục.
+- Lỗi theo dòng: thiếu cột bắt buộc, Năm sai, trùng (Năm, Hộp số, Hồ sơ số), trùng (Năm, Hồ sơ số) ở hộp khác (trong file hoặc với hồ sơ đã nhập), ngày sai định dạng, ngày bắt đầu > ngày kết thúc, THBQ không có trong danh mục.
 - Mục lục nhập trước khi có cột Năm: hồ sơ chưa có năm. Lần nhập mục lục có cột Năm sau đó gán năm cho chúng (hộp số xuất hiện ở nhiều năm thì nhận năm nhỏ nhất); tải thư mục `<Năm>\<Hộp>` lên cũng gán năm cho hộp chờ scan cùng số.
 
 ---
@@ -197,3 +198,4 @@ Dùng file mẫu `docs/standards/Mau_Muc_luc_chinh_ly.xlsx`:
 | 0.3 | 03/12/2026 | Mỗi năm đánh số hộp lại từ 001: QC-16 thêm cột Năm, khóa so khớp (Năm, Hộp số, Hồ sơ số), cấu trúc `<Năm>\<Hộp>\<Hồ sơ>`; QC-03/QC-04 lấy {Năm} là năm của hộp (trước đây năm bắt đầu hồ sơ) |
 | 0.3.1 | 03/12/2026 | Hệ số đơn giá QC-07 (giấy xấu) và QC-09 (ngoài giờ, Chủ nhật) không còn cấu hình theo dự án: chi trả tính ngoài phần mềm (đã gỡ phần Chi trả sản lượng). Giá trị hệ số giữ làm tham khảo |
 | 0.4 | 05/12/2026 | Thu hẹp phạm vi (04/12/2026): Chỉnh lý, Scan, Check scan làm ngoài phần mềm. QC-10 tách định mức CL, SC-A4/A3, CS-1 sang bảng tham khảo (hệ thống không dùng); QC-06 chỉ còn tham khảo; QC-16 gọi thư mục PDF thay cho thư mục scan |
+| 0.4.1 | 05/12/2026 | Người dùng xác nhận số hồ sơ đánh liên tục trong năm: QC-03 ghi rõ; QC-16 chặn mục lục trùng (Năm, Hồ sơ số) giữa các hộp ngay lúc Xem trước (trước đây chỉ phát hiện khi đóng gói, hồ sơ trùng mã bị loại khỏi gói). Mẫu mục lục lên phiên bản 0.3 |
