@@ -105,6 +105,25 @@ async function onEmployeeProjectSelected() {
     await loadEmployeeProjectWorkspace(select.value);
 }
 
+// U4: ô "Dự án đang nhập" chỉ liệt kê dự án còn nhập được: bỏ dự án đã khóa bàn giao
+// (máy chủ đã chặn sửa, trước đây ô này vẫn mặc định mở dự án đã bàn giao).
+function employeeInputProjects(projects, userId) {
+    return (Array.isArray(projects) ? projects : []).filter(project =>
+        Array.isArray(project.input_user_ids)
+        && project.input_user_ids.map(Number).includes(Number(userId))
+        && ['new', 'in_progress', 'completed'].includes(project.status)
+        && !project.handover_locked_at
+    );
+}
+
+// Mặc định: dự án mở lần trước nếu vẫn còn trong danh sách; nếu không thì dự án đầu tiên còn PDF chưa nhập.
+function pickEmployeeProject(projects, storedProjectId) {
+    const stored = projects.find(project => String(project.id) === String(storedProjectId));
+    if (stored) return stored;
+    const hasWork = project => Number(project.metrics?.entered_reports || 0) < Number(project.metrics?.required_reports || 0);
+    return projects.find(hasWork) || projects[0];
+}
+
 async function initializeEmployeeProjectWorkspace() {
     const card = document.getElementById('employeeProjectCard');
     const select = document.getElementById('employeeProjectSelect');
@@ -113,16 +132,29 @@ async function initializeEmployeeProjectWorkspace() {
     const response = await apiCall('/api/projects/mine', { cache: 'no-store' }, 'Không thể tải danh sách dự án');
     if (!response) return false;
     const currentUserId = Number(currentUser.id);
-    const projects = (Array.isArray(response.data) ? response.data : []).filter(project =>
-        Array.isArray(project.input_user_ids)
-        && project.input_user_ids.map(Number).includes(currentUserId)
-        && ['new', 'in_progress', 'completed'].includes(project.status)
-    );
+    const memberProjects = (Array.isArray(response.data) ? response.data : []).filter(project =>
+        Array.isArray(project.input_user_ids) && project.input_user_ids.map(Number).includes(currentUserId));
+    const projects = employeeInputProjects(memberProjects, currentUserId);
 
     select.replaceChildren();
     if (!projects.length) {
-        if (card) card.classList.add('d-none');
-        return false;
+        if (!memberProjects.some(project => project.handover_locked_at)) {
+            if (card) card.classList.add('d-none');
+            return false;
+        }
+        // Chỉ còn dự án đã bàn giao: nói rõ thay vì để trống màn hình.
+        const message = 'Không còn dự án cần nhập: các dự án của bạn đã bàn giao.';
+        if (card) card.classList.remove('d-none');
+        const option = document.createElement('option');
+        option.value = '';
+        option.textContent = message;
+        select.appendChild(option);
+        select.value = '';
+        window.activeProjectId = null;
+        window.activeProjectWorkspace = null;
+        setEmployeeProjectSummary(message, 'muted');
+        clearEmployeeProjectQueue(message);
+        return true;
     }
 
     if (card) card.classList.remove('d-none');
@@ -132,8 +164,7 @@ async function initializeEmployeeProjectWorkspace() {
         option.textContent = `${project.name} — ${project.template_name}`;
         select.appendChild(option);
     });
-    const storedProjectId = localStorage.getItem(employeeProjectStorageKey());
-    const selectedProject = projects.find(project => String(project.id) === storedProjectId) || projects[0];
+    const selectedProject = pickEmployeeProject(projects, localStorage.getItem(employeeProjectStorageKey()));
     select.value = String(selectedProject.id);
     return loadEmployeeProjectWorkspace(selectedProject.id);
 }
