@@ -83,16 +83,27 @@
         if (typeof renderFileQueue === 'function') renderFileQueue();
     }
 
+    // U5: OCR theo vùng chỉ chạy khi biểu mẫu đã vẽ vùng cho cột (Biểu mẫu → Cấu hình → Chọn vùng).
+    // Chưa vẽ vùng thì ẩn "Nhận dạng" và dòng trạng thái của nó: bấm vào chỉ báo "Biểu mẫu chưa có vùng OCR".
+    // "Gợi ý thông tin văn bản" (OCR trên máy chủ) không cần vùng nên không bị ảnh hưởng.
+    function regionOcrConfigured() {
+        const config = root.activeTemplateConfig || {};
+        return getRegions(config, getOcrColumns(config)).size > 0;
+    }
+
     function setButtonState() {
         const start = el('ocrStartButton');
         const resume = el('ocrResumeButton');
         const pause = el('ocrPauseButton');
         const retry = el('ocrRetryButton');
         if (!start || !resume || !pause || !retry) return;
-        const enabled = canRun();
+        const enabled = canRun() && regionOcrConfigured();
         [start, resume, pause, retry].forEach(button => {
             button.classList.toggle('d-none', !enabled);
         });
+        // Dòng trạng thái đổi className mỗi lần báo tin nên ẩn bằng thuộc tính hidden.
+        const queueStatus = el('ocrQueueStatus');
+        if (queueStatus) queueStatus.hidden = !enabled;
         if (!enabled) return;
         const hasQueue = typeof uploadedFilesQueue !== 'undefined' && uploadedFilesQueue.length > 0;
         start.hidden = state.paused && !state.running;
@@ -818,6 +829,7 @@
     }
 
     function formReady() {
+        setButtonState();
         if (!canRun()) return;
         const file = selectedFile();
         if (file) applyProposals(file);
