@@ -307,13 +307,13 @@ Kịch bản đầy đủ: docs/plans/kich-ban-demo-hoi-dong.md trong mã nguồ
 4. dap_an_nhap_lieu.xlsx    Đáp án từng ô của biểu mẫu cho mỗi PDF. "Gợi ý thông tin văn bản" tự điền
                             cơ quan, số, ký hiệu, ngày ký, thể loại, trích yếu; người nhập điền thêm Người ký.
 5. DEMO_LOI\               PDF cho hộp 1 năm {core_year} của dự án dựng sẵn "DEMO – Phần lõi"
-                            (Thao tác > Thêm / cập nhật PDF > chọn thư mục này).
+                            (bấm dự án > PDF của dự án > Tải thêm / cập nhật PDF > chọn thư mục này).
 
 Các bước chính:
 - Dự án > Thêm dự án > chọn thư mục {root} > Biểu mẫu {template} > Người nhập: Nhân viên A,
   Người kiểm tra: Nhân viên B > Tạo dự án và tải PDF.
-- Thao tác > Cài đặt dự án > Mã cơ quan {organ_code} > Lưu cài đặt.
-- Thao tác > Mục lục hồ sơ > chọn muc_luc_CO_LOI.xlsx > Xem trước (thấy 2 lỗi) > chọn muc_luc_{root}.xlsx >
+- Bấm vào dự án mới > Cài đặt dự án > Mã cơ quan {organ_code} > Lưu cài đặt.
+- Bấm vào dự án > Mục lục hồ sơ > chọn muc_luc_CO_LOI.xlsx > Xem trước (thấy 2 lỗi) > chọn muc_luc_{root}.xlsx >
   Xem trước > Xác nhận ghi.
 """
 

@@ -147,13 +147,11 @@ async function loadProjectList() {
             <td><div class="skeleton-loader skeleton-text"></div><div class="skeleton-loader skeleton-text short mt-1"></div></td>
             <td><div class="skeleton-loader skeleton-text"></div><div class="skeleton-loader skeleton-text short mt-1"></div></td>
             <td><div class="skeleton-loader skeleton-text"></div></td>
-            <td><div class="skeleton-loader skeleton-text"></div></td>
         </tr>
         <tr class="skeleton-table-row">
             <td><div class="skeleton-loader skeleton-text"></div><div class="skeleton-loader skeleton-text short mt-1"></div></td>
             <td><div class="skeleton-loader skeleton-text"></div><div class="skeleton-loader skeleton-text short mt-1"></div></td>
             <td><div class="skeleton-loader skeleton-text"></div><div class="skeleton-loader skeleton-text short mt-1"></div></td>
-            <td><div class="skeleton-loader skeleton-text"></div></td>
             <td><div class="skeleton-loader skeleton-text"></div></td>
         </tr>`;
     const data = await apiCall('/api/projects', { cache: 'no-store' });
@@ -161,7 +159,7 @@ async function loadProjectList() {
     projectManagementProjects = Array.isArray(data.data) ? data.data : [];
     body.replaceChildren();
     if (!projectManagementProjects.length) {
-        body.innerHTML = '<tr><td colspan="5" class="text-center text-muted">Chưa có dự án.</td></tr>';
+        body.innerHTML = '<tr><td colspan="4" class="text-center text-muted">Chưa có dự án.</td></tr>';
         return;
     }
     projectManagementProjects.forEach(project => {
@@ -173,7 +171,9 @@ async function loadProjectList() {
         const detail = document.createElement('div');
         detail.className = 'small text-muted mt-1';
         detail.textContent = project.template_name;
-        nameCell.append(strong);
+        const chevron = document.createElement('i');
+        chevron.className = 'fas fa-chevron-right admin-project-chevron me-2';
+        nameCell.append(chevron, strong);
         if (project.handover_locked_at) {
             // K1: dự án đã khóa bàn giao, không sửa được hồ sơ.
             const badge = document.createElement('span');
@@ -210,145 +210,126 @@ async function loadProjectList() {
             }
         });
         statusCell.appendChild(statusSelect);
-        const actionCell = appendProjectCell(row, '');
-        actionCell.className = 'text-nowrap admin-project-actions';
-        const buildActionDropdown = (label, icon, buttonClass, actions) => {
-            const dropdown = document.createElement('div');
-            dropdown.className = 'dropdown d-inline-block ms-1';
-            const toggle = document.createElement('button');
-            toggle.type = 'button';
-            toggle.className = 'form-select form-select-sm d-inline-block w-auto text-start fw-medium';
-            toggle.dataset.bsToggle = 'dropdown';
-            toggle.setAttribute('aria-expanded', 'false');
-            toggle.setAttribute('aria-label', `${label} cho dự án ${project.name}`);
-            toggle.innerHTML = `--- ${label} ---`;
-
-            const menu = document.createElement('ul');
-            menu.className = 'dropdown-menu dropdown-menu-end shadow-sm small';
-            toggle.dataset.bsBoundary = 'window';
-
-            actions.forEach(action => {
-                if (action.divider) {
-                    const divider = document.createElement('li');
-                    divider.innerHTML = '<hr class="dropdown-divider">';
-                    menu.appendChild(divider);
-                    return;
-                }
-                const item = document.createElement('li');
-                const button = document.createElement('button');
-                button.type = 'button';
-                button.className = `dropdown-item ${action.className || ''}`.trim();
-                button.innerHTML = `<i class="fas ${action.icon} me-2"></i>${action.label}`;
-                button.addEventListener('click', action.handler);
-                if (action.trackExport) button.dataset.projectExportId = String(project.id);
-                item.appendChild(button);
-                menu.appendChild(item);
-            });
-            dropdown.append(toggle, menu);
-            return dropdown;
-        };
-        const projectActions = buildActionDropdown(
-            'Thao tác',
-            'fa-ellipsis',
-            'btn-outline-primary',
-            // U2 (người dùng duyệt 05/12/2026): 17 mục -> 14 mục, xếp theo thứ tự công việc
-            // (chuẩn bị -> làm việc -> xuất, bàn giao -> cài đặt). Bỏ khỏi menu "Hộp cần xử lý" (đã có nút
-            // trên đầu trang Dự án) và "Bảng tiến độ" (gần trùng Quy trình số hóa -> Tổng quan, tab Thống kê);
-            // gộp "Hồ sơ hoàn chỉnh" + "Kiểm duyệt" thành "Xem hồ sơ đã nhập" (lọc trong hộp thoại).
-            [
-                {
-                    label: 'Thêm / cập nhật PDF',
-                    icon: 'fa-sync-alt',
-                    handler: () => prepareProjectFolderUpdate(project.id),
-                },
-                {
-                    label: 'Mục lục hồ sơ',
-                    icon: 'fa-list-ol',
-                    handler: () => openArrangementCatalog(project.id),
-                },
-                {
-                    label: 'Người tham gia',
-                    icon: 'fa-users',
-                    handler: () => openProjectMembers(project.id),
-                },
-                {divider: true},
-                {
-                    label: 'Quy trình số hóa',
-                    icon: 'fa-diagram-project',
-                    handler: () => openProjectWorkflow(project.id),
-                },
-                {
-                    label: 'Xem hồ sơ đã nhập',
-                    icon: 'fa-folder-open',
-                    handler: () => openProjectReports(project.id, 'review'),
-                },
-                {divider: true},
-                {
-                    label: 'Xuất toàn bộ',
-                    icon: 'fa-box-archive',
-                    handler: () => exportProjectReports(project.id, true),
-                    className: 'fw-bold',
-                    trackExport: true,
-                },
-                {
-                    label: 'Chỉ xuất hồ sơ đã kiểm duyệt',
-                    icon: 'fa-circle-check',
-                    handler: () => exportProjectReports(project.id, false),
-                    trackExport: true,
-                },
-                {divider: true},
-                {
-                    label: 'Kế hoạch chuẩn hóa (Excel)',
-                    icon: 'fa-list-check',
-                    handler: () => downloadNormalizationPlan(project),
-                    trackExport: true,
-                },
-                {
-                    label: 'Đóng gói bàn giao',
-                    icon: 'fa-box',
-                    handler: () => startHandoverPackage(project),
-                    trackExport: true,
-                },
-                {
-                    label: 'Tải biên bản bàn giao',
-                    icon: 'fa-file-signature',
-                    handler: () => downloadHandoverReport(project),
-                    trackExport: true,
-                },
-                project.handover_locked_at
-                    ? {
-                        label: 'Mở khóa bàn giao',
-                        icon: 'fa-lock-open',
-                        handler: () => unlockProjectHandover(project),
-                    }
-                    : {
-                        label: 'Khóa bàn giao',
-                        icon: 'fa-lock',
-                        handler: () => lockProjectHandover(project),
-                    },
-                {divider: true},
-                {
-                    label: 'Cài đặt dự án',
-                    icon: 'fa-sliders',
-                    handler: () => openProjectPolicy(project.id),
-                },
-                {
-                    label: 'Quản lý / xóa PDF',
-                    icon: 'fa-file-pdf',
-                    handler: () => openProjectAssets(project.id),
-                },
-                {divider: true},
-                {
-                    label: 'Xóa dự án',
-                    icon: 'fa-trash',
-                    handler: () => deleteProject(project),
-                    className: 'text-danger fw-bold',
-                },
-            ],
-        );
-        actionCell.append(projectActions);
+        // V2 (người dùng duyệt 05/12/2026): bỏ cột Thao tác; bấm vào dòng dự án mở khung việc ngay dưới dòng.
+        statusSelect.addEventListener('click', event => event.stopPropagation());
+        row.className = 'admin-project-row';
+        row.dataset.projectId = String(project.id);
+        row.tabIndex = 0;
+        row.setAttribute('role', 'button');
+        row.setAttribute('aria-label', `Mở các việc của dự án ${project.name}`);
+        const detailRow = buildProjectDetailRow(project);
+        const toggle = () => toggleProjectDetail(project.id);
+        row.addEventListener('click', toggle);
+        row.addEventListener('keydown', event => {
+            if (event.target !== row || (event.key !== 'Enter' && event.key !== ' ')) return;
+            event.preventDefault();
+            toggle();
+        });
         body.appendChild(row);
+        body.appendChild(detailRow);
+        setProjectDetailOpen(row, detailRow, Number(project.id) === Number(openProjectDetailId));
     });
+}
+
+// Dự án đang mở khung việc; giữ nguyên khi danh sách tải lại (sau khi lưu, tải PDF...).
+var openProjectDetailId = null;
+
+function setProjectDetailOpen(row, detail, open) {
+    detail.classList.toggle('d-none', !open);
+    row.classList.toggle('admin-project-row-open', open);
+    row.setAttribute('aria-expanded', open ? 'true' : 'false');
+    const chevron = row.querySelector ? row.querySelector('.admin-project-chevron') : null;
+    if (chevron) chevron.className = `fas ${open ? 'fa-chevron-down' : 'fa-chevron-right'} admin-project-chevron me-2`;
+}
+
+function toggleProjectDetail(projectId) {
+    openProjectDetailId = Number(openProjectDetailId) === Number(projectId) ? null : Number(projectId);
+    const body = document.getElementById('projectListBody');
+    Array.from(body?.children || []).forEach(child => {
+        if (child.className.split(' ').includes('admin-project-row')) {
+            const detail = child.nextElementSibling || null;
+            if (detail) setProjectDetailOpen(child, detail, Number(child.dataset.projectId) === openProjectDetailId);
+        }
+    });
+}
+
+// Các việc của một dự án, xếp theo thứ tự làm (chuẩn bị -> làm việc -> bàn giao -> khác).
+// Gộp so với menu cũ 14 mục: "Thêm / cập nhật PDF" + "Quản lý / xóa PDF" -> "PDF của dự án";
+// "Người tham gia" vào "Cài đặt dự án"; "Xuất toàn bộ" + "Chỉ xuất hồ sơ đã kiểm duyệt" -> "Xuất Excel" (hỏi phạm vi).
+function projectDetailGroups(project) {
+    return [
+        {title: '1. Chuẩn bị', actions: [
+            {label: 'PDF của dự án', hint: 'Tải thêm, xem, xóa PDF', icon: 'fa-file-pdf',
+                handler: () => openProjectAssets(project.id)},
+            {label: 'Cài đặt dự án', hint: 'Mã cơ quan, người tham gia', icon: 'fa-sliders',
+                handler: () => openProjectPolicy(project.id)},
+            {label: 'Mục lục hồ sơ', hint: 'Nhập file mục lục Excel', icon: 'fa-list-ol',
+                handler: () => openArrangementCatalog(project.id)},
+        ]},
+        {title: '2. Làm việc', actions: [
+            {label: 'Quy trình số hóa', hint: 'Bật bước, giao hộp, check nhập, chuyển bước', icon: 'fa-diagram-project',
+                handler: () => openProjectWorkflow(project.id)},
+            {label: 'Xem hồ sơ đã nhập', hint: 'Chờ kiểm duyệt, đã hoàn chỉnh', icon: 'fa-folder-open',
+                handler: () => openProjectReports(project.id, 'review')},
+        ]},
+        {title: '3. Bàn giao', actions: [
+            {label: 'Kế hoạch chuẩn hóa (Excel)', hint: 'Kiểm mã hồ sơ trước khi đóng gói', icon: 'fa-list-check',
+                handler: () => downloadNormalizationPlan(project), trackExport: true},
+            {label: 'Đóng gói bàn giao', hint: 'Thư mục bàn giao, metadata, mã kiểm tra', icon: 'fa-box',
+                handler: () => startHandoverPackage(project), trackExport: true},
+            {label: 'Tải biên bản bàn giao', hint: 'File Word', icon: 'fa-file-signature',
+                handler: () => downloadHandoverReport(project), trackExport: true},
+            project.handover_locked_at
+                ? {label: 'Mở khóa bàn giao', hint: 'Cho sửa lại hồ sơ', icon: 'fa-lock-open',
+                    handler: () => unlockProjectHandover(project)}
+                : {label: 'Khóa bàn giao', hint: 'Không cho sửa sau bàn giao', icon: 'fa-lock',
+                    handler: () => lockProjectHandover(project)},
+        ]},
+        {title: 'Khác', actions: [
+            {label: 'Xuất Excel', hint: 'Dữ liệu nhập theo biểu mẫu', icon: 'fa-file-excel',
+                handler: () => chooseProjectExport(project.id), trackExport: true},
+            {label: 'Xóa dự án', hint: 'Xóa vĩnh viễn', icon: 'fa-trash', danger: true,
+                handler: () => deleteProject(project)},
+        ]},
+    ];
+}
+
+function buildProjectDetailRow(project) {
+    const detail = document.createElement('tr');
+    detail.className = 'admin-project-detail';
+    detail.dataset.projectId = String(project.id);
+    const cell = document.createElement('td');
+    cell.colSpan = 4;
+    const grid = document.createElement('div');
+    grid.className = 'admin-project-detail-grid';
+    projectDetailGroups(project).forEach(group => {
+        const section = document.createElement('section');
+        section.className = 'admin-project-detail-group';
+        const heading = document.createElement('h6');
+        heading.textContent = group.title;
+        section.appendChild(heading);
+        group.actions.forEach(action => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = `admin-project-action${action.danger ? ' admin-project-action-danger' : ''}`;
+            const icon = document.createElement('i');
+            icon.className = `fas ${action.icon}`;
+            const text = document.createElement('span');
+            const label = document.createElement('strong');
+            label.textContent = action.label;
+            const hint = document.createElement('small');
+            hint.textContent = action.hint;
+            text.append(label, hint);
+            button.append(icon, text);
+            button.addEventListener('click', action.handler);
+            if (action.trackExport) button.dataset.projectExportId = String(project.id);
+            section.appendChild(button);
+        });
+        grid.appendChild(section);
+    });
+    cell.appendChild(grid);
+    detail.appendChild(cell);
+    return detail;
 }
 
 async function deleteProject(project) {
@@ -448,11 +429,13 @@ function renderProjectMemberEditor(containerId, users, selectedUserIds, classNam
     });
 }
 
+// V2: "Người tham gia" nằm trong hộp thoại Cài đặt dự án (tab Người tham gia).
 function openProjectMembers(projectId) {
-    const project = projectManagementProjects.find(item => Number(item.id) === Number(projectId));
-    if (!project) return alert('Không tìm thấy dự án trong danh sách hiện tại.');
+    return openProjectPolicy(projectId, 'members');
+}
+
+function fillProjectMembersEditor(project) {
     document.getElementById('projectMembersProjectId').value = String(project.id);
-    document.getElementById('projectMembersModalTitle').textContent = project.name;
     renderProjectMemberEditor(
         'projectMembersInputList',
         projectManagementUsers,
@@ -466,7 +449,6 @@ function openProjectMembers(projectId) {
         project.reviewer_user_ids,
         'project-member-reviewer',
     );
-    new bootstrap.Modal(document.getElementById('projectMembersModal')).show();
 }
 
 function checkedMemberEditorIds(className) {
@@ -505,8 +487,10 @@ async function saveProjectMembers() {
             + `Người kiểm tra:\n${formatProjectMemberDistribution(result.reviewer_distribution) || 'Chưa có nhân sự'}\n\n`
             + `Đã chuyển ${result.input_cases_transferred || 0} folder nhập và ${result.reviewer_cases_transferred || 0} folder kiểm tra.`,
         );
-        bootstrap.Modal.getInstance(document.getElementById('projectMembersModal'))?.hide();
         await loadProjectList();
+        // Hộp thoại Cài đặt dự án vẫn mở: vẽ lại danh sách theo dữ liệu mới.
+        const saved = projectManagementProjects.find(item => Number(item.id) === projectId);
+        if (saved) fillProjectMembersEditor(saved);
     } finally {
         if (button) button.disabled = false;
     }
@@ -570,6 +554,14 @@ async function openProjectAssets(projectId) {
         actionCell.appendChild(deleteButton);
         body.appendChild(row);
     });
+}
+
+// V2: "PDF của dự án" gộp "Thêm / cập nhật PDF" và "Quản lý / xóa PDF": nút tải thêm trong hộp thoại.
+function startProjectAssetsUpload() {
+    const projectId = Number(document.getElementById('projectAssetsProjectId')?.value || 0);
+    if (!projectId) return;
+    bootstrap.Modal.getInstance(document.getElementById('projectAssetsModal'))?.hide();
+    prepareProjectFolderUpdate(projectId);
 }
 
 async function deleteProjectAsset(projectId, assetId, relativePath) {

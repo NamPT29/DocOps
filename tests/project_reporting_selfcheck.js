@@ -24,10 +24,9 @@ assert(source.includes("openProjectReports(project.id, 'review')"));
 // U2: không còn mục menu riêng cho hồ sơ hoàn chỉnh; chuyển bằng nút trong hộp thoại.
 assert(!source.includes("openProjectReports(project.id, 'completed')"));
 assert(html.includes('data-admin-action="project-reports-completed"'));
-assert(source.includes("'Chỉ xuất hồ sơ đã kiểm duyệt'"));
-assert(source.includes("'Xuất toàn bộ'"));
-assert(source.includes("'Thêm / cập nhật PDF'"));
-assert(source.includes("'Quản lý / xóa PDF'"));
+// V2: gộp 2 nút xuất thành "Xuất Excel", 2 mục PDF thành "PDF của dự án".
+assert(source.includes("label: 'Xuất Excel'"));
+assert(source.includes("label: 'PDF của dự án'"));
 assert(source.includes("'Xem hồ sơ đã nhập'"));
 assert(!source.includes("Hồ sơ / Xuất"));
 assert(reportsSource.includes('/submission-folders?${params.toString()}'));

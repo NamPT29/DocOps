@@ -106,9 +106,10 @@ const start = () => withTimeout(sandbox.startHandoverPackage(project, { pollMs: 
     assert.deepEqual(alerts, ['Lỗi tải biên bản: Chưa có lần đóng gói nào xong cho dự án này']);
 
     const menu = fs.readFileSync('frontend/js/project_management.js', 'utf8');
-    assert.match(menu, /label: 'Tải biên bản bàn giao',\s*icon: 'fa-file-signature',\s*handler: \(\) => downloadHandoverReport\(project\)/);
-    assert.match(menu, /label: 'Đóng gói bàn giao',\s*icon: 'fa-box',\s*handler: \(\) => startHandoverPackage\(project\)/);
-    assert(fs.readFileSync('frontend/admin.html', 'utf8').includes('js/project_reports.js?v=1.07'));
+    // V2: mục nằm trong khung việc của dự án (nhãn, dòng gợi ý, biểu tượng, hàm).
+    assert.match(menu, /label: 'Tải biên bản bàn giao', hint: '[^']+', icon: 'fa-file-signature',\s*handler: \(\) => downloadHandoverReport\(project\)/);
+    assert.match(menu, /label: 'Đóng gói bàn giao', hint: '[^']+', icon: 'fa-box',\s*handler: \(\) => startHandoverPackage\(project\)/);
+    assert(fs.readFileSync('frontend/admin.html', 'utf8').includes('js/project_reports.js?v=1.08'));
     console.log('Handover package self-check: OK');
 })().catch(error => {
     console.error(error);

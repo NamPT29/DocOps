@@ -12,12 +12,13 @@ assert.doesNotMatch(html, /\bon[a-z]+\s*=/i, 'Admin page must not contain inline
 assert.doesNotMatch(html, /<style\b/i, 'Admin page must not contain inline style elements.');
 assert.doesNotMatch(html, /\bstyle\s*=/i, 'Admin page must not contain inline style attributes.');
 assert.match(html, /href="(?:css\/)?admin-page\.css\?v=1"/i, 'Admin page must load its external stylesheet.');
-assert.match(html, /src="admin-page\.js\?v=14"/i, 'Admin page must load its external behavior script.');
+assert.match(html, /src="admin-page\.js\?v=15"/i, 'Admin page must load its external behavior script.');
 
 const actionNames = [...html.matchAll(/data-admin-action="([^"]+)"/g)].map(match => match[1]);
 const changeNames = [...html.matchAll(/data-admin-change="([^"]+)"/g)].map(match => match[1]);
 // U2: +2 nút lọc Chờ kiểm duyệt / Đã hoàn chỉnh trong hộp thoại Xem hồ sơ đã nhập.
-assert.equal(actionNames.length, 36, 'All current click handlers must be represented by declarative actions.');
+// V2: +2 nút "Tải thêm / cập nhật PDF" (PDF của dự án) và "Xuất" (hộp thoại Xuất Excel).
+assert.equal(actionNames.length, 38, 'All current click handlers must be represented by declarative actions.');
 assert.equal(changeNames.length, 10, 'All former change handlers must be represented by declarative actions.');
 
 const calls = [];
@@ -42,6 +43,8 @@ const actionFunctions = {
     loadProjectList: [],
     uploadTemplate: [],
     saveProjectMembers: [],
+    startProjectAssetsUpload: [],
+    runProjectExport: [],
     saveProjectWorkflow: [],
     saveProjectPolicy: [],
     resetProjectPolicyDefaults: [],
@@ -128,6 +131,8 @@ assert.equal(typeof listeners.DOMContentLoaded, 'function');
     }
     assert.equal(calls.length, actionNames.length + changeNames.length, 'Every declarative action must resolve to one handler.');
     assert(calls.some(call => call.name === 'saveProjectMembers' && call.args.length === 0));
+    assert(calls.some(call => call.name === 'startProjectAssetsUpload' && call.args.length === 0));
+    assert(calls.some(call => call.name === 'runProjectExport' && call.args.length === 0));
     const reportViews = calls.filter(call => call.name === 'switchProjectReportsView').map(call => call.args[0]);
     assert.deepEqual(reportViews.sort(), ['completed', 'review'], 'Hai nút lọc chuyển đúng chế độ xem.');
     const expirySyncs = calls.filter(call => call.name === 'syncAccountExpiryField').map(call => call.args[0]);

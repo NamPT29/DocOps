@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css">
     <link rel="stylesheet" href="css/admin-page.css?v=1">
     <link rel="stylesheet" href="css/ocr-config.css?v=1">
-    <link rel="stylesheet" href="css/windows-ui.css?v=15">
+    <link rel="stylesheet" href="css/windows-ui.css?v=16">
     <link rel="stylesheet" href="css/analytics.css?v=1.00">
 </head>
 <body class="app-shell">
@@ -440,7 +440,10 @@
                     <div class="col-12">
                         <div class="form-section admin-table-section">
                             <div class="d-flex justify-content-between align-items-center mb-3">
-                                <h4 class="form-section-title mb-0"><i class="fas fa-diagram-project"></i> Danh sách dự án</h4>
+                                <div>
+                                    <h4 class="form-section-title mb-0"><i class="fas fa-diagram-project"></i> Danh sách dự án</h4>
+                                    <div class="small text-muted mt-1" id="projectListHint">Bấm vào một dự án để mở các việc của dự án.</div>
+                                </div>
                                 <button type="button" class="btn btn-sm btn-outline-secondary" data-admin-action="load-project-list"><i class="fas fa-sync"></i> Tải lại</button>
                             </div>
                             <div class="table-responsive">
@@ -451,10 +454,9 @@
                                             <th>Phân công</th>
                                             <th>Tiến độ</th>
                                             <th>Trạng thái</th>
-                                            <th>Thao tác</th>
                                         </tr>
                                     </thead>
-                                    <tbody id="projectListBody"><tr><td colspan="5" class="text-center text-muted">Chưa tải danh sách dự án.</td></tr></tbody>
+                                    <tbody id="projectListBody"><tr><td colspan="4" class="text-center text-muted">Chưa tải danh sách dự án.</td></tr></tbody>
                                 </table>
                             </div>
                             <div id="projectExportStatus" class="small text-muted mt-2" aria-live="polite"></div>
@@ -515,37 +517,6 @@
     </div>
 
     <!-- CẤU HÌNH BIỂU MẪU MODAL -->
-    <div class="modal fade" id="projectMembersModal" tabindex="-1" aria-hidden="true">
-      <div class="modal-dialog modal-lg">
-        <div class="modal-content">
-          <div class="modal-header bg-primary text-white">
-            <h5 class="modal-title"><i class="fas fa-users-cog"></i> Người tham gia: <span id="projectMembersModalTitle"></span></h5>
-            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Đóng"></button>
-          </div>
-          <div class="modal-body">
-            <input type="hidden" id="projectMembersProjectId">
-            <div class="alert alert-warning small">
-              Mỗi folder hồ sơ luôn được giao nguyên vẹn. “Phân chia lại” sẽ cân bằng theo số PDF đang hoạt động trong từng folder, độc lập giữa người nhập và người kiểm tra; người nhập không được tự kiểm tra folder của mình.
-            </div>
-            <div class="row g-3">
-              <div class="col-md-6">
-                <label class="form-label fw-bold">Người nhập</label>
-                <div id="projectMembersInputList" class="border rounded p-2 bg-light admin-user-list-lg"></div>
-              </div>
-              <div class="col-md-6">
-                <label class="form-label fw-bold">Người kiểm tra</label>
-                <div id="projectMembersReviewerList" class="border rounded p-2 bg-light admin-user-list-lg"></div>
-              </div>
-            </div>
-          </div>
-          <div class="modal-footer">
-            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Hủy</button>
-            <button type="button" class="btn btn-primary" id="saveProjectMembersButton" data-admin-action="save-project-members"><i class="fas fa-save"></i> Lưu nhân sự</button>
-          </div>
-        </div>
-      </div>
-    </div>
-
     <div class="modal fade" id="projectWorkflowModal" tabindex="-1" aria-hidden="true">
       <div class="modal-dialog modal-xl">
         <div class="modal-content">
@@ -694,6 +665,12 @@
             <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Đóng"></button>
           </div>
           <div class="modal-body">
+            <ul class="nav nav-tabs mb-3" role="tablist">
+              <li class="nav-item" role="presentation"><button class="nav-link active fw-bold" id="project-settings-policy-tab" data-bs-toggle="tab" data-bs-target="#project-settings-policy-pane" type="button" role="tab" aria-controls="project-settings-policy-pane" aria-selected="true">Mã cơ quan và quy chuẩn</button></li>
+              <li class="nav-item" role="presentation"><button class="nav-link fw-bold" id="project-settings-members-tab" data-bs-toggle="tab" data-bs-target="#project-settings-members-pane" type="button" role="tab" aria-controls="project-settings-members-pane" aria-selected="false">Người tham gia</button></li>
+            </ul>
+            <div class="tab-content">
+            <div class="tab-pane fade show active" id="project-settings-policy-pane" role="tabpanel" aria-labelledby="project-settings-policy-tab">
             <p class="small text-muted mb-3">Ô để trống dùng giá trị mặc định của <strong id="projectPolicyQcVersion">QC-01</strong> và tự cập nhật khi QC-01 đổi phiên bản. Giá trị nhập riêng cho dự án được giữ nguyên.</p>
             <h6 class="text-primary">Kiểm tra chất lượng</h6>
             <div class="row g-3 mb-3">
@@ -729,12 +706,35 @@
                 <option value="DANG-HD40">Khối Đảng (DANG-HD40)</option>
               </select>
             </div>
+            <div class="d-flex flex-wrap align-items-center gap-2 border-top pt-3">
+              <span id="projectPolicyStatus" class="small text-muted me-auto" aria-live="polite"></span>
+              <button type="button" class="btn btn-outline-secondary" data-admin-action="reset-project-policy">Dùng toàn bộ mặc định QC-01</button>
+              <button type="button" class="btn btn-primary" id="saveProjectPolicyButton" data-admin-action="save-project-policy"><i class="fas fa-save"></i> Lưu cài đặt</button>
+            </div>
+            </div>
+            <div class="tab-pane fade" id="project-settings-members-pane" role="tabpanel" aria-labelledby="project-settings-members-tab">
+            <input type="hidden" id="projectMembersProjectId">
+            <div class="alert alert-warning small">
+              Mỗi folder hồ sơ luôn được giao nguyên vẹn. “Phân chia lại” sẽ cân bằng theo số PDF đang hoạt động trong từng folder, độc lập giữa người nhập và người kiểm tra; người nhập không được tự kiểm tra folder của mình.
+            </div>
+            <div class="row g-3 mb-3">
+              <div class="col-md-6">
+                <label class="form-label fw-bold">Người nhập</label>
+                <div id="projectMembersInputList" class="border rounded p-2 bg-light admin-user-list-lg"></div>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label fw-bold">Người kiểm tra</label>
+                <div id="projectMembersReviewerList" class="border rounded p-2 bg-light admin-user-list-lg"></div>
+              </div>
+            </div>
+            <div class="d-flex justify-content-end border-top pt-3">
+              <button type="button" class="btn btn-primary" id="saveProjectMembersButton" data-admin-action="save-project-members"><i class="fas fa-save"></i> Lưu người tham gia</button>
+            </div>
+            </div>
+            </div>
           </div>
           <div class="modal-footer">
-            <span id="projectPolicyStatus" class="small text-muted me-auto" aria-live="polite"></span>
-            <button type="button" class="btn btn-outline-secondary" data-admin-action="reset-project-policy">Dùng toàn bộ mặc định QC-01</button>
-            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Hủy</button>
-            <button type="button" class="btn btn-primary" id="saveProjectPolicyButton" data-admin-action="save-project-policy"><i class="fas fa-save"></i> Lưu cài đặt</button>
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
           </div>
         </div>
       </div>
@@ -799,15 +799,46 @@
       </div>
     </div>
 
+    <div class="modal fade" id="projectExportModal" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog">
+        <div class="modal-content">
+          <div class="modal-header bg-success text-white">
+            <h5 class="modal-title"><i class="fas fa-file-excel"></i> Xuất Excel: <span id="projectExportModalTitle"></span></h5>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Đóng"></button>
+          </div>
+          <div class="modal-body">
+            <input type="hidden" id="projectExportProjectId">
+            <p class="small text-muted">File Excel theo biểu mẫu nhập liệu của dự án. Gói bàn giao đã có metadata riêng, không cần xuất ở đây.</p>
+            <div class="form-check mb-2">
+              <input class="form-check-input" type="radio" name="projectExportScope" id="projectExportApproved" value="approved" checked>
+              <label class="form-check-label" for="projectExportApproved"><strong>Chỉ hồ sơ đã kiểm duyệt</strong> (khuyên dùng)</label>
+            </div>
+            <div class="form-check">
+              <input class="form-check-input" type="radio" name="projectExportScope" id="projectExportAll" value="all">
+              <label class="form-check-label" for="projectExportAll"><strong>Toàn bộ</strong>, kể cả hồ sơ chưa kiểm duyệt</label>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Hủy</button>
+            <button type="button" class="btn btn-success" id="projectExportRunButton" data-admin-action="run-project-export"><i class="fas fa-file-export"></i> Xuất</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <div class="modal fade" id="projectAssetsModal" tabindex="-1" aria-hidden="true">
       <div class="modal-dialog modal-xl">
         <div class="modal-content">
           <div class="modal-header bg-dark text-white">
-            <h5 class="modal-title"><i class="fas fa-file-pdf"></i> PDF dự án: <span id="projectAssetsModalTitle"></span></h5>
+            <h5 class="modal-title"><i class="fas fa-file-pdf"></i> PDF của dự án: <span id="projectAssetsModalTitle"></span></h5>
             <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Đóng"></button>
           </div>
           <div class="modal-body">
             <input type="hidden" id="projectAssetsProjectId">
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+              <button type="button" class="btn btn-primary" id="projectAssetsUploadButton" data-admin-action="project-assets-upload"><i class="fas fa-sync-alt"></i> Tải thêm / cập nhật PDF</button>
+              <span class="small text-muted">Chọn lại folder gốc trên máy: chỉ PDF mới hoặc đã đổi nội dung được tải lên.</span>
+            </div>
             <div class="alert alert-info small">Chỉ PDF chưa có dữ liệu nhập mới được xóa cứng. PDF đã có nháp hoặc báo cáo sẽ được khóa nút xóa.</div>
             <div class="table-responsive admin-scroll-65vh">
               <table class="table table-sm table-bordered table-hover align-middle">
@@ -1245,18 +1276,18 @@
     <script src="js/submission.js?v=100.10"></script>
     <script src="js/admin_operations.js?v=1.00"></script>
     <script src="js/admin_panel.js?v=203.12"></script>
-    <script src="js/project_upload.js?v=1.09"></script>
-    <script src="js/project_reports.js?v=1.07"></script>
+    <script src="js/project_upload.js?v=1.10"></script>
+    <script src="js/project_reports.js?v=1.08"></script>
     <script src="js/project_dashboard.js?v=1.03"></script>
-    <script src="js/project_management.js?v=2.26"></script>
+    <script src="js/project_management.js?v=2.27"></script>
     <script src="js/project_workflow.js?v=1.16"></script>
     <script src="js/project_entry_qc.js?v=1.09"></script>
-    <script src="js/project_policy.js?v=1.04"></script>
+    <script src="js/project_policy.js?v=1.05"></script>
     <script src="js/arrangement_catalog.js?v=1.02"></script>
     <script src="js/ocr_image.js?v=2"></script>
     <script src="js/ocr_config.js?v=4"></script>
     <script src="js/template_config.js?v=101.01"></script>
     <script src="js/analytics_dashboard.js?v=1.02"></script>
-    <script src="admin-page.js?v=14"></script>
+    <script src="admin-page.js?v=15"></script>
 </body>
 </html>

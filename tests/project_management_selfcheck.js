@@ -22,7 +22,9 @@ assert(uploadSource.includes('/api/project-upload-sessions/${encodeURIComponent(
 assert(uploadSource.includes('Number(resume.project_id) !== targetProjectId'));
 
 // Core project management checks
-assert(html.includes('id="projectMembersModal"'));
+// V2: Người tham gia là một tab của hộp thoại Cài đặt dự án.
+assert(!html.includes('id="projectMembersModal"'));
+assert(html.includes('id="project-settings-members-pane"'));
 assert(!html.includes('id="rebalanceProjectMembersButton"'));
 assert(html.includes('id="projectAssetsModal"'));
 assert(source.includes('/api/projects/${projectId}/members'));
@@ -33,18 +35,20 @@ assert(source.includes('`Lỗi ${Number(stats.error_reports || 0)}`'));
 assert(source.includes('`Chờ duyệt ${Number(stats.pending_review_reports || 0)}`'));
 assert(source.includes('`Tổng ${Number(stats.total_reports || 0)}`'));
 assert(source.includes('Đã lưu và phân chia lại'));
-assert(source.includes("'Thêm / cập nhật PDF'"));
-assert(source.includes("'Quản lý / xóa PDF'"));
+// V2: "Thêm / cập nhật PDF" + "Quản lý / xóa PDF" gộp thành "PDF của dự án".
+assert(source.includes("label: 'PDF của dự án'"));
+assert(!source.includes("'Quản lý / xóa PDF'") && !source.includes("label: 'Thêm / cập nhật PDF'"));
 // U2: "Kiểm duyệt" + "Hồ sơ hoàn chỉnh" gộp thành "Xem hồ sơ đã nhập".
 assert(source.includes("'Xem hồ sơ đã nhập'"));
 assert(!source.includes("label: 'Kiểm duyệt'") && !source.includes("label: 'Hồ sơ hoàn chỉnh'"));
-assert(source.includes("'Chỉ xuất hồ sơ đã kiểm duyệt'"));
-assert(source.includes("'Xuất toàn bộ'"));
+// V2: hai nút xuất gộp thành "Xuất Excel".
+assert(source.includes("label: 'Xuất Excel'"));
+assert(!source.includes("'Chỉ xuất hồ sơ đã kiểm duyệt'") && !source.includes("'Xuất toàn bộ'"));
 assert(source.includes('/api/projects/${project.id}/assets'));
 assert(source.includes('deleteButton.disabled = Number(asset.submission_count || 0) > 0'));
 assert(source.includes('method: \'DELETE\''));
 assert(html.includes('id="projectUpdateTargetBanner"'));
-assert(source.includes('prepareProjectFolderUpdate(project.id)'));
+assert(source.includes('prepareProjectFolderUpdate(projectId)'));
 assert(source.includes("'Xóa dự án'"));
 assert(source.includes('async function deleteProject(project)'));
 assert(source.includes('/api/projects/${Number(project.id)}'));

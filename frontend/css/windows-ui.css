@@ -557,7 +557,25 @@ body.login-shell {
 .admin-project-metrics div { display: flex; justify-content: space-between; gap: 0.5rem; }
 .admin-project-metrics span { color: var(--app-muted); }
 .admin-project-metrics strong { font-variant-numeric: tabular-nums; }
-.admin-project-actions { min-width: 116px; }
+.admin-project-row { cursor: pointer; }
+.admin-project-row:focus-visible { outline: 2px solid var(--bs-primary, #0d6efd); outline-offset: -2px; }
+.admin-project-row-open > td { background: #eef4ff !important; }
+.admin-project-chevron { color: var(--app-muted); width: 0.9rem; }
+.admin-project-detail > td { background: #f7f9fc; padding: 1rem 1.25rem; }
+.admin-project-detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 1rem; }
+.admin-project-detail-group h6 { font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em;
+    color: var(--app-muted); margin-bottom: 0.5rem; }
+.admin-project-action { display: flex; align-items: center; gap: 0.75rem; width: 100%; text-align: left;
+    background: #fff; border: 1px solid var(--app-border, #dee2e6); border-radius: 0.5rem; padding: 0.55rem 0.75rem;
+    margin-bottom: 0.5rem; color: var(--app-text, #212529); }
+.admin-project-action:hover, .admin-project-action:focus-visible { border-color: #0d6efd; background: #f0f6ff; }
+.admin-project-action:disabled { opacity: 0.6; }
+.admin-project-action i { width: 1.4rem; text-align: center; font-size: 1.1rem; color: #0d6efd; }
+.admin-project-action span { display: flex; flex-direction: column; line-height: 1.25; }
+.admin-project-action strong { font-size: 0.9rem; font-weight: 600; }
+.admin-project-action small { color: var(--app-muted, #6c757d); font-size: 0.75rem; }
+.admin-project-action-danger i, .admin-project-action-danger strong { color: #dc3545; }
+.admin-project-action-danger:hover { border-color: #dc3545; background: #fff5f5; }
 
 #employeeProjectCard {
     border-color: var(--app-border) !important;

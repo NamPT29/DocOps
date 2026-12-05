@@ -21,6 +21,8 @@ function fakeElement(tag) {
         addEventListener(type, fn) { this.listeners[type] = fn; },
         setAttribute() {},
     };
+    const classes = new Set();
+    element.classList = { toggle: (c, on) => (on ? classes.add(c) : classes.delete(c)), contains: c => classes.has(c) };
     return element;
 }
 const walk = (node, out = []) => { out.push(node); (node.children || []).forEach(child => walk(child, out)); return out; };
@@ -56,10 +58,13 @@ vm.runInContext(fs.readFileSync('frontend/js/project_reports.js', 'utf8'), sandb
 vm.runInContext(fs.readFileSync('frontend/js/project_management.js', 'utf8'), sandbox);
 
 const project = (id, name, lockedAt) => ({ id, name, template_name: 'T', status: 'ongoing', metrics: {}, handover_locked_at: lockedAt });
+// V2: các việc của dự án nằm ở dòng chi tiết ngay dưới dòng dự án (bấm dòng để mở).
 const rowOf = name => listBody.children.find(row => walk(row).some(node => node.tagName === 'STRONG' && node.textContent === name));
-const menuLabels = row => walk(row).filter(node => node.tagName === 'BUTTON' && node.className.includes('dropdown-item'))
-    .map(node => node.innerHTML.replace(/<[^>]+>/g, ''));
-const menuButton = (row, label) => walk(row).find(node => node.tagName === 'BUTTON' && node.innerHTML.endsWith(label));
+const detailOf = row => listBody.children[listBody.children.indexOf(row) + 1];
+const actionLabel = node => node.children[1].children[0].textContent;
+const menuLabels = row => walk(detailOf(row)).filter(node => node.tagName === 'BUTTON' && node.className.includes('admin-project-action'))
+    .map(actionLabel);
+const menuButton = (row, label) => walk(detailOf(row)).find(node => node.tagName === 'BUTTON' && actionLabel(node) === label);
 
 (async () => {
     // Danh sách dự án: nhãn "Đã bàn giao" và mục menu theo trạng thái khóa
@@ -112,7 +117,7 @@ const menuButton = (row, label) => walk(row).find(node => node.tagName === 'BUTT
     // Mở khóa có lý do -> DELETE kèm lý do
     promptAnswers = ['Khách yêu cầu sửa trích yếu'];
     replies = [reply(200, { status: 'ok', data: {} })];
-    menuButton(locked, 'Mở khóa bàn giao').listeners.click();
+    menuButton(rowOf('Đã giao'), 'Mở khóa bàn giao').listeners.click();
     await withTimeout(new Promise(resolve => setTimeout(resolve, 0)), 'chờ mở khóa');
     assert.deepEqual(requests.map(r => `${r.method} ${r.url}`), ['DELETE /api/projects/2/handover-lock', 'GET /api/projects']);
     assert.deepEqual(requests[0].body, { reason: 'Khách yêu cầu sửa trích yếu' });
@@ -128,8 +133,8 @@ const menuButton = (row, label) => walk(row).find(node => node.tagName === 'BUTT
         assert(fs.readFileSync(page, 'utf8').includes('auth.js?v=102.09'), `${page} nạp auth.js?v=102.09`);
     }
 
-    assert(fs.readFileSync('frontend/admin.html', 'utf8').includes('js/project_reports.js?v=1.07'));
-    assert(fs.readFileSync('frontend/admin.html', 'utf8').includes('js/project_management.js?v=2.26'));
+    assert(fs.readFileSync('frontend/admin.html', 'utf8').includes('js/project_reports.js?v=1.08'));
+    assert(fs.readFileSync('frontend/admin.html', 'utf8').includes('js/project_management.js?v=2.27'));
     console.log('Handover lock self-check: OK');
 })().catch(error => {
     console.error(error);

@@ -12,27 +12,10 @@ function withTimeout(promise, message, ms = 1500) {
     ]).finally(() => clearTimeout(timer));
 }
 
-// 1. Thứ tự mục menu (mục khóa/mở khóa bàn giao là một ô, đổi chữ theo trạng thái).
+// 1. U2 -> V2: menu Thao tác thay bằng khung việc dưới dòng dự án (project_detail_panel_selfcheck.js kiểm chi tiết).
 const management = fs.readFileSync('frontend/js/project_management.js', 'utf8');
-const start = management.indexOf("'Thao tác',");
-const end = management.indexOf('actionCell.append(projectActions)', start);
-assert(start > 0 && end > start, 'tìm thấy menu Thao tác');
-const menu = management.slice(start, end);
-const labels = [...menu.matchAll(/label: '([^']+)'/g)].map(match => match[1]);
-assert.deepEqual(labels, [
-    'Thêm / cập nhật PDF', 'Mục lục hồ sơ', 'Người tham gia',
-    'Quy trình số hóa', 'Xem hồ sơ đã nhập',
-    'Xuất toàn bộ', 'Chỉ xuất hồ sơ đã kiểm duyệt',
-    'Kế hoạch chuẩn hóa (Excel)', 'Đóng gói bàn giao', 'Tải biên bản bàn giao', 'Mở khóa bàn giao', 'Khóa bàn giao',
-    'Cài đặt dự án', 'Quản lý / xóa PDF',
-    'Xóa dự án',
-]);
-assert.equal(labels.length - 1, 14, '14 mục hiện ra (khóa/mở khóa là một mục)');
-assert.equal((menu.match(/\{divider: true\}/g) || []).length, 5, '6 nhóm');
-for (const gone of ['Hộp cần xử lý', 'Bảng tiến độ', 'Kiểm duyệt', 'Hồ sơ hoàn chỉnh', 'Quản lý nhân sự', 'Chính sách dự án', 'Mục lục chỉnh lý']) {
-    assert(!labels.includes(gone), `không còn mục "${gone}"`);
-}
-assert.match(menu, /label: 'Xem hồ sơ đã nhập',\s*icon: '[^']+',\s*handler: \(\) => openProjectReports\(project\.id, 'review'\)/);
+assert(!management.includes("'Thao tác',"), 'không còn menu Thao tác');
+assert.match(management, /label: 'Xem hồ sơ đã nhập', hint: '[^']+', icon: '[^']+',\s*handler: \(\) => openProjectReports\(project\.id, 'review'\)/);
 // "Hộp cần xử lý" vẫn mở được từ nút trên đầu trang Dự án.
 const html = fs.readFileSync('frontend/admin.html', 'utf8');
 assert.match(html, /data-admin-action="open-action-needed-cases"/);

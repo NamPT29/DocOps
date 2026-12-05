@@ -321,12 +321,33 @@ async function deleteProjectSubmission(submissionId) {
     ]);
 }
 
-async function exportProjectReports(projectId, includePendingReview) {
+// V2: một nút "Xuất Excel" thay cho "Xuất toàn bộ" + "Chỉ xuất hồ sơ đã kiểm duyệt": hộp thoại hỏi phạm vi,
+// mặc định chỉ hồ sơ đã kiểm duyệt.
+function chooseProjectExport(projectId) {
+    const projectsList = typeof projectManagementProjects !== 'undefined' ? projectManagementProjects : [];
+    const project = projectsList.find(item => Number(item.id) === Number(projectId));
+    if (!project) return alert('Không tìm thấy dự án trong danh sách hiện tại.');
+    document.getElementById('projectExportProjectId').value = String(project.id);
+    document.getElementById('projectExportModalTitle').textContent = project.name;
+    document.getElementById('projectExportApproved').checked = true;
+    document.getElementById('projectExportAll').checked = false;
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('projectExportModal')).show();
+}
+
+function runProjectExport() {
+    const projectId = Number(document.getElementById('projectExportProjectId')?.value || 0);
+    if (!projectId) return undefined;
+    const includePendingReview = document.getElementById('projectExportAll')?.checked === true;
+    bootstrap.Modal.getInstance(document.getElementById('projectExportModal'))?.hide();
+    return exportProjectReports(projectId, includePendingReview, {confirmed: true});
+}
+
+async function exportProjectReports(projectId, includePendingReview, {confirmed = false} = {}) {
     const projectsList = typeof projectManagementProjects !== 'undefined' ? projectManagementProjects : [];
     const project = projectsList.find(item => Number(item.id) === Number(projectId));
     if (!project) return alert('Không tìm thấy dự án trong danh sách hiện tại.');
     const exportLabel = includePendingReview ? 'toàn bộ hồ sơ' : 'hồ sơ hoàn chỉnh';
-    if (!confirm(`Xuất ${exportLabel} của dự án “${project.name}”?`)) return;
+    if (!confirmed && !confirm(`Xuất ${exportLabel} của dự án “${project.name}”?`)) return;
     const buttons = document.querySelectorAll(`[data-project-export-id="${Number(project.id)}"]`);
     buttons.forEach(button => { button.disabled = true; });
     setProjectExportStatus(`Đang khởi tạo tác vụ xuất ${exportLabel} của “${project.name}”...`);

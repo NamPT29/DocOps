@@ -56,6 +56,8 @@ const elements = {
     projectPolicyModalTitle: { textContent: '' },
     projectPolicyModal: {},
     saveProjectPolicyButton: { disabled: false },
+    'project-settings-policy-tab': { id: 'project-settings-policy-tab' },
+    'project-settings-members-tab': { id: 'project-settings-members-tab' },
 };
 const calls = [];
 const policy = {
@@ -75,7 +77,11 @@ const sandbox = {
     console,
     alert() {},
     projectManagementProjects: [{ id: 7, name: 'Bộ Y tế' }],
-    bootstrap: { Modal: class { show() { calls.push('show'); } } },
+    bootstrap: {
+        Modal: { getOrCreateInstance: () => ({ show() { calls.push('show'); } }) },
+        Tab: { getOrCreateInstance: button => ({ show() { calls.push(`tab:${button.id}`); } }) },
+    },
+    fillProjectMembersEditor: project => calls.push(`members:${project.id}`),
     document: {
         querySelectorAll: () => fields,
         getElementById: id => elements[id] || null,
@@ -100,6 +106,12 @@ vm.runInContext(source, sandbox);
     assert.equal(byKey.organ_code.placeholder, 'Ví dụ', 'Text fields keep their example hint.');
     assert.equal(byKey.export_profile.defaultOption.textContent, 'Theo mặc định QC-01: Khối Nhà nước (NN-SIP)');
     assert.match(elements.projectPolicyStatus.textContent, /mặc định/);
+    // V2: hộp thoại có 2 tab; mặc định tab Mã cơ quan, danh sách người tham gia được vẽ sẵn.
+    const steps = () => calls.filter(call => typeof call === 'string');
+    assert.deepEqual(steps(), ['members:7', 'tab:project-settings-policy-tab', 'show']);
+    calls.length = 0;
+    await sandbox.openProjectPolicy(7, 'members');
+    assert.deepEqual(steps(), ['members:7', 'tab:project-settings-members-tab', 'show']);
 
     // Empty fields are sent as null (= follow QC-01); numbers as numbers.
     byKey.error_threshold_percent.value = 'abc';

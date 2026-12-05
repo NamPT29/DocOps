@@ -255,7 +255,7 @@ function finishProjectCreate(projectName, resultText) {
     setProjectUploadStatus('');
     alert(
         `Đã tạo dự án “${projectName}”. ${resultText}\n\n`
-        + 'Việc tiếp theo: Thao tác → Cài đặt dự án (nhập Mã cơ quan) → Mục lục hồ sơ.',
+        + 'Việc tiếp theo: bấm vào dự án trong Danh sách dự án → Cài đặt dự án (nhập Mã cơ quan) → Mục lục hồ sơ.',
     );
 }
 
@@ -466,7 +466,7 @@ async function createProjectWithoutPdf(rootName) {
         if (typeof loadProjectList === 'function') await loadProjectList();
         finishProjectCreate(
             createdName,
-            `Dự án chưa có PDF; khi có PDF, dùng "Thêm / cập nhật PDF" và chọn đúng folder “${rootName}”.`,
+            `Dự án chưa có PDF; khi có PDF, bấm vào dự án → "PDF của dự án" → "Tải thêm / cập nhật PDF" và chọn đúng folder “${rootName}”.`,
         );
         updateProjectLevelOptions();
     } finally {

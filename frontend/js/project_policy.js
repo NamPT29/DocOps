@@ -66,7 +66,8 @@ function collectProjectPolicyPayload() {
     return payload;
 }
 
-async function openProjectPolicy(projectId) {
+// V2: Cài đặt dự án có 2 tab: "Mã cơ quan và quy chuẩn" (mặc định) và "Người tham gia" (tab = 'members').
+async function openProjectPolicy(projectId, tab = 'policy') {
     const project = projectManagementProjects.find(item => Number(item.id) === Number(projectId));
     if (!project) return alert('Không tìm thấy dự án trong danh sách hiện tại.');
     const response = await apiCall(`/api/projects/${Number(project.id)}/policy`, { cache: 'no-store' });
@@ -74,7 +75,10 @@ async function openProjectPolicy(projectId) {
     projectPolicyProjectId = Number(project.id);
     document.getElementById('projectPolicyModalTitle').textContent = project.name;
     fillProjectPolicyForm(response.data);
-    new bootstrap.Modal(document.getElementById('projectPolicyModal')).show();
+    if (typeof fillProjectMembersEditor === 'function') fillProjectMembersEditor(project);
+    const tabButton = document.getElementById(tab === 'members' ? 'project-settings-members-tab' : 'project-settings-policy-tab');
+    if (tabButton && bootstrap.Tab) bootstrap.Tab.getOrCreateInstance(tabButton).show();
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('projectPolicyModal')).show();
 }
 
 async function saveProjectPolicy() {

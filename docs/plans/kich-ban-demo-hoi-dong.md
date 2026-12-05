@@ -107,21 +107,21 @@ làm tài khoản bị giữ phiên tới 30 phút. Mở sẵn thư mục `D:\Do
 |---|---|---|---|---|
 | 0 | 1' | — | Slide quy trình | Bài toán số hóa lưu trữ; quy trình 4 bước: Nhập liệu → Check nhập liệu → Chuẩn hóa → Bàn giao. Chỉnh lý, scan làm ngoài phần mềm. |
 | 1 | 1' | admin | Tab **Tổng quan**, tab **Dự án** | Danh sách dự án, tiến độ Nhập/Duyệt/PDF từng dự án. |
-| 2 | 2' | admin | Tab **Dự án** → dòng **DEMO – Đã bàn giao** → Thao tác → **Tải biên bản bàn giao**; mở `D:\DocOpsDemo\csdl\ban_giao\CSDL_SOHOA_DEMO_Da_ban_giao` | Kết quả cuối: cây thư mục `H99.12\2019\LD\01\H99.12.2019.01` theo QC-04, `Metadata_NN-SIP.xlsx`, `SHA256SUMS.txt`, biên bản Word. Dự án đã khóa sửa. |
+| 2 | 2' | admin | Tab **Dự án** → bấm dòng **DEMO – Đã bàn giao** (khung việc mở ngay dưới dòng) → **Tải biên bản bàn giao**; mở `D:\DocOpsDemo\csdl\ban_giao\CSDL_SOHOA_DEMO_Da_ban_giao` | Kết quả cuối: cây thư mục `H99.12\2019\LD\01\H99.12.2019.01` theo QC-04, `Metadata_NN-SIP.xlsx`, `SHA256SUMS.txt`, biên bản Word. Dự án đã khóa sửa. |
 | 3 | 2' | admin | **Thêm dự án** → Thư mục gốc: chọn `bo_tai_len\PHONG_SO_NOI_VU` (trình duyệt hỏi có cho tải lên không: đồng ý). Hệ thống báo "5 PDF trong 2 hộp, 3 hồ sơ (Năm › Hộp › Hồ sơ)". Tên dự án: `Số hóa phông Sở Nội vụ tỉnh Mẫu 2021` → Biểu mẫu `Mau_Ho_So_Van_Ban.xlsx` → tick Người nhập **nva**, Người kiểm tra **nvb** → **Tạo dự án và tải PDF** → chờ thông báo "Đã tạo dự án … Hoàn tất: 5 PDF mới" | Tải cả cây thư mục một lần; hệ thống tự nhận Năm › Hộp › Hồ sơ. Tải lại chỉ gửi file mới/đổi (đối chiếu SHA-256). |
-| 4 | 1' | admin | Hộp thông báo "Đã tạo dự án …" → OK (khung Thêm dự án tự đóng). Dòng dự án mới → Thao tác → **Cài đặt dự án** → Mã cơ quan `H99.12` → **Lưu cài đặt** (thấy "Đã lưu cài đặt dự án.") | Mã cơ quan dùng ghép mã hồ sơ `H99.12.2021.01` (QC-03); thiếu thì không chuẩn hóa được. |
-| 5 | 2' | admin | Thao tác → **Mục lục hồ sơ** → chọn `muc_luc_CO_LOI.xlsx` → **Xem trước**: thấy 2 lỗi (mục B2), không ghi được. Chọn `muc_luc_PHONG_SO_NOI_VU.xlsx` → **Xem trước** (3 hồ sơ thêm mới) → **Xác nhận ghi** | Mục lục Excel là nguồn thông tin hồ sơ; hệ thống bắt lỗi trước khi ghi (ngày sai, trùng số hồ sơ trong năm), ghép với thư mục PDF theo Năm + Hộp + Hồ sơ. |
-| 6 | 1' | admin | Thao tác → **Quy trình số hóa** → tab **Cấu hình**: tick đủ 4 bước → **Lưu cấu hình quy trình** → đóng | Dự án mới chưa bật quy trình. Dự án chỉ có 1 người nhập nên lúc tải PDF hệ thống đã tự giao cả 2 hộp cho Nhân viên A: tab "Hộp chờ giao nhập" trống, không cần giao tay. |
+| 4 | 1' | admin | Hộp thông báo "Đã tạo dự án …" → OK (khung Thêm dự án tự đóng). Bấm dòng dự án mới (mở khung việc: 1. Chuẩn bị, 2. Làm việc, 3. Bàn giao, Khác) → **Cài đặt dự án** → tab Mã cơ quan và quy chuẩn: Mã cơ quan `H99.12` → **Lưu cài đặt** (thấy "Đã lưu cài đặt dự án.") | Mọi việc của dự án ở một chỗ, xếp theo thứ tự làm. Mã cơ quan dùng ghép mã hồ sơ `H99.12.2021.01` (QC-03); thiếu thì không chuẩn hóa được. Tab Người tham gia đổi người nhập/kiểm tra. |
+| 5 | 2' | admin | **Mục lục hồ sơ** → chọn `muc_luc_CO_LOI.xlsx` → **Xem trước**: thấy 2 lỗi (mục B2), không ghi được. Chọn `muc_luc_PHONG_SO_NOI_VU.xlsx` → **Xem trước** (3 hồ sơ thêm mới) → **Xác nhận ghi** | Mục lục Excel là nguồn thông tin hồ sơ; hệ thống bắt lỗi trước khi ghi (ngày sai, trùng số hồ sơ trong năm), ghép với thư mục PDF theo Năm + Hộp + Hồ sơ. |
+| 6 | 1' | admin | **Quy trình số hóa** → tab **Cấu hình**: tick đủ 4 bước → **Lưu cấu hình quy trình** → đóng | Dự án mới chưa bật quy trình. Dự án chỉ có 1 người nhập nên lúc tải PDF hệ thống đã tự giao cả 2 hộp cho Nhân viên A: tab "Hộp chờ giao nhập" trống, không cần giao tay. |
 | 7 | 4' | nva | Trình duyệt 2, đăng nhập `nva` → "Dự án đang nhập" chọn dự án mới → bấm thư mục `2021` › `001` › `01` → bấm `01.pdf` → **Gợi ý thông tin văn bản** (tự điền Tên cơ quan, Số, Ký hiệu, Ngày ký, Thể loại, Trích yếu) → điền **Người ký** (tên dưới chữ ký cuối trang, ví dụ Nguyễn Văn A) → **Lưu nháp**. Lặp cho 5 PDF (làm kỹ 2 file, còn lại làm nhanh) | OCR tiếng Việt chạy trên máy chủ, dưới 1 giây/văn bản; gợi ý 6 ô, người nhập kiểm lại trước khi lưu. Phần Bìa không bắt buộc với văn bản (đáp án đủ ô có trong `dap_an_nhap_lieu.xlsx`). |
 | 8 | 1' | nva | Tab **Hồ sơ đã nhập** → tick 3 dòng `<tên dự án> › 2021 / 001 / 01`, `… / 001 / 02`, `… / 002 / 03` → **Nộp duyệt** (5 văn bản) → **Thoát** | Chỉ nộp được cả hồ sơ; máy chủ chặn nộp lẻ khi hồ sơ còn bản nháp. |
 | 9 | 2' | nvb | Đăng nhập `nvb` → tab **Hồ sơ cần kiểm tra** → trong cây thư mục, dưới tên dự án › `2021` bấm `001` (dòng "Người nhập: nva · 4 tài liệu") → **Kiểm tra/Sửa** từng dòng → **Lưu kết quả kiểm tra**; làm tương tự với `002` → **Thoát** | Người kiểm tra không tự duyệt bản của mình; ô nào bị sửa được tính là lỗi nhập liệu. |
-| 10 | 1' | admin | Thao tác → **Quy trình số hóa** → tab **Hồ sơ** → dòng hộp 1 → **Check nhập** → **Chốt kết quả** (Đạt, tỷ lệ lỗi 0% nếu Nhân viên B không sửa ô nào); làm tương tự cho hộp 2 | Tỷ lệ lỗi so với ngưỡng 5% (QC-08): Đạt thì hộp được chuyển bước. |
+| 10 | 1' | admin | Tab **Dự án** → bấm dòng dự án → **Quy trình số hóa** → tab **Hồ sơ** → dòng hộp 1 → **Check nhập** → **Chốt kết quả** (Đạt, tỷ lệ lỗi 0% nếu Nhân viên B không sửa ô nào); làm tương tự cho hộp 2 | Tỷ lệ lỗi so với ngưỡng 5% (QC-08): Đạt thì hộp được chuyển bước. |
 | 11 | 1' | admin | Từng hộp: cột Chuẩn hóa **Bắt đầu** → **Hoàn tất**; cột Bàn giao **Bắt đầu** → **Hoàn tất** | Hai bước cuối chỉ Admin thực hiện. |
-| 12 | 1' | admin | Thao tác → **Kế hoạch chuẩn hóa (Excel)**, mở file tải về | Mã hồ sơ `H99.12.2021.01`–`03`, mã văn bản, đường dẫn bàn giao dự kiến; 5 file sẵn sàng; hồ sơ có vấn đề được ghi rõ lý do. |
-| 13 | 2' | admin | Thao tác → **Đóng gói bàn giao** → OK; mở `D:\DocOpsDemo\csdl\ban_giao\CSDL_SOHOA_So_hoa_phong_So_Noi_vu_tinh_Mau_2021`; Thao tác → **Tải biên bản bàn giao**; Thao tác → **Khóa bàn giao** (2 hộp thoại xác nhận) | Thư mục chia theo thời hạn bảo quản (`VV` vĩnh viễn: hồ sơ 2; `LD` lâu dài: hồ sơ 1, 3); đóng gói chép file, tính SHA-256, xuất metadata và biên bản; khóa để không sửa sau bàn giao. |
+| 12 | 1' | admin | Nhóm 3. Bàn giao → **Kế hoạch chuẩn hóa (Excel)**, mở file tải về | Mã hồ sơ `H99.12.2021.01`–`03`, mã văn bản, đường dẫn bàn giao dự kiến; 5 file sẵn sàng; hồ sơ có vấn đề được ghi rõ lý do. |
+| 13 | 2' | admin | **Đóng gói bàn giao** → OK; mở `D:\DocOpsDemo\csdl\ban_giao\CSDL_SOHOA_So_hoa_phong_So_Noi_vu_tinh_Mau_2021`; **Tải biên bản bàn giao**; **Khóa bàn giao** (2 hộp thoại xác nhận) | Thư mục chia theo thời hạn bảo quản (`VV` vĩnh viễn: hồ sơ 2; `LD` lâu dài: hồ sơ 1, 3); đóng gói chép file, tính SHA-256, xuất metadata và biên bản; khóa để không sửa sau bàn giao. |
 | 14 | 1' | admin | Tab **Thống kê** | Tiến độ nhập liệu, sản lượng theo người, tỉ lệ lỗi. |
 
-Nếu còn thời gian, cho xem tải bổ sung PDF: dòng **DEMO – Phần lõi** → Thao tác → **Thêm / cập nhật PDF** → chọn thư mục
+Nếu còn thời gian, cho xem tải bổ sung PDF: bấm dòng **DEMO – Phần lõi** → **PDF của dự án** → **Tải thêm / cập nhật PDF** → chọn thư mục
 `bo_tai_len\DEMO_LOI` → OK ở hộp thoại xác nhận. Hệ thống báo "Hoàn tất: 5 PDF mới, …"; chọn lại lần nữa thì báo
 "không có PDF mới".
 
@@ -139,9 +139,9 @@ Dự phòng:
    mất luôn tên loại và trích yếu. Bộ demo dùng ký hiệu công văn `SNV-CCVTLT` nên không gặp (test tự động OCR mọi văn bản
    dùng trong demo, đều đúng); với tài liệu thật cần nhắc người nhập kiểm lại ô Ký hiệu.
 
-Đã sửa trước đó (lát F1, F3, F-DEMO, U1–U5, N1, V1): Kiểm duyệt không còn cần chép biểu mẫu vào `templates\`; "Thêm / cập
+Đã sửa trước đó (lát F1, F3, F-DEMO, U1–U5, N1, V1, V2): Kiểm duyệt không còn cần chép biểu mẫu vào `templates\`; "Thêm / cập
 nhật PDF" tự hỏi xác nhận rồi tải lên ngay; Thêm dự án tự nhận cấp Hộp; nhân viên chỉ thấy dự án còn nhập được; bỏ cột
-"Trả lại", "Làm lại"; menu Thao tác gọn còn 14 mục; ẩn nút "Nhận dạng" khi biểu mẫu chưa vẽ vùng OCR; mục lục trùng số hồ
+"Trả lại", "Làm lại"; bỏ menu Thao tác: bấm dòng dự án mở khung việc 11 mục (gộp PDF, gộp Người tham gia vào Cài đặt, gộp 2 nút xuất thành "Xuất Excel"); ẩn nút "Nhận dạng" khi biểu mẫu chưa vẽ vùng OCR; mục lục trùng số hồ
 sơ trong năm bị chặn ngay lúc Xem trước; tạo dự án xong khung Thêm dự án tự đóng; cây "Hồ sơ cần kiểm tra" và tab
 "Hồ sơ đã nhập" hiện tên dự án, không gộp lẫn thư mục cùng đường dẫn của hai dự án.
 

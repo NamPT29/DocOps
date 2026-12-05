@@ -7,9 +7,10 @@ const reportsSource = fs.readFileSync('frontend/js/project_reports.js', 'utf8');
 
 assert(!adminHtml.includes('onclick="exportExcelByTemplate()"'));
 assert(!adminHtml.includes('onclick="exportExcelByTemplate(true)"'));
-assert(managementSource.includes("'Chỉ xuất hồ sơ đã kiểm duyệt'"));
-assert(managementSource.includes("'Xuất toàn bộ'"));
-assert(reportsSource.includes('async function exportProjectReports(projectId, includePendingReview)'));
+// V2: một nút "Xuất Excel" mở hộp thoại chọn phạm vi (project_detail_panel_selfcheck.js kiểm hành vi).
+assert(managementSource.includes("label: 'Xuất Excel'"));
+assert(managementSource.includes('handler: () => chooseProjectExport(project.id)'));
+assert(reportsSource.includes('async function exportProjectReports(projectId, includePendingReview, {confirmed = false} = {})'));
 assert(reportsSource.includes("params.set('include_pending_review', 'true')"));
 assert(reportsSource.includes('/api/projects/${project.id}/export-jobs?'));
 assert(/src=["']auth\.js\?v=[^"']+["']/.test(adminHtml));

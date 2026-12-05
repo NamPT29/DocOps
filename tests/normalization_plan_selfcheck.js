@@ -53,10 +53,10 @@ vm.runInContext(fs.readFileSync('frontend/js/project_reports.js', 'utf8'), sandb
 
     // Menu dự án có mục gọi đúng hàm; admin.html nạp bản mới
     const menu = fs.readFileSync('frontend/js/project_management.js', 'utf8');
-    assert.match(menu, /label: 'Kế hoạch chuẩn hóa \(Excel\)',\s*icon: 'fa-list-check',\s*handler: \(\) => downloadNormalizationPlan\(project\)/);
+    assert.match(menu, /label: 'Kế hoạch chuẩn hóa \(Excel\)', hint: '[^']+', icon: 'fa-list-check',\s*handler: \(\) => downloadNormalizationPlan\(project\)/);
     const html = fs.readFileSync('frontend/admin.html', 'utf8');
-    assert(html.includes('js/project_reports.js?v=1.07'), 'admin.html phải nạp project_reports.js?v=1.07');
-    assert(html.includes('js/project_management.js?v=2.26'), 'admin.html phải nạp project_management.js?v=2.26');
+    assert(html.includes('js/project_reports.js?v=1.08'), 'admin.html phải nạp project_reports.js?v=1.07');
+    assert(html.includes('js/project_management.js?v=2.27'), 'admin.html phải nạp project_management.js?v=2.26');
     console.log('Normalization plan self-check: OK');
 })().catch(error => {
     console.error(error);
