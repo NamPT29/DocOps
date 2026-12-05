@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
+const { withTimeout } = require('./js_helpers');
 
 const html = fs.readFileSync('frontend/index.html', 'utf8');
 const source = fs.readFileSync('frontend/js/employee_ocr.js', 'utf8');
@@ -13,14 +14,6 @@ assert.match(html, /id="ocrHeaderStatus"[^>]*role="status"/);
 assert.match(html, /js\/employee_ocr\.js\?v=4"/);
 assert.match(renderer, /input\.dataset\.fieldLabel = field\.label;/);
 assert.doesNotMatch(source, /innerHTML/);
-
-function withTimeout(promise, ms, label) {
-    let timer;
-    return Promise.race([
-        promise,
-        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`Timed out: ${label}`)), ms); }),
-    ]).finally(() => clearTimeout(timer));
-}
 
 function element(id) {
     return {
@@ -189,7 +182,7 @@ withTimeout((async () => {
     assert.match(status.textContent, /Chọn PDF được giao/);
 
     console.log('Employee OCR header self-check: OK');
-})(), 10000, 'employee OCR header self-check').catch(error => {
+})(), 'employee OCR header self-check', 10000).catch(error => {
     console.error(error);
     process.exitCode = 1;
 });

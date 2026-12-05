@@ -2,14 +2,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-
-function withTimeout(promise, message, ms = 1500) {
-    let timer;
-    return Promise.race([
-        promise,
-        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`Treo: ${message}`)), ms); }),
-    ]).finally(() => clearTimeout(timer));
-}
+const { withTimeout } = require('./js_helpers');
 
 function fakeClassList(initial = []) {
     const set = new Set(initial);

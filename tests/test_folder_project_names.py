@@ -1,11 +1,6 @@
 """V1: cây "Hồ sơ cần kiểm tra" và "Hồ sơ đã nhập" có tên dự án (thư mục "project/<id>/..." của hai dự án không lẫn)."""
 import json
 
-import pytest
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-
-from server.database import Base
 from server.models import (
     AssignedDocument,
     AssignedDocumentFolder,
@@ -19,18 +14,6 @@ from server.models import (
 from server.routers import submissions
 from server.services.project_workspace_service import project_id_of_folder, project_names_for_folders
 from server.utils.folder_utils import folder_path_key
-
-
-@pytest.fixture()
-def db(tmp_path):
-    engine = create_engine(f"sqlite:///{(tmp_path / 'folder-names.sqlite3').as_posix()}")
-    Base.metadata.create_all(bind=engine)
-    session = sessionmaker(bind=engine)()
-    try:
-        yield session
-    finally:
-        session.close()
-        engine.dispose()
 
 
 def as_user(user):

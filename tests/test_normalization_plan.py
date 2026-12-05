@@ -5,10 +5,7 @@ from io import BytesIO
 import openpyxl
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
 
-from server.database import Base
 from server.models import (
     ArrangementDossier,
     ArrangementImport,
@@ -41,18 +38,6 @@ from server.services.normalization_plan_service import (
 
 ROOT = "CSDL_SOHOA_Bo_Y_te_2026"
 ADMIN = {"id": 1, "username": "admin", "full_name": "Admin", "role": "admin", "session_id": "s"}
-
-
-@pytest.fixture()
-def db(tmp_path):
-    engine = create_engine(f"sqlite:///{(tmp_path / 'plan.sqlite3').as_posix()}")
-    Base.metadata.create_all(bind=engine)
-    session = sessionmaker(bind=engine)()
-    try:
-        yield session
-    finally:
-        session.close()
-        engine.dispose()
 
 
 def dossier(project, case_row, number, *, suffix="", maintenance="01", notation=None, year=2006):

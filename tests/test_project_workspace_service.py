@@ -2,10 +2,7 @@ import json
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
 
-from server.database import Base
 from server.models import (
     AssignedDocument,
     Project,
@@ -21,18 +18,8 @@ from server.services.project_workspace_service import get_project_workspace
 
 
 @pytest.fixture()
-def database(tmp_path):
-    engine = create_engine(
-        f"sqlite:///{(tmp_path / 'project-workspace.sqlite3').as_posix()}",
-        connect_args={"check_same_thread": False},
-    )
-    Base.metadata.create_all(bind=engine)
-    db = sessionmaker(bind=engine)()
-    try:
-        yield db
-    finally:
-        db.close()
-        engine.dispose()
+def database(db):
+    return db
 
 
 def test_workspace_uses_pinned_schema_and_only_assigned_cases(database):

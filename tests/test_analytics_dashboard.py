@@ -6,10 +6,8 @@ import jwt
 import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
 
-from server.database import Base, get_db, get_utc_now
+from server.database import get_db, get_utc_now
 from server.models import (
     AssignedDocument,
     CaseInputAssignment,
@@ -30,21 +28,6 @@ from server.services import analytics_service, workflow_service
 
 NOW = datetime(2026, 11, 15, 0, 0)  # UTC, = 07:00 15/11 giờ Việt Nam
 UTC = lambda text: datetime.fromisoformat(text)  # noqa: E731
-
-
-@pytest.fixture()
-def db(tmp_path):
-    engine = create_engine(
-        f"sqlite:///{(tmp_path / 'analytics.sqlite3').as_posix()}",
-        connect_args={"check_same_thread": False},
-    )
-    Base.metadata.create_all(bind=engine)
-    session = sessionmaker(bind=engine)()
-    try:
-        yield session
-    finally:
-        session.close()
-        engine.dispose()
 
 
 def _project(db, name, template, admin):

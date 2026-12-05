@@ -1,10 +1,7 @@
 import asyncio
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
 
-from server.database import Base
 from server.models import (
     AssignedDocument,
     AssignedDocumentReviewAssignment,
@@ -24,18 +21,6 @@ from server.models import (
     UserCapability,
 )
 from server.routers import auth, templates
-
-
-@pytest.fixture()
-def db(tmp_path):
-    engine = create_engine(f"sqlite:///{(tmp_path / 'business.sqlite3').as_posix()}")
-    Base.metadata.create_all(bind=engine)
-    session = sessionmaker(bind=engine)()
-    try:
-        yield session
-    finally:
-        session.close()
-        engine.dispose()
 
 
 def _add_user(db, username, *, role="user"):

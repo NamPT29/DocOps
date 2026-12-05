@@ -5,10 +5,8 @@ import jwt
 import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
 
-from server.database import Base, get_db, get_utc_now
+from server.database import get_db, get_utc_now
 from server.models import (
     AssignedDocument,
     Project,
@@ -41,21 +39,6 @@ def _auth_token(db, user, browser_id):
         SECRET_KEY,
         algorithm=ALGORITHM,
     )
-
-
-@pytest.fixture()
-def db(tmp_path):
-    engine = create_engine(
-        f"sqlite:///{(tmp_path / 'project-submission-rbac.sqlite3').as_posix()}",
-        connect_args={"check_same_thread": False},
-    )
-    Base.metadata.create_all(bind=engine)
-    session = sessionmaker(bind=engine)()
-    try:
-        yield session
-    finally:
-        session.close()
-        engine.dispose()
 
 
 def _seed_project(db):

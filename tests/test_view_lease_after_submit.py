@@ -1,10 +1,7 @@
 """TG15: người nhập mở bản đã nộp duyệt không chặn người kiểm; người kiểm lấy lại khóa người nhập còn giữ."""
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
 
-from server.database import Base
 from server.models import (
     AssignedDocument,
     AssignedDocumentReviewAssignment,
@@ -14,18 +11,6 @@ from server.models import (
     User,
 )
 from server.routers import submissions
-
-
-@pytest.fixture()
-def db(tmp_path):
-    engine = create_engine(f"sqlite:///{(tmp_path / 'lease.sqlite3').as_posix()}")
-    Base.metadata.create_all(bind=engine)
-    session = sessionmaker(bind=engine)()
-    try:
-        yield session
-    finally:
-        session.close()
-        engine.dispose()
 
 
 def user_dict(user):

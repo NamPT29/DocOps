@@ -2,27 +2,12 @@
 import json
 
 import pytest
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
 
-from server.database import Base
 from server.models import Submission, Template, User
 from server.routers import submissions
 from server.services.submission_service import SubmissionService, cover_scope_folder
 
 COVER = {"cover_cols": [1, 2], "cover_folder_level": 1}
-
-
-@pytest.fixture()
-def db(tmp_path):
-    engine = create_engine(f"sqlite:///{(tmp_path / 'cover.sqlite3').as_posix()}")
-    Base.metadata.create_all(bind=engine)
-    session = sessionmaker(bind=engine)()
-    try:
-        yield session
-    finally:
-        session.close()
-        engine.dispose()
 
 
 def user_dict(user):

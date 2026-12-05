@@ -8,10 +8,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi import HTTPException
 from openpyxl import Workbook
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
 
-from server.database import Base
 from server.models import (
     ArrangementDossier,
     CaseStageState,
@@ -69,21 +66,6 @@ def workbook_bytes(rows, *, header=HEADER, sheet="Muc_luc", blank_rows=()):
 
 def parse(rows, **kwargs):
     return parser.parse_catalog_workbook(workbook_bytes(rows, **kwargs), today=TODAY)
-
-
-@pytest.fixture()
-def db(tmp_path):
-    engine = create_engine(
-        f"sqlite:///{(tmp_path / 'catalog.sqlite3').as_posix()}",
-        connect_args={"check_same_thread": False},
-    )
-    Base.metadata.create_all(bind=engine)
-    session = sessionmaker(bind=engine)()
-    try:
-        yield session
-    finally:
-        session.close()
-        engine.dispose()
 
 
 @pytest.fixture()

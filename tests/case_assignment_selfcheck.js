@@ -40,6 +40,7 @@ assert.match(html, /project_workflow\.js\?v=[\d.]+/, 'admin.html must load proje
 
 // 6. Fix infinite recursion in formatVietnamDateTime and verify actual timezone output
 const vm = require('node:vm');
+const { withTimeout } = require('./js_helpers');
 const ctx = vm.createContext({});
 ctx.window = ctx; // Simulate browser global scope
 ctx.document = { 
@@ -60,12 +61,6 @@ assert.strictEqual(tzResult, '2026-10-14 15:30', 'formatVietnamDateTime must con
 
 // 7. Tab "Hộp chờ giao nhập" chạy thật với dữ liệu đúng dạng API ready-input-cases:
 //    cột Số PDF lấy pdf_count, nút Giao hộp gọi assign-input bằng case_id.
-function withTimeout(promise, message, ms = 1500) {
-    let timer;
-    const guard = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(message)), ms); });
-    return Promise.race([promise, guard]).finally(() => clearTimeout(timer));
-}
-
 function fakeElement(tag) {
     return {
         tagName: String(tag).toUpperCase(),

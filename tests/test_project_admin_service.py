@@ -2,10 +2,7 @@ import json
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
 
-from server.database import Base
 from server.models import (
     AssignedDocument,
     AssignedDocumentFolder,
@@ -37,19 +34,9 @@ from server.services.project_admin_service import (
 
 
 @pytest.fixture()
-def database(tmp_path, monkeypatch):
-    engine = create_engine(
-        f"sqlite:///{(tmp_path / 'project-admin.sqlite3').as_posix()}",
-        connect_args={"check_same_thread": False},
-    )
-    Base.metadata.create_all(bind=engine)
-    db = sessionmaker(bind=engine)()
+def database(db, tmp_path, monkeypatch):
     monkeypatch.setenv("PDF_STORAGE_PATH", str(tmp_path / "uploads"))
-    try:
-        yield db, tmp_path
-    finally:
-        db.close()
-        engine.dispose()
+    return db, tmp_path
 
 
 def seed_admin_project(database):

@@ -2,11 +2,6 @@
 
 from datetime import datetime
 
-import pytest
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-
-from server.database import Base
 from server.models import (
     AssignedDocument,
     Project,
@@ -20,18 +15,6 @@ from server.models import (
 from server.routers import submissions
 from server.services.project_assignment_service import assign_unassigned_project_cases
 from server.services.project_service import _validate_project_members
-
-
-@pytest.fixture()
-def db(tmp_path):
-    engine = create_engine(f"sqlite:///{(tmp_path / 'admin-entry.sqlite3').as_posix()}")
-    Base.metadata.create_all(bind=engine)
-    session = sessionmaker(bind=engine)()
-    try:
-        yield session
-    finally:
-        session.close()
-        engine.dispose()
 
 
 def _user(db, username, role="user"):

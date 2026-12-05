@@ -7,12 +7,10 @@ import openpyxl
 import pytest
 from fastapi import BackgroundTasks
 from openpyxl import Workbook
-from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from server import export_worker
 from server.models import (
-    Base,
     Submission,
     SubmissionQualityAssessment,
     SubmissionReviewHistory,
@@ -28,18 +26,6 @@ from server.services.timesheet_service import (
     daily_timesheet_rows,
     vietnam_date,
 )
-
-
-@pytest.fixture()
-def db(tmp_path):
-    engine = create_engine(f"sqlite:///{(tmp_path / 'timesheet.sqlite3').as_posix()}")
-    Base.metadata.create_all(bind=engine)
-    session = sessionmaker(bind=engine)()
-    try:
-        yield session
-    finally:
-        session.close()
-        engine.dispose()
 
 
 @pytest.fixture(autouse=True)

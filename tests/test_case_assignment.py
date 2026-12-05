@@ -2,11 +2,9 @@ from datetime import date, datetime, timedelta, timezone
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import create_engine, select
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import sessionmaker
 
-from server.database import Base
 from server.models import (
     AssignedDocument,
     CaseInputAssignment,
@@ -41,18 +39,8 @@ from server.routers.submissions import api_get_next_review_submission, api_updat
 
 
 @pytest.fixture()
-def database(tmp_path):
-    engine = create_engine(
-        f"sqlite:///{(tmp_path / 'case-assignment.sqlite3').as_posix()}",
-        connect_args={"check_same_thread": False},
-    )
-    Base.metadata.create_all(bind=engine)
-    db = sessionmaker(bind=engine)()
-    try:
-        yield db
-    finally:
-        db.close()
-        engine.dispose()
+def database(db):
+    return db
 
 
 def create_user(db, username, role="user", account_type="staff", is_locked=False, expires_on=None):

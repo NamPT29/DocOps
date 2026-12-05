@@ -2,26 +2,11 @@
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
 
-from server.database import Base
 from server.main import app
 from server.models import Project, ProjectCase, ProjectPolicy, Template, User
 from server.models_entry_qc import CaseEntryQcResult
 from server.services import entry_qc_service, project_policy_service
-
-
-@pytest.fixture()
-def db(tmp_path):
-    engine = create_engine(f"sqlite:///{(tmp_path / 'single_round.sqlite3').as_posix()}")
-    Base.metadata.create_all(bind=engine)
-    session = sessionmaker(bind=engine)()
-    try:
-        yield session
-    finally:
-        session.close()
-        engine.dispose()
 
 
 @pytest.fixture()

@@ -1,8 +1,5 @@
 import pytest
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
 
-from server.database import Base
 from server.models import (
     Project,
     ProjectAssignmentHistory,
@@ -17,18 +14,8 @@ from server.services.project_assignment_service import assign_unassigned_project
 
 
 @pytest.fixture()
-def database(tmp_path):
-    engine = create_engine(
-        f"sqlite:///{(tmp_path / 'project-assignment.sqlite3').as_posix()}",
-        connect_args={"check_same_thread": False},
-    )
-    Base.metadata.create_all(bind=engine)
-    db = sessionmaker(bind=engine)()
-    try:
-        yield db
-    finally:
-        db.close()
-        engine.dispose()
+def database(db):
+    return db
 
 
 def seed_assignment_project(database, *, case_count=4):

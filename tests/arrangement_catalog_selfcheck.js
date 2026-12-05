@@ -2,6 +2,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
+const { withTimeout } = require('./js_helpers');
 
 const catalogSource = fs.readFileSync('frontend/js/arrangement_catalog.js', 'utf8');
 const uploadSource = fs.readFileSync('frontend/js/project_upload.js', 'utf8');
@@ -91,14 +92,6 @@ const sandbox = {
 };
 vm.createContext(sandbox);
 vm.runInContext(catalogSource, sandbox);
-
-function withTimeout(promise, ms, label) {
-    let timer;
-    const timeout = new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`Timed out: ${label}`)), ms);
-    });
-    return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
-}
 
 withTimeout((async () => {
     await sandbox.openArrangementCatalog(7);
@@ -241,7 +234,7 @@ withTimeout((async () => {
     assert.equal(form.projectRootFolderInput.value, '');
 
     console.log('Arrangement catalogue self-check: OK');
-})(), 10000, 'arrangement catalogue self-check').catch(error => {
+})(), 'arrangement catalogue self-check', 10000).catch(error => {
     console.error(error);
     process.exitCode = 1;
 });

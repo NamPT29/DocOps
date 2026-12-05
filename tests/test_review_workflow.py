@@ -5,10 +5,8 @@ import json
 
 import pytest
 from fastapi import BackgroundTasks, HTTPException
-from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from server.database import Base
 from server.models import (
     AssignedDocument,
     AssignedDocumentFolder,
@@ -22,18 +20,6 @@ from server.models import (
 from server.routers import auth, submissions, templates as template_routes
 from server.routers.documents import get_document_stats
 from server.utils.folder_utils import folder_path_key
-
-
-@pytest.fixture()
-def db(tmp_path):
-    engine = create_engine(f"sqlite:///{(tmp_path / 'review.sqlite3').as_posix()}")
-    Base.metadata.create_all(bind=engine)
-    session = sessionmaker(bind=engine)()
-    try:
-        yield session
-    finally:
-        session.close()
-        engine.dispose()
 
 
 @pytest.fixture(autouse=True)
@@ -198,7 +184,6 @@ def test_duplicate_report_filter_uses_shared_source_document(db):
     assert [row["id"] for row in reviewer_rows["data"]] == [duplicate_review.id]
     assert completed_folders["data"][0]["approved_count"] == 1
     assert [row["id"] for row in completed_rows["data"]] == [duplicate_completed.id]
-
 
 
 def test_excel_export_includes_only_approved_submissions(db, mocker):

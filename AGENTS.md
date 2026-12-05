@@ -28,7 +28,7 @@ giấy, chi trả sản lượng đã xóa khỏi code; mục lục Excel chỉ 
 - Phiên mới: git pull, đọc AGENTS.md và docs/plans/STATUS.md, làm lát kế tiếp; không đọc lại cả repo; chỉ sửa các file nêu trong lát; mở chat mới cho mỗi lát.
 - Báo cáo cuối lát: dán nguyên đầu ra của gate.py. Không ghi "pass"/"xong" nếu chưa có dòng "KẾT QUẢ CỔNG: ĐẠT".
 - Lúc làm chỉ chạy test mục tiêu; gate đầy đủ ở cuối lát.
-- Test luôn dùng SQLite tạm; cấm create_all/drop_all trên engine toàn cục; cấm ghi file vào thư mục repo (dùng tmp_path).
+- Test luôn dùng SQLite tạm; cấm create_all/drop_all trên engine toàn cục; cấm ghi file vào thư mục repo (dùng tmp_path). Cần một phiên CSDL thì dùng fixture `db` chung trong tests/conftest.py; chỉ tự dựng engine khi cần khác (bật khóa ngoại, :memory:, migration).
 - Sắp hết quota: commit và push phần đã xong, cập nhật STATUS.md trước khi dừng.
 - docs/ nằm trong .gitignore: file MỚI trong docs/ phải `git add -f`.
 - Chỗ nghiệp vụ chưa rõ: hỏi người dùng, không tự đoán. Giá trị mặc định lấy theo QC-01, cấu hình được theo dự án.
@@ -52,7 +52,7 @@ giấy, chi trả sản lượng đã xóa khỏi code; mục lục Excel chỉ 
    không tự viết nội dung nghiệp vụ.
 9. Không viết "các bước kiểm tra trên web" cho phần chưa có giao diện; không nói đã kiểm trình duyệt nếu chưa chạy.
 10. Báo cáo phải khớp `git show --stat <commit>`: chỉ ghi ✅ cho việc có trong commit. Khai đã thêm test/sửa tài liệu mà commit không có là bị trả lại cả lát (E3). Mutation phải đúng danh sách trong prompt, không tự đổi.
-11. Selfcheck JS phải in dòng cuối có OK/passed/ready, và mọi await có thể bị treo phải đi qua withTimeout (mẫu: tests/handover_lock_selfcheck.js). Node thoát mã 0 khi một lời hứa không bao giờ xong; cổng coi selfcheck không in dòng cuối là HỎNG (E3-2: 4/6 mutation còn sống vì treo im lặng).
+11. Selfcheck JS phải in dòng cuối có OK/passed/ready, và mọi await có thể bị treo phải đi qua withTimeout dùng chung (`const { withTimeout } = require('./js_helpers');`, mẫu: tests/handover_lock_selfcheck.js). Node thoát mã 0 khi một lời hứa không bao giờ xong; cổng coi selfcheck không in dòng cuối là HỎNG (E3-2: 4/6 mutation còn sống vì treo im lặng).
 
 ## Mẫu báo cáo cuối lát (bắt buộc, thiếu mục nào là trả lại)
 ```

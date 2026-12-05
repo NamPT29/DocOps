@@ -2,10 +2,7 @@ import json
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
 
-from server.database import Base
 from server.models import (
     AssignedDocument,
     AssignedDocumentPath,
@@ -29,23 +26,13 @@ from server.services.project_reporting_service import (
 
 
 @pytest.fixture()
-def reporting_database(tmp_path, monkeypatch):
-    engine = create_engine(
-        f"sqlite:///{(tmp_path / 'project-reporting.sqlite3').as_posix()}",
-        connect_args={"check_same_thread": False},
-    )
-    Base.metadata.create_all(bind=engine)
-    db = sessionmaker(bind=engine)()
+def reporting_database(db, tmp_path, monkeypatch):
     template_root = tmp_path / "templates"
     snapshot_dir = template_root / "project_snapshots"
     snapshot_dir.mkdir(parents=True)
     (snapshot_dir / "snapshot.xlsx").write_bytes(b"xlsx")
     monkeypatch.setenv("TEMPLATE_STORAGE_PATH", str(template_root))
-    try:
-        yield db, tmp_path
-    finally:
-        db.close()
-        engine.dispose()
+    return db, tmp_path
 
 
 def seed_reporting_project(db):

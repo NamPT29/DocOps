@@ -7,28 +7,13 @@ import json
 from itertools import count
 
 import pytest
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
 
-from server.database import Base
 from server.models import AssignedDocument, AssignedDocumentPath, Submission, Template, User
 from server.routers import submissions
 from server.services.submission_service import SubmissionService, document_cover_folder
 
 BOX = "project/2/hc1/1997/001"
 _ids = count(1)
-
-
-@pytest.fixture()
-def db(tmp_path):
-    engine = create_engine(f"sqlite:///{(tmp_path / 'cover_dossier.sqlite3').as_posix()}")
-    Base.metadata.create_all(bind=engine)
-    session = sessionmaker(bind=engine)()
-    try:
-        yield session
-    finally:
-        session.close()
-        engine.dispose()
 
 
 @pytest.fixture()

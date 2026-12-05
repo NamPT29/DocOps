@@ -8,10 +8,8 @@ import pytest
 from pydantic import ValidationError
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
 
-from server.database import Base, get_db, get_utc_now
+from server.database import get_db, get_utc_now
 from server.models import Project, ProjectPolicy, Template, User, UserLoginSession
 from server.routers import projects
 from server.routers.auth import ALGORITHM, SECRET_KEY
@@ -24,21 +22,6 @@ DEFAULTS = {
     "file_notation": None,
 }
 PAY_FACTORS = ("bad_paper_factor", "overtime_factor", "sunday_factor")
-
-
-@pytest.fixture()
-def db(tmp_path):
-    engine = create_engine(
-        f"sqlite:///{(tmp_path / 'policy.sqlite3').as_posix()}",
-        connect_args={"check_same_thread": False},
-    )
-    Base.metadata.create_all(bind=engine)
-    session = sessionmaker(bind=engine)()
-    try:
-        yield session
-    finally:
-        session.close()
-        engine.dispose()
 
 
 @pytest.fixture()

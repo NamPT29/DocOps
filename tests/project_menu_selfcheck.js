@@ -3,14 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-
-function withTimeout(promise, message, ms = 1500) {
-    let timer;
-    return Promise.race([
-        promise,
-        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`Treo: ${message}`)), ms); }),
-    ]).finally(() => clearTimeout(timer));
-}
+const { withTimeout } = require('./js_helpers');
 
 // 1. U2 -> V2: menu Thao tác thay bằng khung việc dưới dòng dự án (project_detail_panel_selfcheck.js kiểm chi tiết).
 const management = fs.readFileSync('frontend/js/project_management.js', 'utf8');

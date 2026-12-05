@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { withTimeout } = require('./js_helpers');
 
 const root = path.resolve(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'frontend', 'js', 'analytics_dashboard.js'), 'utf8');
@@ -97,11 +98,6 @@ vm.runInContext(source, sandbox, { filename: 'frontend/js/analytics_dashboard.js
 const api = sandbox.window.DocOpsAnalytics;
 assert.equal(typeof sandbox.window.loadAnalyticsDashboard, 'function', 'admin-page.js gọi loadAnalyticsDashboard()');
 
-function withTimeout(promise, message, ms = 1500) {
-    let timer;
-    const guard = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(message)), ms); });
-    return Promise.race([promise, guard]).finally(() => clearTimeout(timer));
-}
 const plain = value => JSON.parse(JSON.stringify(value));
 const textOf = node => node.textContent;
 const vi = (value, digits = 0) => Number(value).toLocaleString('vi-VN', { maximumFractionDigits: digits });

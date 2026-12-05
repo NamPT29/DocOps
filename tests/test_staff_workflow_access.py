@@ -167,7 +167,10 @@ def test_d_scan_api_is_gone(client, setup_data):
             resp = get_as(client, admin, base + suffix)
         # POST rơi vào route tĩnh chỉ nhận GET (/{filename:path}) nên là 405; GET là 404.
         assert resp.status_code == (405 if method == "post" else 404), (method, suffix, resp.status_code)
-    assert not [route.path for route in client.app.routes if "scan-packages" in getattr(route, "path", "")]
+    # client.app.routes không liệt kê route của router con (FastAPI bọc lại), nên đọc bảng đường dẫn OpenAPI.
+    paths = client.app.openapi()["paths"]
+    assert "/api/projects/{project_id}/cases/{case_id}/assign-input" in paths  # bảng không rỗng
+    assert not [path for path in paths if "scan-packages" in path]
 
 
 REMOVED_DOCUMENT_PATHS = (

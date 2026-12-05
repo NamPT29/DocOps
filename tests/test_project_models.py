@@ -1,9 +1,6 @@
 import pytest
-from sqlalchemy import create_engine
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import sessionmaker
 
-from server.database import Base
 from server.models import (
     Project,
     ProjectCase,
@@ -18,19 +15,8 @@ from server.models import (
 
 
 @pytest.fixture()
-def database(tmp_path):
-    engine = create_engine(
-        f"sqlite:///{(tmp_path / 'project-models.sqlite3').as_posix()}",
-        connect_args={"check_same_thread": False},
-    )
-    Base.metadata.create_all(bind=engine)
-    factory = sessionmaker(bind=engine)
-    db = factory()
-    try:
-        yield db
-    finally:
-        db.close()
-        engine.dispose()
+def database(db):
+    return db
 
 
 def create_project_graph(database, *, report_mode="folder_level"):

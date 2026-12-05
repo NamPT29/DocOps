@@ -3,28 +3,13 @@ import json
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
 
-from server.database import Base
 from server.models import Submission, Template, User
 from server.routers import submissions
 from server.services.submission_service import SubmissionService, is_cover_pdf, submission_file_label
 
 # col 1–4 là bìa (col 3 đang ẩn), col 5–7 là phần văn bản và bắt buộc.
 CONFIG = {"cover_cols": [1, 2, 3, 4], "hidden_cols": [3], "required_cols": [5, 6, 7]}
-
-
-@pytest.fixture()
-def db(tmp_path):
-    engine = create_engine(f"sqlite:///{(tmp_path / 'required.sqlite3').as_posix()}")
-    Base.metadata.create_all(bind=engine)
-    session = sessionmaker(bind=engine)()
-    try:
-        yield session
-    finally:
-        session.close()
-        engine.dispose()
 
 
 @pytest.fixture()

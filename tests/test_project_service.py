@@ -3,10 +3,7 @@ from datetime import datetime
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
 
-from server.database import Base
 from server.models import (
     AssignedDocument,
     Project,
@@ -31,14 +28,7 @@ from server.services.project_service import create_project, list_projects, updat
 
 
 @pytest.fixture()
-def database(tmp_path, monkeypatch):
-    engine = create_engine(
-        f"sqlite:///{(tmp_path / 'project-service.sqlite3').as_posix()}",
-        connect_args={"check_same_thread": False},
-    )
-    Base.metadata.create_all(bind=engine)
-    db = sessionmaker(bind=engine)()
-
+def database(db, tmp_path, monkeypatch):
     def fake_snapshot(_db, template):
         snapshot_path = tmp_path / f"snapshot-{template.id}.xlsm"
         snapshot_path.write_bytes(b"snapshot")
@@ -50,11 +40,7 @@ def database(tmp_path, monkeypatch):
         }
 
     monkeypatch.setattr(project_service, "_build_template_snapshot", fake_snapshot)
-    try:
-        yield db
-    finally:
-        db.close()
-        engine.dispose()
+    return db
 
 
 def seed_users_and_template(database):

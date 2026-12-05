@@ -8,9 +8,8 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, inspect
-from sqlalchemy.orm import sessionmaker
 
-from server.database import Base, get_db
+from server.database import get_db
 from server.main import app
 from server.models import (
     AssignedDocument,
@@ -29,18 +28,6 @@ from server.services.project_service import list_projects
 from server.services.submission_service import SubmissionService
 
 LOCKED_AT = datetime(2026, 10, 8, 2, 0)
-
-
-@pytest.fixture()
-def db(tmp_path):
-    engine = create_engine(f"sqlite:///{(tmp_path / 'lock.sqlite3').as_posix()}")
-    Base.metadata.create_all(bind=engine)
-    session = sessionmaker(bind=engine)()
-    try:
-        yield session
-    finally:
-        session.close()
-        engine.dispose()
 
 
 @pytest.fixture()

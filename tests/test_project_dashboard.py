@@ -3,10 +3,8 @@ from datetime import datetime
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
 
-from server.database import Base, get_db
+from server.database import get_db
 from server.main import app
 from server.models import (
     ArrangementDossier,
@@ -30,18 +28,6 @@ from server.services.project_dashboard_service import build_dashboard
 NOW = datetime(2026, 10, 8, 3, 0)  # 10:00 ngày 08/10/2026 giờ Việt Nam
 ADMIN = {"id": 1, "username": "admin", "full_name": "Quản trị", "role": "admin", "session_id": "s"}
 STAFF = {"id": 2, "username": "nhap", "full_name": "Nguyễn Nhập", "role": "user", "session_id": "s"}
-
-
-@pytest.fixture()
-def db(tmp_path):
-    engine = create_engine(f"sqlite:///{(tmp_path / 'dashboard.sqlite3').as_posix()}")
-    Base.metadata.create_all(bind=engine)
-    session = sessionmaker(bind=engine)()
-    try:
-        yield session
-    finally:
-        session.close()
-        engine.dispose()
 
 
 def dossier(project, case_row, number, **extra):
@@ -209,7 +195,6 @@ def test_people_last_seven_days(db, world):
         {"user_id": users["reviewer"].id, "name": "Bùi Duyệt", "entered": 0, "approved": 1},
         {"user_id": users["staff"].id, "name": "Nguyễn Nhập", "entered": 1, "approved": 0},
     ]
-
 
 
 def test_norms_and_project_info(db, world):

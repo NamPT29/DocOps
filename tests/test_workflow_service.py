@@ -5,7 +5,6 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, inspect
-from sqlalchemy.orm import sessionmaker
 
 from server.database import Base, get_db, get_utc_now
 from server.models import (
@@ -25,21 +24,6 @@ from server.routers import workflow
 from server.routers.auth import ALGORITHM, SECRET_KEY
 # Quy trình thật 4 bước (T8): Nhập liệu, Check nhập tính từ dữ liệu; Chuẩn hóa, Bàn giao chỉ Admin chuyển tay.
 ALL_STAGES = ["data_entry", "entry_qc", "normalization", "handover"]
-
-
-@pytest.fixture()
-def db(tmp_path):
-    engine = create_engine(
-        f"sqlite:///{(tmp_path / 'workflow.sqlite3').as_posix()}",
-        connect_args={"check_same_thread": False},
-    )
-    Base.metadata.create_all(bind=engine)
-    session = sessionmaker(bind=engine)()
-    try:
-        yield session
-    finally:
-        session.close()
-        engine.dispose()
 
 
 _TOKENS = {}
