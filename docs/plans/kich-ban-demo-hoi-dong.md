@@ -21,17 +21,24 @@ Mọi dữ liệu demo là GIẢ LẬP, do script tự dựng: không cần (và
 cd D:\DocOps
 git switch main
 git pull --ff-only origin main
-pip install -r requirements.txt
-pip install -r requirements-ocr.txt
+python -m pip install -r requirements.txt
+python -m pip install -r requirements-ocr.txt
 ```
 
-OCR cần thêm chương trình Tesseract cho Windows có dữ liệu tiếng Việt `vie`. Kiểm tra (phải thấy `vie` trong danh sách):
+Dùng `python -m pip` (không gõ `pip` trơn) để chắc chắn cài vào đúng bản Python sẽ chạy máy chủ. Gói `tesserocr` trên
+PyPI có bản dựng sẵn cho Windows 64-bit, Python 3.10–3.15, đã kèm Tesseract 5.5: KHÔNG cần cài chương trình Tesseract riêng.
+Dữ liệu tiếng Việt `vie` có sẵn trong repo (`frontend\vendor\tesseract\lang\vie.traineddata.gz`), máy chủ tự nạp.
+Kiểm tra (phải in dòng `tesseract 5.…` và `['vie']`):
 
 ```
-python -c "import tesserocr; print(tesserocr.get_languages())"
+python -c "import tesserocr; from server.services.document_ocr_service import model_directory; d = model_directory(); print(tesserocr.tesseract_version().splitlines()[0], tesserocr.get_languages(d.name))"
 ```
 
-Nếu lệnh trên lỗi thì nút "Gợi ý thông tin văn bản" báo máy chủ chưa cài OCR (mã 503); phần khác vẫn chạy.
+Không dùng `tesserocr.get_languages()` không đối số: lệnh đó xem thư mục ngôn ngữ mặc định của Tesseract, luôn trống
+vì DocOps không dùng thư mục đó. Nếu `pip install` báo lỗi biên dịch (cần Visual C++/Tesseract) thì Python đang dùng
+không phải bản 64-bit 3.10–3.15: kiểm bằng `python -c "import sys, platform; print(sys.version, platform.architecture()[0])"`.
+
+Nếu lệnh kiểm tra vẫn lỗi thì nút "Gợi ý thông tin văn bản" báo máy chủ chưa cài OCR (mã 503); phần khác vẫn chạy.
 Khi đó nhập tay theo phiếu đáp án `bo_tai_len\dap_an_nhap_lieu.xlsx` và nói OCR bằng số đo ở `docs/ket-qua-ocr.md`.
 
 ### A2. Dựng dữ liệu demo

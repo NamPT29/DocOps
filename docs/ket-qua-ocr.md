@@ -2,7 +2,7 @@
 
 ## Cách thử trong DocOps
 
-1. Cài các gói OCR phía máy chủ bằng `python -m pip install -r requirements-ocr.txt`. Trên máy Linux cài thư viện Tesseract/Leptonica của hệ điều hành nếu cần biên dịch `tesserocr`. DocOps dùng dữ liệu tiếng Việt `vie.traineddata.gz` có sẵn trong repo.
+1. Cài các gói OCR phía máy chủ bằng `python -m pip install -r requirements-ocr.txt`. Trên máy Linux cài thư viện Tesseract/Leptonica của hệ điều hành nếu cần biên dịch `tesserocr`. Trên Windows 64-bit (Python 3.10–3.15) `tesserocr` có bản dựng sẵn kèm Tesseract 5.5, không cần cài Tesseract riêng. DocOps dùng dữ liệu tiếng Việt `vie.traineddata.gz` có sẵn trong repo.
 2. Đăng nhập bằng tài khoản nhập liệu, chọn dự án đang được giao rồi mở một PDF trong danh sách. Dự án cần dùng biểu mẫu có các trường thông tin văn bản.
 3. Bấm **Gợi ý thông tin văn bản**. Hệ thống thử lấy lớp chữ ở phần đầu trang 1. Nếu không có chữ trong vùng đọc, máy chủ nhận dạng ảnh bằng Tesseract tiếng Việt. Dòng trạng thái cho biết nguồn và số ô đã điền.
 4. Nếu lớp chữ thiếu hoặc đọc sai, bấm **Gợi ý lại từ ảnh** để buộc dùng Tesseract. Thao tác này có thể cập nhật ô do chức năng vừa gợi ý cho PDF hiện tại. Ô đã nhập hoặc chỉnh tay được giữ nguyên.
