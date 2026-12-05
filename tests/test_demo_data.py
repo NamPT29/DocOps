@@ -84,7 +84,7 @@ def test_seed_builds_core_and_locked_handover_projects(tmp_path):
     entered = " ".join(row[0] for row in db.execute(
         "select s.data_json from submissions s join project_document_assets a "
         "on a.assigned_document_id = s.assigned_document_id where a.project_id = ?", (handover_id,)))
-    assert "Công tác văn thư, lưu trữ năm 2019" in entered and "/KH-SNV" in entered
+    assert "Công tác văn thư, lưu trữ năm 2019" in entered and "/KH-BM" in entered
     assert "Dữ liệu giả lập" not in entered
     db.close()
 
@@ -94,10 +94,10 @@ def test_seed_builds_core_and_locked_handover_projects(tmp_path):
     from server.services.arrangement_catalog_parser import parse_catalog_workbook
 
     kit = root / "bo_tai_len"
-    pdfs = sorted(pdf.relative_to(kit / "PHONG_SO_NOI_VU").as_posix() for pdf in (kit / "PHONG_SO_NOI_VU").rglob("*.pdf"))
+    pdfs = sorted(pdf.relative_to(kit / "PHONG_BO_MAU").as_posix() for pdf in (kit / "PHONG_BO_MAU").rglob("*.pdf"))
     assert pdfs == ["2021/001/01/01.pdf", "2021/001/01/02.pdf", "2021/001/02/01.pdf", "2021/001/02/02.pdf",
                     "2021/002/03/01.pdf"]
-    sheet = load_workbook(kit / "muc_luc_PHONG_SO_NOI_VU.xlsx").active
+    sheet = load_workbook(kit / "muc_luc_PHONG_BO_MAU.xlsx").active
     header = [cell.value for cell in sheet[1]]
     rows = [dict(zip(header, values)) for values in sheet.iter_rows(min_row=2, values_only=True)]
     per_folder = {}
@@ -108,21 +108,25 @@ def test_seed_builds_core_and_locked_handover_projects(tmp_path):
     assert {(row["Năm"], row["Hộp số"], row["Hồ sơ số"]): row["Số tờ"] for row in rows} == per_folder
     assert [row["Hồ sơ số"] for row in rows] == [1, 2, 3], "số hồ sơ liên tục trong năm"
     assert rows[0]["Tiêu đề hồ sơ"] == "Kế hoạch, báo cáo công tác văn thư, lưu trữ năm 2021"
+    # Khối Nhà nước, cấp Bộ, tên giả có ghi "giả lập" (không bị hiểu là tài liệu của một Bộ thật).
+    assert {row["Tên phông"] for row in rows} == {"Bộ Mẫu (giả lập)"}
     assert all(row["Thời gian bắt đầu"].endswith("/2021") and row["Thời gian kết thúc"].endswith("/2021")
                for row in rows)
     today = date.today()
-    assert parse_catalog_workbook((kit / "muc_luc_PHONG_SO_NOI_VU.xlsx").read_bytes(), today=today).errors == []
+    assert parse_catalog_workbook((kit / "muc_luc_PHONG_BO_MAU.xlsx").read_bytes(), today=today).errors == []
     # Mục lục cố ý sai để cho xem Xem trước bắt lỗi: ngày không có thật, đánh lại số hồ sơ ở hộp 2.
     wrong = parse_catalog_workbook((kit / "muc_luc_CO_LOI.xlsx").read_bytes(), today=today).errors
     assert [(error["row"], error["column"]) for error in wrong] == [(3, "Thời gian kết thúc"), (4, "Hồ sơ số")]
 
     # Phiếu đáp án: mỗi PDF một dòng, ký hiệu giữ "/" đầu như OCR điền.
     answers = load_workbook(kit / "dap_an_nhap_lieu.xlsx")
-    kit_sheet = answers["PHONG_SO_NOI_VU"]
+    kit_sheet = answers["PHONG_BO_MAU"]
     answer_header = [cell.value for cell in kit_sheet[1]]
     kit_rows = [dict(zip(answer_header, values)) for values in kit_sheet.iter_rows(min_row=2, values_only=True)]
     assert [row["File PDF"] for row in kit_rows] == pdfs
-    assert kit_rows[0]["Ký hiệu của văn bản"] == "/KH-SNV" and kit_rows[0]["Người ký"] == "Nguyễn Văn A"
+    assert kit_rows[0]["Ký hiệu của văn bản"] == "/KH-BM" and kit_rows[0]["Người ký"] == "Nguyễn Văn A"
+    assert {row["Tên cơ quan, tổ chức ban hành văn bản"] for row in kit_rows} == {"BỘ MẪU"}
+    assert all(row["Ký hiệu của văn bản"].endswith(("-BM", "BM-VP")) for row in kit_rows)
     assert [row["Thể loại văn bản"] for row in kit_rows] == ["Kế hoạch", "Báo cáo", "Tờ trình", "Quyết định", "Công văn"]
 
     update = {pdf.parent.relative_to(kit / "DEMO_LOI").as_posix() for pdf in (kit / "DEMO_LOI").rglob("*.pdf")}
@@ -153,6 +157,9 @@ def test_ocr_reads_every_document_used_in_the_demo(tmp_path):
     """Các PDF bấm "Gợi ý thông tin văn bản" khi demo phải được đọc đúng cả 5 trường.
 
     Đã gặp: công văn ký hiệu "231/SNV" bị đọc thành "231/5NV" và mất trích yếu, nên công văn dùng "SNV-CCVTLT".
+    Demo cấp Bộ (NN5): đầu văn bản một dòng "BỘ MẪU"; dòng "Số" phải ngang dòng ngày tháng như thể thức thật
+    (cờ code_on_date_row), không thì trích yếu công văn lẫn vào dòng ngày và bị mất; ký hiệu "TTr-BMA" có lúc
+    đọc thành "TT-BMA" nên dùng "BM".
     Chạy được khi máy có Pillow, font tiếng Việt và tesserocr (requirements-ocr.txt); không thì bỏ qua.
     """
     pytest.importorskip("PIL")

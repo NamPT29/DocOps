@@ -4,7 +4,7 @@
     python scripts/demo_data.py serve D:\\docops-demo     # chạy máy chủ trên dữ liệu demo
 
 Mọi thứ nằm trong thư mục đã chọn: cơ sở dữ liệu SQLite, kho PDF, thư mục bàn giao. Không đụng tới cơ sở dữ liệu thật trong file .env.
-Toàn bộ dữ liệu là giả lập, không có thông tin khách hàng: một cơ quan giả (Sở Nội vụ tỉnh Mẫu, mã H99.12),
+Toàn bộ dữ liệu là giả lập, không có thông tin khách hàng: một cơ quan cấp Bộ giả (Bộ Mẫu, mã H99.12; khối Nhà nước),
 văn bản hành chính tiếng Việt khớp mục lục (OCR đọc được), người ký "Nguyễn Văn A", "Trần Thị B".
 
 Dựng sẵn: 3 tài khoản (admin, nva, nvb); dự án "DEMO – Đã bàn giao" (năm 2019, đã đóng gói và khóa) và
@@ -35,21 +35,23 @@ CATALOG_HEADER = (
     "STT", "Mã phông", "Tên phông", "Mục lục số", "Năm", "Hộp số", "Hồ sơ số", "Tiêu đề hồ sơ",
     "Thời gian bắt đầu", "Thời gian kết thúc", "Thời hạn bảo quản", "Số tờ",
 )
-# Một cơ quan GIẢ cho mọi dữ liệu demo (tỉnh "Mẫu" không có thật); mã cơ quan đúng dạng QC-02.
+# Một cơ quan GIẢ cấp Bộ cho mọi dữ liệu demo (khối Nhà nước; "Bộ Mẫu" không có thật, ghi rõ giả lập để không bị
+# hiểu là tài liệu của một Bộ thật); mã cơ quan đúng dạng QC-02. Văn bản của Bộ: đầu văn bản một dòng tên Bộ,
+# không có cơ quan chủ quản; ký hiệu {tên loại}-{tên Bộ viết tắt} (NĐ 30/2020/NĐ-CP).
 FONDS_CODE = "01"
-FONDS_NAME = "Sở Nội vụ tỉnh Mẫu (giả lập)"
+FONDS_NAME = "Bộ Mẫu (giả lập)"
 ORGAN_CODE = "H99.12"
-ORGAN_PARENT = "ỦY BAN NHÂN DÂN TỈNH MẪU"
-ORGAN_NAME = "SỞ NỘI VỤ"
-PLACE = "Tỉnh Mẫu"
-SIGNERS = {"director": ("Giám đốc", "Nguyễn Văn A"), "deputy": ("Phó Giám đốc", "Trần Thị B")}
-# Tên loại -> (ký hiệu, số đầu, người ký). Công văn: {cơ quan}-{đơn vị soạn thảo} (Chi cục Văn thư - Lưu trữ).
+ORGAN_PARENT = None
+ORGAN_NAME = "BỘ MẪU"
+PLACE = "Hà Nội"
+SIGNERS = {"director": ("Bộ trưởng", "Nguyễn Văn A"), "deputy": ("KT. Bộ trưởng - Thứ trưởng", "Trần Thị B")}
+# Tên loại -> (ký hiệu, số đầu, người ký). Công văn: {tên Bộ}-{đơn vị soạn thảo} (VP: Văn phòng Bộ).
 # Không dùng ký hiệu bắt đầu bằng S ngay sau "/" (231/SNV): OCR hay đọc S thành 5.
 DOCUMENT_TYPES = {
-    "Kế hoạch": ("KH-SNV", 12, "director"), "Báo cáo": ("BC-SNV", 45, "deputy"),
-    "Thông báo": ("TB-SNV", 30, "director"), "Tờ trình": ("TTr-SNV", 8, "deputy"),
-    "Quyết định": ("QĐ-SNV", 102, "director"), "Biên bản": ("BB-SNV", 5, "deputy"),
-    "Công văn": ("SNV-CCVTLT", 210, "director"),
+    "Kế hoạch": ("KH-BM", 12, "director"), "Báo cáo": ("BC-BM", 45, "deputy"),
+    "Thông báo": ("TB-BM", 30, "director"), "Tờ trình": ("TTr-BM", 8, "deputy"),
+    "Quyết định": ("QĐ-BM", 102, "director"), "Biên bản": ("BB-BM", 5, "deputy"),
+    "Công văn": ("BM-VP", 210, "director"),
 }
 # Hồ sơ số n dùng chủ đề thứ (n - 1) theo vòng: (tiêu đề hồ sơ, THBQ QC-13, [(tên loại, trích yếu)]).
 # Công văn: trích yếu là phần sau "V/v". Trích yếu giống bộ đo OCR (scripts/make_ocr_samples.py).
@@ -89,7 +91,7 @@ HANDOVER_YEAR = 2019
 HANDOVER_BOXES = {1: (1,)}
 # Bộ tải lên để demo tạo dự án mới từ thư mục PDF + mục lục.
 KIT_DIR = "bo_tai_len"
-KIT_ROOT = "PHONG_SO_NOI_VU"
+KIT_ROOT = "PHONG_BO_MAU"
 KIT_YEAR = 2021
 KIT_BOXES = {1: (1, 2), 2: (3,)}
 KIT_CORE_BOX = 1                              # bộ cập nhật PDF cho hộp 1 của "DEMO – Phần lõi"
@@ -210,6 +212,7 @@ def document_pdf(document: dict) -> bytes:
             _FONTS.append(samples.find_fonts())
         doc = {
             "file": document["code"], "variant": "sach", "parent": ORGAN_PARENT, "organ": ORGAN_NAME,
+            "code_on_date_row": True,
             "place": PLACE, "day": document["day"], "month": document["month"], "year": document["year"],
             "answer": {key: document[key] for key in ("typeName", "code", "issuedDate", "organName", "subject")},
             "signer": {"title": document["signer_title"], "name": document["signer"]},

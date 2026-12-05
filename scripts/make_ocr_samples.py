@@ -126,6 +126,10 @@ def render(doc: dict, fonts):
         y += 48
     centered(doc["organ"], left_x, y, bold)
     y += 60
+    # Thể thức NĐ 30/2020: dòng "Số" ngang dòng địa danh, ngày tháng; trích yếu công văn ở dưới. Dữ liệu demo bật cờ
+    # này (cơ quan cấp Bộ chỉ một dòng tên); bộ đo OCR giữ bố cục cũ để kết quả đã đo vẫn lặp lại được.
+    if doc.get("code_on_date_row"):
+        y = max(y, 258)
     answer = doc["answer"]
     centered(f"Số: {answer['code']}", left_x, y, regular)
     if answer["typeName"] == "Công văn":

@@ -63,9 +63,11 @@ python scripts\demo_data.py serve D:\DocOpsDemo\csdl
 
 ## B. Bộ dữ liệu demo
 
-Một cơ quan giả: **Sở Nội vụ tỉnh Mẫu (giả lập)**, mã cơ quan **H99.12**, phông số `01`. Văn bản là ảnh văn bản hành
-chính tiếng Việt đúng thể thức (quốc hiệu, số ký hiệu, địa danh ngày tháng, tên loại, trích yếu, chữ ký "Nguyễn Văn A"
-Giám đốc hoặc "Trần Thị B" Phó Giám đốc), chân trang ghi "DỮ LIỆU GIẢ LẬP". Ngày văn bản nằm trong khoảng thời gian
+Một cơ quan giả cấp Bộ, khối Nhà nước: **Bộ Mẫu (giả lập)**, mã cơ quan **H99.12**, phông số `01`. Tên "Bộ Mẫu" không có
+thật, ghi rõ giả lập để không bị hiểu là tài liệu của một Bộ thật. Văn bản là ảnh văn bản hành chính tiếng Việt theo
+thể thức NĐ 30/2020/NĐ-CP (tên cơ quan một dòng "BỘ MẪU", quốc hiệu, số ký hiệu dạng `117/QĐ-BM` ngang dòng "Hà Nội, ngày…",
+tên loại, trích yếu, chữ ký "Nguyễn Văn A" Bộ trưởng hoặc "Trần Thị B" KT. Bộ trưởng - Thứ trưởng), chân trang ghi
+"DỮ LIỆU GIẢ LẬP". Ngày văn bản nằm trong khoảng thời gian
 của hồ sơ; số hồ sơ đánh liên tục trong năm (QC-03, lát N1).
 
 ### B1. Dựng sẵn trong hệ thống
@@ -78,23 +80,23 @@ của hồ sơ; số hồ sơ đánh liên tục trong năm (QC-03, lát N1).
 ### B2. Bộ file tải lên: `D:\DocOpsDemo\csdl\bo_tai_len`
 
 ```
-PHONG_SO_NOI_VU\2021\001\01\01.pdf, 02.pdf   hộp 1, hồ sơ 1
-PHONG_SO_NOI_VU\2021\001\02\01.pdf, 02.pdf   hộp 1, hồ sơ 2
-PHONG_SO_NOI_VU\2021\002\03\01.pdf           hộp 2, hồ sơ 3
-muc_luc_PHONG_SO_NOI_VU.xlsx                 mục lục đúng, khớp 3 hồ sơ trên
+PHONG_BO_MAU\2021\001\01\01.pdf, 02.pdf   hộp 1, hồ sơ 1
+PHONG_BO_MAU\2021\001\02\01.pdf, 02.pdf   hộp 1, hồ sơ 2
+PHONG_BO_MAU\2021\002\03\01.pdf           hộp 2, hồ sơ 3
+muc_luc_PHONG_BO_MAU.xlsx                 mục lục đúng, khớp 3 hồ sơ trên
 muc_luc_CO_LOI.xlsx                          mục lục cố ý sai (2 lỗi)
 dap_an_nhap_lieu.xlsx                        đáp án từng ô biểu mẫu cho mỗi PDF
 DEMO_LOI\2020\001\01..03\*.pdf               5 PDF cho hộp 1 của "DEMO – Phần lõi"
 HUONG_DAN.txt                                tóm tắt bộ file và các bước chính
 ```
 
-Ba hồ sơ năm 2021 (khớp `muc_luc_PHONG_SO_NOI_VU.xlsx`):
+Ba hồ sơ năm 2021 (khớp `muc_luc_PHONG_BO_MAU.xlsx`):
 
 | Hộp | HS | Tiêu đề hồ sơ | Thời gian | THBQ | Văn bản (số tờ) |
 |---|---|---|---|---|---|
-| 1 | 1 | Kế hoạch, báo cáo công tác văn thư, lưu trữ năm 2021 | 09/01–20/03/2021 | 02 | Kế hoạch 19/KH-SNV; Báo cáo 53/BC-SNV (2) |
-| 1 | 2 | Hồ sơ thành lập tổ công tác chỉnh lý tài liệu năm 2021 | 16/04–02/06/2021 | 01 | Tờ trình 22/TTr-SNV; Quyết định 117/QĐ-SNV (2) |
-| 2 | 3 | Công văn trao đổi về số hóa tài liệu lưu trữ năm 2021 | 23/07/2021 | 02 | Công văn 231/SNV-CCVTLT (1) |
+| 1 | 1 | Kế hoạch, báo cáo công tác văn thư, lưu trữ năm 2021 | 09/01–20/03/2021 | 02 | Kế hoạch 19/KH-BM; Báo cáo 53/BC-BM (2) |
+| 1 | 2 | Hồ sơ thành lập tổ công tác chỉnh lý tài liệu năm 2021 | 16/04–02/06/2021 | 01 | Tờ trình 22/TTr-BM; Quyết định 117/QĐ-BM (2) |
+| 2 | 3 | Công văn trao đổi về số hóa tài liệu lưu trữ năm 2021 | 23/07/2021 | 02 | Công văn 231/BM-VP (1) |
 
 `muc_luc_CO_LOI.xlsx` giống mục lục đúng nhưng có 2 lỗi người làm mục lục hay mắc; bấm Xem trước sẽ thấy:
 
@@ -102,7 +104,7 @@ Ba hồ sơ năm 2021 (khớp `muc_luc_PHONG_SO_NOI_VU.xlsx`):
 - Dòng 4, cột **Hồ sơ số**: "Hồ sơ số 1 năm 2021 đã có ở dòng 2 (Hộp số 1). Số hồ sơ đánh liên tục trong năm,
   không đánh lại từ 1 ở mỗi hộp." (hộp 2 đánh lại từ 1).
 
-`dap_an_nhap_lieu.xlsx` có 2 sheet (PHONG_SO_NOI_VU, DEMO_LOI), mỗi dòng một PDF, mỗi cột một ô của biểu mẫu
+`dap_an_nhap_lieu.xlsx` có 2 sheet (PHONG_BO_MAU, DEMO_LOI), mỗi dòng một PDF, mỗi cột một ô của biểu mẫu
 `Mau_Ho_So_Van_Ban.xlsx`. Dùng để đối chiếu khi OCR gợi ý, hoặc để nhập tay nếu máy không có OCR.
 
 ## C. Kịch bản demo (khoảng 20 phút)
@@ -116,9 +118,9 @@ làm tài khoản bị giữ phiên tới 30 phút. Mở sẵn thư mục `D:\Do
 | 0 | 1' | — | Slide quy trình | Bài toán số hóa lưu trữ; quy trình 4 bước: Nhập liệu → Check nhập liệu → Chuẩn hóa → Bàn giao. Chỉnh lý, scan làm ngoài phần mềm. |
 | 1 | 1' | admin | Tab **Tổng quan**, tab **Dự án** | Danh sách dự án, tiến độ Nhập/Duyệt/PDF từng dự án. |
 | 2 | 2' | admin | Tab **Dự án** → bấm dòng **DEMO – Đã bàn giao** (khung việc mở ngay dưới dòng) → **Tải biên bản bàn giao**; mở `D:\DocOpsDemo\csdl\ban_giao\CSDL_SOHOA_DEMO_Da_ban_giao` | Kết quả cuối: cây thư mục `H99.12\2019\LD\01\H99.12.2019.01` theo QC-04, `Metadata_NN-SIP.xlsx`, `SHA256SUMS.txt`, biên bản Word. Dự án đã khóa sửa. |
-| 3 | 2' | admin | **Thêm dự án** → Thư mục gốc: chọn `bo_tai_len\PHONG_SO_NOI_VU` (trình duyệt hỏi có cho tải lên không: đồng ý). Hệ thống báo "5 PDF trong 2 hộp, 3 hồ sơ (Năm › Hộp › Hồ sơ)". Tên dự án: `Số hóa phông Sở Nội vụ tỉnh Mẫu 2021` → Biểu mẫu `Mau_Ho_So_Van_Ban.xlsx` → tick Người nhập **nva**, Người kiểm tra **nvb** → **Tạo dự án và tải PDF** → chờ thông báo "Đã tạo dự án … Hoàn tất: 5 PDF mới" | Tải cả cây thư mục một lần; hệ thống tự nhận Năm › Hộp › Hồ sơ. Tải lại chỉ gửi file mới/đổi (đối chiếu SHA-256). |
+| 3 | 2' | admin | **Thêm dự án** → Thư mục gốc: chọn `bo_tai_len\PHONG_BO_MAU` (trình duyệt hỏi có cho tải lên không: đồng ý). Hệ thống báo "5 PDF trong 2 hộp, 3 hồ sơ (Năm › Hộp › Hồ sơ)". Tên dự án: `Số hóa phông Bộ Mẫu 2021` → Biểu mẫu `Mau_Ho_So_Van_Ban.xlsx` → tick Người nhập **nva**, Người kiểm tra **nvb** → **Tạo dự án và tải PDF** → chờ thông báo "Đã tạo dự án … Hoàn tất: 5 PDF mới" | Tải cả cây thư mục một lần; hệ thống tự nhận Năm › Hộp › Hồ sơ. Tải lại chỉ gửi file mới/đổi (đối chiếu SHA-256). |
 | 4 | 1' | admin | Hộp thông báo "Đã tạo dự án …" → OK (khung Thêm dự án tự đóng). Bấm dòng dự án mới (mở khung việc: 1. Chuẩn bị, 2. Làm việc, 3. Bàn giao, Khác) → **Cài đặt dự án** → tab Mã cơ quan và quy chuẩn: Mã cơ quan `H99.12` → **Lưu cài đặt** (thấy "Đã lưu cài đặt dự án.") | Mọi việc của dự án ở một chỗ, xếp theo thứ tự làm. Mã cơ quan dùng ghép mã hồ sơ `H99.12.2021.01` (QC-03); thiếu thì không chuẩn hóa được. Tab Người tham gia đổi người nhập/kiểm tra. |
-| 5 | 2' | admin | **Mục lục hồ sơ** → chọn `muc_luc_CO_LOI.xlsx` → **Xem trước**: thấy 2 lỗi (mục B2), không ghi được. Chọn `muc_luc_PHONG_SO_NOI_VU.xlsx` → **Xem trước** (3 hồ sơ thêm mới) → **Xác nhận ghi** | Mục lục Excel là nguồn thông tin hồ sơ; hệ thống bắt lỗi trước khi ghi (ngày sai, trùng số hồ sơ trong năm), ghép với thư mục PDF theo Năm + Hộp + Hồ sơ. |
+| 5 | 2' | admin | **Mục lục hồ sơ** → chọn `muc_luc_CO_LOI.xlsx` → **Xem trước**: thấy 2 lỗi (mục B2), không ghi được. Chọn `muc_luc_PHONG_BO_MAU.xlsx` → **Xem trước** (3 hồ sơ thêm mới) → **Xác nhận ghi** | Mục lục Excel là nguồn thông tin hồ sơ; hệ thống bắt lỗi trước khi ghi (ngày sai, trùng số hồ sơ trong năm), ghép với thư mục PDF theo Năm + Hộp + Hồ sơ. |
 | 6 | 1' | admin | **Quy trình số hóa** → tab **Cấu hình**: tick đủ 4 bước → **Lưu cấu hình quy trình** → đóng | Dự án mới chưa bật quy trình. Dự án chỉ có 1 người nhập nên lúc tải PDF hệ thống đã tự giao cả 2 hộp cho Nhân viên A: tab "Hộp chờ giao nhập" trống, không cần giao tay. |
 | 7 | 4' | nva | Trình duyệt 2, đăng nhập `nva` → "Dự án đang nhập" chọn dự án mới → cột trái liệt kê sẵn thư mục hồ sơ (`01` Hộp 001, `02` Hộp 001, `03` Hộp 002; chọn dự án là vào sẵn thư mục `01`; bấm "Tài liệu" ở dòng đường dẫn để về danh sách) → bấm `01.pdf` → **Gợi ý cả hồ sơ** (quét trước mọi PDF chưa nhập của thư mục, khoảng 1 giây/PDF; PDF đang mở được điền ngay 6 ô: Tên cơ quan, Số, Ký hiệu, Ngày ký, Thể loại, Trích yếu; PDF khác hiện bóng đèn) → điền **Người ký** (tên dưới chữ ký cuối trang, ví dụ Nguyễn Văn A) → **Lưu nháp** → bấm `02.pdf` (6 ô đã điền sẵn) → kiểm, điền Người ký → **Lưu nháp**. Lặp cho thư mục `02`, `03` (làm kỹ 2 file, còn lại làm nhanh). Từng PDF lẻ vẫn dùng được **Gợi ý thông tin văn bản** | OCR tiếng Việt chạy trên máy chủ, dưới 1 giây/văn bản; một lần bấm gợi ý cả hồ sơ, nhưng không tự lưu: người nhập kiểm lại từng PDF trước khi lưu. Phần Bìa không bắt buộc với văn bản (đáp án đủ ô có trong `dap_an_nhap_lieu.xlsx`). |
 | 8 | 1' | nva | Tab **Hồ sơ đã nhập** → tick 3 dòng `<tên dự án> › 2021 / 001 / 01`, `… / 001 / 02`, `… / 002 / 03` → **Nộp duyệt** (5 văn bản) → **Thoát** | Chỉ nộp được cả hồ sơ; máy chủ chặn nộp lẻ khi hồ sơ còn bản nháp. |
@@ -126,7 +128,7 @@ làm tài khoản bị giữ phiên tới 30 phút. Mở sẵn thư mục `D:\Do
 | 10 | 1' | admin | Tab **Dự án** → bấm dòng dự án → **Quy trình số hóa** → tab **Hồ sơ** → dòng hộp 1 → **Check nhập** → **Chốt kết quả** (Đạt, tỷ lệ lỗi 0% nếu Nhân viên B không sửa ô nào); làm tương tự cho hộp 2 | Tỷ lệ lỗi so với ngưỡng 5% (QC-08): Đạt thì hộp được chuyển bước. |
 | 11 | 1' | admin | Từng hộp: cột Chuẩn hóa **Bắt đầu** → **Hoàn tất**; cột Bàn giao **Bắt đầu** → **Hoàn tất** | Hai bước cuối chỉ Admin thực hiện. |
 | 12 | 1' | admin | Nhóm 3. Bàn giao → **Xem trước đóng gói (Excel)**, mở file tải về | Mã hồ sơ `H99.12.2021.01`–`03`, mã văn bản, đường dẫn bàn giao dự kiến; 5 file sẵn sàng; hồ sơ có vấn đề được ghi rõ lý do. |
-| 13 | 2' | admin | **Đóng gói bàn giao** → OK; mở `D:\DocOpsDemo\csdl\ban_giao\CSDL_SOHOA_So_hoa_phong_So_Noi_vu_tinh_Mau_2021`; **Tải biên bản bàn giao**; **Khóa bàn giao** (hộp xác nhận, rồi ô ghi chú: để trống hoặc ghi số biên bản) | Thư mục chia theo thời hạn bảo quản (`VV` vĩnh viễn: hồ sơ 2; `LD` lâu dài: hồ sơ 1, 3); đóng gói chép file, tính SHA-256, xuất metadata và biên bản; khóa để không sửa sau bàn giao. |
+| 13 | 2' | admin | **Đóng gói bàn giao** → OK; mở `D:\DocOpsDemo\csdl\ban_giao\CSDL_SOHOA_So_hoa_phong_Bo_Mau_2021`; **Tải biên bản bàn giao**; **Khóa bàn giao** (hộp xác nhận, rồi ô ghi chú: để trống hoặc ghi số biên bản) | Thư mục chia theo thời hạn bảo quản (`VV` vĩnh viễn: hồ sơ 2; `LD` lâu dài: hồ sơ 1, 3); đóng gói chép file, tính SHA-256, xuất metadata và biên bản; khóa để không sửa sau bàn giao. |
 | 14 | 1' | admin | Tab **Thống kê** | Tiến độ nhập liệu, sản lượng theo người, tỉ lệ lỗi. |
 
 Nếu còn thời gian, cho xem tải bổ sung PDF: bấm dòng **DEMO – Phần lõi** → **PDF của dự án** → **Tải thêm / cập nhật PDF** → chọn thư mục
@@ -144,8 +146,9 @@ Dự phòng:
 Điểm vướng còn lại:
 
 1. OCR có thể đọc nhầm chữ `S` đứng ngay sau dấu `/` trong ký hiệu (ví dụ `231/SNV` thành `231/5NV`), khi đó công văn
-   mất luôn tên loại và trích yếu. Bộ demo dùng ký hiệu công văn `SNV-CCVTLT` nên không gặp (test tự động OCR mọi văn bản
-   dùng trong demo, đều đúng); với tài liệu thật cần nhắc người nhập kiểm lại ô Ký hiệu.
+   mất luôn tên loại và trích yếu. Bộ demo dùng ký hiệu `…-BM`, công văn `BM-VP` nên không gặp (test tự động OCR mọi văn
+   bản dùng trong demo, đều đúng); với tài liệu thật cần nhắc người nhập kiểm lại ô Ký hiệu. Khi thử ký hiệu `TTr-BMA`,
+   OCR có lần đọc thành `TT-BMA` (mất chữ r), nên demo dùng `BM`.
 
 Đã sửa trước đó (lát F1, F3, F-DEMO, U1–U5, N1, V1, V2): Kiểm duyệt không còn cần chép biểu mẫu vào `templates\`; "Thêm / cập
 nhật PDF" tự hỏi xác nhận rồi tải lên ngay; Thêm dự án tự nhận cấp Hộp; nhân viên chỉ thấy dự án còn nhập được; bỏ cột
