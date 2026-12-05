@@ -57,8 +57,6 @@ sandbox.renderAdminSubmissionsTable([{
     id: 4,
     created_at: '<img src=x onerror=alert(1)>',
     creator_name: '<script>creator()</script>',
-    ho_ten: '<img src=x onerror=alert(2)>',
-    so_giay_to: '<svg onload=alert(3)>',
     template: '<iframe srcdoc=x>',
     pdf_relative_path: '<img src=x onerror=alert(2)>',
     status: 'pending_review',

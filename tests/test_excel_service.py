@@ -14,7 +14,6 @@ from server.services.excel_service import (
     ExcelExportError,
     export_submissions_to_excel,
     get_form_schema,
-    get_ma_xa_mapping,
 )
 
 
@@ -42,37 +41,6 @@ def test_get_form_schema_only_applies_admin_dictionary_config(mocker):
     assert fields[1]['type'] == 'dropdown'
     assert fields[1]['options'] == ['01 - Kinh']
     assert fields[1]['extract_mode'] == 'left'
-
-
-def test_get_ma_xa_mapping(mocker):
-    # Mock data for MaXa_3cap_2cap
-    df_maxa = pd.DataFrame({
-        'Mã xã 3 cấp (cũ)': ['001', '002'],
-        'Tên xã 3 cấp': ['Xã A', 'Xã B'],
-        'Quận/huyện 3 cấp': ['Huyện X', 'Huyện Y'],
-        'Tỉnh 3 cấp (cũ)': ['Tỉnh 1', 'Tỉnh 1'],
-        'Mã xã 2 cấp (mới)': ['001', None],
-        'Tên xã 2 cấp': ['Xã A mới', None],
-        'Tỉnh/TP (2 cấp)': ['Tỉnh 1', None]
-    })
-    
-    mocker.patch('pandas.read_excel', return_value=df_maxa)
-    
-    mappings = get_ma_xa_mapping('dummy_path.xlsx')
-    
-    map_3 = mappings['mapping_3_cap']
-    map_2 = mappings['mapping_2_cap']
-    
-    # Test normalized key generation (xã ahuyện xtỉnh 1 without spaces/accents)
-    key_3 = 'xãahuyệnxtỉnh1'
-    assert key_3 in map_3
-    assert map_3[key_3]['code'] == '001'
-    assert map_3[key_3]['formatted'] == 'Xã A, Huyện X, Tỉnh 1'
-    
-    key_2 = 'xãamớitỉnh1'
-    assert key_2 in map_2
-    assert map_2[key_2]['code'] == '001'
-    assert map_2[key_2]['formatted'] == 'Xã A mới, Tỉnh 1'
 
 
 @pytest.mark.parametrize(('template_path', 'keep_vba'), [

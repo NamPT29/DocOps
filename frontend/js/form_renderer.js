@@ -229,22 +229,6 @@ function getConfiguredRequiredCols(config = window.activeTemplateConfig || {}) {
     );
 }
 
-let debounceTimer;
-async function debounceProcessField(fieldName, value, callback) {
-    clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(async () => {
-        if (!window.activeTemplateId) return;
-        const res = await apiCall(`/api/templates/${window.activeTemplateId}/process-field`, {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({ field_name: fieldName, value: value })
-        }, "Lỗi xử lý tự động điền");
-        if (res && res.data) {
-            callback(res.data);
-        }
-    }, 500);
-}
-
 async function fetchSchema() {
     const loadingEl = document.getElementById('loading');
     const dataForm = document.getElementById('dataForm');
@@ -687,30 +671,6 @@ function _applyFieldRules(input, field, config) {
         }
     });
 
-    // Slice columns (CMND real-time cut)
-    const sliceRules = config.slice_cols || [];
-    sliceRules.forEach(rule => {
-        if (field.col_index + 1 === rule.source) {
-            input.addEventListener('input', function() {
-                let val = this.value.replace(/\s+/g, '');
-                const targetId = 'col_' + (rule.target - 1);
-                const targetInput = document.getElementById(targetId);
-                if (targetInput) {
-                    if (val.length >= rule.length) {
-                        targetInput.value = val.slice(-rule.length);
-                    } else {
-                        targetInput.value = '';
-                    }
-                }
-            });
-
-            input.addEventListener('blur', function() {
-                this.value = this.value.replace(/\s+/g, '');
-                if (typeof saveFormDraft === 'function') saveFormDraft();
-            });
-        }
-    });
-
     // Concatenation Rules
     const concatRules = config.concat_rules || [];
     concatRules.forEach(rule => {
@@ -718,55 +678,6 @@ function _applyFieldRules(input, field, config) {
             const applyRule = () => applyConcatRule(rule);
             input.addEventListener('input', applyRule);
             input.addEventListener('change', applyRule);
-        }
-    });
-
-    // Address Autofill Rules
-    const addressRules = config.address_autofill_rules || [];
-    addressRules.forEach(rule => {
-        if (field.col_index + 1 === rule.trigger) {
-            input.addEventListener('input', function() {
-                let val = this.value.trim();
-                if (!val) {
-                    let maxa = document.getElementById('col_' + (rule.maxa - 1));
-                    if (maxa) maxa.value = '';
-                    return;
-                }
-
-                debounceProcessField(field.name, val, (data) => {
-                    if (data && data.formatted) {
-                        input.value = data.formatted;
-
-                        let maXa = document.getElementById('col_' + (rule.maxa - 1));
-                        if (maXa) maXa.value = data.code;
-
-                        if (rule.concat_target) {
-                            let cTarget = document.getElementById('col_' + (rule.concat_target - 1));
-                            if (cTarget) {
-                                let parts = [];
-                                if (rule.concat_source_1) {
-                                    let s1 = document.getElementById('col_' + (rule.concat_source_1 - 1));
-                                    if (s1 && s1.value.trim()) parts.push(s1.value.trim());
-                                }
-                                parts.push(data.formatted);
-                                cTarget.value = parts.join(', ');
-                            }
-                        }
-
-                        if (rule.don_vi_do) {
-                            let f_dvd = document.getElementById('col_' + (rule.don_vi_do - 1));
-                            if (f_dvd && data.don_vi_do) f_dvd.value = data.don_vi_do;
-                        }
-
-                        if (rule.ngay_hoan_thanh) {
-                            let f_nht = document.getElementById('col_' + (rule.ngay_hoan_thanh - 1));
-                            if (f_nht && data.ngay_hoan_thanh) f_nht.value = data.ngay_hoan_thanh;
-                        }
-
-                        if (typeof saveFormDraft === 'function') saveFormDraft();
-                    }
-                });
-            });
         }
     });
 

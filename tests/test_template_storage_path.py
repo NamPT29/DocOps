@@ -11,7 +11,7 @@ from sqlalchemy.orm import sessionmaker
 
 from server.database import Base
 from server.models import Template
-from server.routers import processing, templates
+from server.routers import templates
 from server.services.template_cache_service import template_artifact_cache
 
 REPO = Path(__file__).resolve().parents[1]
@@ -49,12 +49,6 @@ def test_schema_is_read_from_configured_storage(setup):
     labels = [field["label"] for group in result["data"] for field in group.get("fields", [])]
     assert "Người ký" in labels
     assert not (workdir / "templates").exists()
-
-
-def test_mappings_are_read_from_configured_storage(setup):
-    db, template, _ = setup
-    # Trước đây: 404 "Template file not found" vì tìm ở ./templates.
-    processing.get_mappings(template.id, db)
 
 
 def test_no_router_hardcodes_the_templates_folder():

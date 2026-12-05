@@ -172,7 +172,7 @@ const button = (row, label) => walk(detailOf(row)).find(n => n.tagName === 'BUTT
     assert.match(adminPage, /'project-assets-upload': \(\) => startProjectAssetsUpload\(\)/);
     assert.match(adminPage, /'run-project-export': \(\) => runProjectExport\(\)/);
     for (const asset of ['js/project_management.js?v=2.29', 'js/project_reports.js?v=1.09', 'js/project_policy.js?v=1.06',
-        'admin-page.js?v=15', 'css/windows-ui.css?v=16']) {
+        'admin-page.js?v=16', 'css/windows-ui.css?v=16']) {
         assert(html.includes(asset), `admin.html nạp ${asset}`);
     }
     console.log('Project detail panel self-check: OK');

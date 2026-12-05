@@ -8,9 +8,7 @@ from server.models import Template
 from server.routers.auth import get_admin_user
 from server.services.excel_service import (
     ExcelTemplateError,
-    get_don_vi_do_mapping,
     get_form_schema,
-    get_ma_xa_mapping,
 )
 from server.services.upload_service import save_validated_upload
 from server.services.submission_quality_service import (
@@ -55,8 +53,7 @@ def upload_template(file: UploadFile = File(...), current_user: dict = Depends(g
         installed = True
 
         db.commit()
-        from server.routers.processing import invalidate_mappings
-        invalidate_mappings(template.id)
+        template_artifact_cache.invalidate(template.id)
         if backup_path and os.path.exists(backup_path):
             try:
                 os.remove(backup_path)
@@ -129,38 +126,6 @@ async def get_template_schema(template_id: int, db: Session = Depends(get_db)):
         response,
     )
     return response
-
-@router.get("/{template_id}/maxa_mapping")
-async def get_template_maxa_mapping(template_id: int, db: Session = Depends(get_db)):
-    template = TemplateRepository(db).get(template_id)
-    if not template:
-        raise HTTPException(status_code=404, detail="Template not found")
-    file_path = template_file_path(template.filename)
-    file_version = template_file_version(file_path)
-    mapping = await run_in_threadpool(
-        template_artifact_cache.get_or_compute,
-        "maxa_mapping",
-        template_id,
-        file_version,
-        lambda: get_ma_xa_mapping(file_path),
-    )
-    return {"status": "ok", "data": mapping}
-
-@router.get("/{template_id}/don_vi_do_mapping")
-async def get_template_don_vi_do_mapping(template_id: int, db: Session = Depends(get_db)):
-    template = TemplateRepository(db).get(template_id)
-    if not template:
-        raise HTTPException(status_code=404, detail="Template not found")
-    file_path = template_file_path(template.filename)
-    file_version = template_file_version(file_path)
-    mapping = await run_in_threadpool(
-        template_artifact_cache.get_or_compute,
-        "don_vi_do_mapping",
-        template_id,
-        file_version,
-        lambda: get_don_vi_do_mapping(file_path),
-    )
-    return {"status": "ok", "data": mapping}
 
 @router.get("/{template_id}/config")
 def get_template_config(template_id: int, db: Session = Depends(get_db)):

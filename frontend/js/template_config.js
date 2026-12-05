@@ -421,66 +421,6 @@ function formatConfigJson() {
     }
 }
 
-function generateDefaultConfig() {
-    currentConfigObj = {
-        "error_report_threshold_percent": 5,
-        "readonly_cols": [2, 19, 36, 21, 38, 93, 105],
-        "date_cols": [10, 27],
-        "year_cols": [11, 28],
-        "sync_cols": [
-            { "source": 101, "target": 105 }
-        ],
-        "slice_cols": [
-            { "source": 3, "target": 2, "length": 6 }
-        ],
-        "concat_rules": [
-            { "source_1": 18, "source_2": 20, "target": 21 },
-            { "source_1": 35, "source_2": 37, "target": 38 },
-            { "source_1": 91, "source_2": 92, "target": 93 }
-        ],
-        "address_autofill_rules": [
-            { "trigger": 20, "maxa": 19, "concat_target": 21, "concat_source_1": 18 },
-            { "trigger": 37, "maxa": 36, "concat_target": 38, "concat_source_1": 35 },
-            { "trigger": 92, "maxa": 91, "concat_target": 93, "concat_source_1": 91, "don_vi_do": 46, "ngay_hoan_thanh": 49 }
-        ],
-        "linked_pairs": [
-            { "source": 59, "target": 60 },
-            { "source": 67, "target": 68 },
-            { "source": 75, "target": 76 },
-            { "source": 83, "target": 84 }
-        ],
-        "dropdown_rules": [
-            {"col": 60, "dictionary": "DM_NguonGocSuDungDat", "extract_mode": "left"},
-            {"col": 68, "dictionary": "DM_NguonGocSuDungDat", "extract_mode": "left"},
-            {"col": 76, "dictionary": "DM_NguonGocSuDungDat", "extract_mode": "left"},
-            {"col": 84, "dictionary": "DM_NguonGocSuDungDat", "extract_mode": "left"},
-            {"col": 97, "dictionary": "DM_Hardcoded_SuDungChung", "extract_mode": "left"},
-            {"col": 104, "dictionary": "DM_Hardcoded_UyQuyen", "extract_mode": "left"},
-            {"col": 105, "dictionary": "DM_Hardcoded_KyThay", "extract_mode": "left"}
-        ],
-        "separators": {
-            "17": { "title": "Địa chỉ sử dụng", "group_end": 22 },
-            "34": { "title": "Địa chỉ vợ (chồng)", "group_end": 39 },
-            "86": { "title": "Diện tích hành lang", "group_end": 89 },
-            "90": { "title": "Địa chỉ thửa đất", "group_end": 94 },
-            "111": { "title": "Hạn chế quyền", "group_end": 117 },
-            "118": { "title": "Nghĩa vụ tài chính", "group_end": 123 },
-            "124": { "title": "Miễn giảm nghĩa vụ tài chính", "group_end": 128 },
-            "129": { "title": "Nợ nghĩa vụ tài chính", "group_end": 133 },
-            "134": { "title": "Nhà ở riêng lẻ", "group_end": 141 },
-            "142": { "title": "Công trình, hạng mục công trình xây dựng", "group_end": 154 },
-            "155": { "title": "Công trình ngầm", "group_end": 162 },
-            "163": { "title": "Rừng trồng", "group_end": 165 },
-            "166": { "title": "Cây lâu năm", "group_end": 168 },
-            "179": { "title": "Thông tin lưu kho vật lý hồ sơ", "group_end": 182 }
-        }
-    };
-    
-    document.getElementById('configJsonInput').value = JSON.stringify(currentConfigObj, null, 2);
-    document.getElementById('configJsonError').style.display = 'none';
-    renderVisualUiFromJSON();
-}
-
 async function saveTemplateConfig() {
     // Luôn build config từ UI trước khi lưu để đảm bảo đồng bộ
     buildConfigFromUI();

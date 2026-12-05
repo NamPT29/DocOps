@@ -354,8 +354,6 @@ class ReviewWorkflowService:
             'viewing_user_name': viewer.get('username') if viewer else None,
             'is_being_viewed': bool(viewer),
             "id": submission.id,
-            "ho_ten": data_dict.get("col_8", "") or data_dict.get("col_25", "") or "(Chưa có tên)",
-            "so_giay_to": data_dict.get("col_13", "") or data_dict.get("col_30", "") or "(Chưa có CMND)",
             "created_at": (submission.created_at + timedelta(hours=7)).strftime("%Y-%m-%d %H:%M:%S") if submission.created_at else "",
             "template": template_map.get(submission.template_id, "Unknown") if submission.template_id else "Unknown",
             "template_id": submission.template_id,

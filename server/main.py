@@ -71,24 +71,8 @@ def run_startup_maintenance() -> None:
 
 
 from server.database import SessionLocal, engine
-from server.models import Template
-from server.utils.template_storage import template_file_path
 from server.routers.auth import init_admin
 from server.host_setup import HOST_CONFIG_PATH_ENV, consume_initial_admin_password
-
-# Seed the default template
-def seed_default_template():
-    db = SessionLocal()
-    try:
-        if not db.query(Template).first():
-            # If templates dir has our default file
-            if os.path.exists(template_file_path("Excel_FormMau_v5_04082026.xlsx")):
-                t = Template(name="Giấy chứng nhận QSDĐ (Mẫu 1)", filename="Excel_FormMau_v5_04082026.xlsx")
-                db.add(t)
-                db.commit()
-    finally:
-        db.close()
-
 
 def run_database_bootstrap() -> None:
     state = migration_state(engine)
@@ -103,7 +87,6 @@ def run_database_bootstrap() -> None:
     host_config_path = os.environ.get(HOST_CONFIG_PATH_ENV)
     if host_config_path:
         consume_initial_admin_password(host_config_path)
-    seed_default_template()
 
 
 @asynccontextmanager
@@ -117,7 +100,6 @@ OPENAPI_TAGS = [
     {"name": "templates", "description": "Template management and configuration."},
     {"name": "submissions", "description": "Submission intake, review, and export."},
     {"name": "documents", "description": "Document and folder operations."},
-    {"name": "processing", "description": "Template field processing."},
     {"name": "dictionaries", "description": "Dictionary and lookup data."},
     {"name": "projects", "description": "Project and membership management."},
     {"name": "project-uploads", "description": "Chunked project asset uploads."},
@@ -144,12 +126,11 @@ register_exception_handlers(app)
 configure_http_middleware(app, settings.cors_origins)
 
 # Include routers
-from server.routers import auth, templates, submissions, documents, processing, dictionaries, projects, project_uploads, workflow, arrangement, analytics
+from server.routers import auth, templates, submissions, documents, dictionaries, projects, project_uploads, workflow, arrangement, analytics
 app.include_router(auth.router)
 app.include_router(templates.router)
 app.include_router(submissions.router)
 app.include_router(documents.router)
-app.include_router(processing.router)
 app.include_router(dictionaries.template_dict_router)
 app.include_router(dictionaries.router)
 app.include_router(projects.router)

@@ -1036,8 +1036,6 @@ class SubmissionService:
         if not submission_folder:
             submission_folder = COMPLETED_WITHOUT_FOLDER
             
-        ho_ten = data_dict.get("col_8", "") or data_dict.get("col_25", "") or "(Chưa có tên)"
-        so_giay_to = data_dict.get("col_13", "") or data_dict.get("col_30", "") or "(Chưa có CMND)"
         template_name = template_map.get(sub.template_id, "Unknown") if sub.template_id else "Unknown"
         result_folder_path = "" if submission_folder == COMPLETED_WITHOUT_FOLDER else submission_folder
             
@@ -1047,8 +1045,6 @@ class SubmissionService:
         return {
             "id": sub.id,
             "serial_number": (current_page - 1) * page_size + index + 1,
-            "ho_ten": ho_ten,
-            "so_giay_to": so_giay_to,
             "created_at": (sub.created_at + timedelta(hours=7)).strftime("%Y-%m-%d %H:%M:%S") if sub.created_at else "",
             "template": template_name,
             "template_id": sub.template_id,

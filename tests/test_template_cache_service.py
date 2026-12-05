@@ -38,17 +38,17 @@ def test_local_fallback_is_versioned_and_only_caches_successful_values():
         raise RuntimeError("loader failed")
 
     with pytest.raises(RuntimeError, match="loader failed"):
-        cache.get_or_compute("maxa_mapping", 3, "v1", fail_once)
+        cache.get_or_compute("schema", 3, "v1", fail_once)
 
     loaded = cache.get_or_compute(
-        "maxa_mapping",
+        "schema",
         3,
         "v1",
-        lambda: attempts.append("loaded") or {"mapping_3_cap": {}},
+        lambda: attempts.append("loaded") or {"fields": []},
     )
 
-    assert cache.get("maxa_mapping", 3, "v1") is loaded
-    assert cache.get("maxa_mapping", 3, "v2") is None
+    assert cache.get("schema", 3, "v1") is loaded
+    assert cache.get("schema", 3, "v2") is None
     assert attempts == ["failed", "loaded"]
     assert cache.metrics() == {
         "hits": 1,

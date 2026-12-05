@@ -14,9 +14,7 @@ from server.settings import settings
 
 logger = logging.getLogger(__name__)
 _CACHE_PREFIX = "scan_to_excel:template_artifacts:v1"
-_ALLOWED_NAMESPACES = frozenset(
-    {"schema", "maxa_mapping", "don_vi_do_mapping", "address_mappings"}
-)
+_ALLOWED_NAMESPACES = frozenset({"schema"})
 
 
 class TemplateArtifactCache:

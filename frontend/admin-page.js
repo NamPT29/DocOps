@@ -36,7 +36,6 @@ const ADMIN_PAGE_ACTIONS = Object.freeze({
     'add-rule-dict': () => addRuleDict(),
     'add-rule-sync': () => addRuleSync(),
     'add-rule-concat': () => addRuleConcat(),
-    'generate-default-config': () => generateDefaultConfig(),
     'format-config-json': () => formatConfigJson(),
     'save-template-config': () => saveTemplateConfig(),
     'submit-change-password': () => submitChangePassword(),
