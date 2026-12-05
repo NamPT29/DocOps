@@ -94,8 +94,10 @@ const DATA = {
     // Bảng hạng mục: mỗi bước một dòng
     const stageRows = bodyRows(section('stages'));
     assert.equal(stageRows.length, 2);
-    assert.deepEqual(texts(stageRows[0]), ['Nhập liệu', '2 / 4', '50%', '5 văn bản', '1', '1']);
-    assert.deepEqual(texts(stageRows[1]), ['Chuẩn hóa', '1 / 4', '25%', '12.345 hồ sơ', '1', '0']);
+    assert.deepEqual(texts(stageRows[0]), ['Nhập liệu', '2 / 4', '50%', '5 văn bản', '1']);
+    assert.deepEqual(texts(stageRows[1]), ['Chuẩn hóa', '1 / 4', '25%', '12.345 hồ sơ', '1']);
+    // U3: không còn cột "Trả lại" (luôn 0 từ lát T8).
+    assert(!texts(section('stages')).includes('Trả lại'), 'Bảng hạng mục không còn cột Trả lại');
 
     // Thanh 14 ngày: tỷ lệ với ngày lớn nhất
     const dailyRows = bodyRows(section('daily'));
@@ -136,7 +138,7 @@ const DATA = {
 
     // Trang, menu, nút Làm mới
     const admin = fs.readFileSync('frontend/admin.html', 'utf8');
-    assert.equal(admin.split('js/project_dashboard.js?v=1.02').length - 1, 1, 'admin.html nạp đúng 1 lần');
+    assert.equal(admin.split('js/project_dashboard.js?v=1.03').length - 1, 1, 'admin.html nạp đúng 1 lần');
     assert(!fs.readFileSync('frontend/index.html', 'utf8').includes('project_dashboard.js'));
     assert(admin.includes('data-admin-action="reload-project-dashboard"'));
     assert(fs.readFileSync('frontend/admin-page.js', 'utf8').includes("'reload-project-dashboard': () => loadProjectDashboard()"));

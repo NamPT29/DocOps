@@ -104,14 +104,13 @@ function renderWorkflowOverview(overview) {
         workflowTextCell(row, stage.label, 'fw-bold');
         if (!stage.enabled) {
             const off = workflowTextCell(row, 'Không áp dụng');
-            off.colSpan = 6;
+            off.colSpan = 4;
         } else {
             workflowTextCell(row, String(stage.ready));
             workflowTextCell(row, String(stage.counts.pending));
             workflowTextCell(row, String(stage.counts.in_progress));
-            workflowTextCell(row, String(stage.counts.rejected));
+            // U3: bỏ cột "Trả lại", "Làm lại": từ lát T8 không còn thao tác trả lại nên hai số này luôn 0.
             workflowTextCell(row, String(stage.counts.done));
-            workflowTextCell(row, String(stage.rework_total));
         }
         body.appendChild(row);
     });

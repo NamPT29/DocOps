@@ -126,13 +126,12 @@ Nếu còn thời gian, cho xem tải bổ sung PDF: dòng **DEMO – Phần lõ
 
 Đã sửa ngày 05/12/2026 (lát F1, F3, F-DEMO): Kiểm duyệt không còn cần chép biểu mẫu vào `D:\DocOps\templates\`;
 "Thêm / cập nhật PDF" tự hỏi xác nhận rồi tải lên ngay sau khi chọn thư mục; dữ liệu dựng sẵn đánh số hồ sơ liên tục. Lát U1: Thêm dự án tự nhận cấp Hộp
-(không còn phải chọn "Cấp 2").
+(không còn phải chọn "Cấp 2"); U4: nhân viên chỉ thấy dự án còn nhập được; U3: bỏ cột "Trả lại", "Làm lại".
 
 Còn lại:
 
 1. Tạo dự án xong, khung Thêm dự án vẫn mở với dữ liệu cũ: bấm lại nút **Thêm dự án** để đóng.
 2. Tab **Hồ sơ đã nhập** gộp thư mục cùng đường dẫn của các dự án khác nhau (ví dụ `2020 / 1 / 1` của cả 2 dự án demo).
-3. Bảng Tổng quan quy trình còn cột "Trả lại" (luôn 0; giữ cho dữ liệu cũ).
 
 ## D. Tập dượt (bắt buộc, trước 1 ngày)
 

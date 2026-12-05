@@ -97,14 +97,14 @@ function renderProjectDashboard(data) {
     );
 
     const stages = dashboardTable(
-        ['Bước', 'Hộp xong / tổng', '%', 'Khối lượng xong', 'Đang làm', 'Trả lại'],
+        // U3: bỏ cột "Trả lại" (luôn 0 từ lát T8).
+        ['Bước', 'Hộp xong / tổng', '%', 'Khối lượng xong', 'Đang làm'],
         (data.stages || []).map(stage => [
             stage.label,
             `${dashboardNumber(stage.boxes_done)} / ${dashboardNumber(stage.boxes_total)}`,
             `${stage.percent_done}%`,
             `${dashboardNumber(stage.volume_done)} ${stage.unit}`,
             dashboardNumber(stage.boxes_in_progress),
-            dashboardNumber(stage.boxes_rejected),
         ]),
     );
     stages.dataset.section = 'stages';

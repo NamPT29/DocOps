@@ -96,5 +96,26 @@ vm.runInContext('this.__testTransition = async (caseId, stageKey, action) => awa
     assert.deepEqual(JSON.parse(fetches[0].options.body), { action: 'reopen', reason: 'Sai mã hồ sơ' });
     assert.equal(refreshed, true);
 
+    // 4. U3: bảng Tổng quan không còn cột "Trả lại", "Làm lại" (luôn 0 từ lát T8).
+    assert.match(html, /<thead class="table-light"><tr><th>Bước<\/th><th>Sẵn sàng<\/th><th>Chờ<\/th><th>Đang làm<\/th><th>Xong<\/th><\/tr><\/thead>\s*<tbody id="workflowOverviewBody">/);
+    const node = tag => ({ tagName: tag, className: '', textContent: '', colSpan: 1, children: [],
+        appendChild(child) { this.children.push(child); return child; }, replaceChildren() { this.children = []; } });
+    const overviewEls = { workflowOverviewSummary: node('div'), workflowOverviewBody: node('tbody') };
+    sandbox.document = { getElementById: id => overviewEls[id] || null, createElement: node };
+    sandbox.renderWorkflowOverview({
+        configured: true, completed_cases: 1, cases_total: 3, bottleneck: 'data_entry',
+        stages: [
+            { key: 'data_entry', label: 'Nhập liệu', enabled: true, ready: 2, backlog: 2, rework_total: 5,
+                counts: { pending: 2, in_progress: 0, rejected: 7, done: 1 } },
+            { key: 'normalization', label: 'Chuẩn hóa', enabled: false, ready: 0, backlog: 0, rework_total: 0,
+                counts: { pending: 0, in_progress: 0, rejected: 0, done: 0 } },
+        ],
+    });
+    const cells = row => row.children.map(cell => cell.textContent);
+    const [entryRow, offRow] = overviewEls.workflowOverviewBody.children;
+    assert.deepEqual(cells(entryRow), ['Nhập liệu', '2', '2', '0', '1'], 'Không còn số Trả lại (7) và Làm lại (5)');
+    assert.deepEqual(cells(offRow), ['Chuẩn hóa', 'Không áp dụng']);
+    assert.equal(offRow.children[1].colSpan, 4, 'Ô "Không áp dụng" phủ đúng 4 cột số');
+
     console.log('Project workflow self-check passed.');
 })().catch(e => { console.error(e); process.exitCode = 1; });
