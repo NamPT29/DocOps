@@ -237,6 +237,29 @@ function projectUploadDoneText(session) {
 
 // Tải xong: báo kết quả, trả khung về trạng thái ban đầu và đóng lại (không để lộ form tạo dự án với folder cũ).
 function finishProjectFolderUpdate(message) {
+    closeProjectCreatePanel();
+    alert(message);
+}
+
+// V1 (người dùng duyệt 05/12/2026): tạo dự án xong cũng xóa form và đóng khung như khi cập nhật PDF,
+// báo việc tiếp theo; trước đây khung Thêm dự án vẫn mở với folder, tên, người tham gia cũ.
+function finishProjectCreate(projectName, resultText) {
+    closeProjectCreatePanel();
+    ['projectStartDate', 'projectEndDate', 'projectRootFolderInput'].forEach(id => {
+        const input = document.getElementById(id);
+        if (input) input.value = '';
+    });
+    if (typeof document.querySelectorAll === 'function') {
+        document.querySelectorAll('.project-input-user, .project-reviewer-user').forEach(box => { box.checked = false; });
+    }
+    setProjectUploadStatus('');
+    alert(
+        `Đã tạo dự án “${projectName}”. ${resultText}\n\n`
+        + 'Việc tiếp theo: Thao tác → Cài đặt dự án (nhập Mã cơ quan) → Mục lục hồ sơ.',
+    );
+}
+
+function closeProjectCreatePanel() {
     cancelProjectFolderUpdate();
     selectedProjectFileRows = [];
     selectedProjectRootName = '';
@@ -259,7 +282,6 @@ function finishProjectFolderUpdate(message) {
     } else if (panel) {
         panel.classList.remove('show');
     }
-    alert(message);
 }
 
 function projectUpdateTarget() {
@@ -440,14 +462,13 @@ async function createProjectWithoutPdf(rootName) {
             }),
         });
         if (!created) return;
-        document.getElementById('projectRootFolderInput').value = '';
-        updateProjectLevelOptions();
-        setProjectUploadStatus(
-            `Đã tạo dự án chưa có PDF. Import mục lục ở Thao tác → Mục lục hồ sơ; khi có PDF, `
-            + `dùng "Thêm / cập nhật PDF" và chọn đúng folder “${rootName}”.`,
-            'success',
-        );
+        const createdName = document.getElementById('projectNameInput')?.value.trim() || rootName;
         if (typeof loadProjectList === 'function') await loadProjectList();
+        finishProjectCreate(
+            createdName,
+            `Dự án chưa có PDF; khi có PDF, dùng "Thêm / cập nhật PDF" và chọn đúng folder “${rootName}”.`,
+        );
+        updateProjectLevelOptions();
     } finally {
         if (button) button.disabled = false;
     }
@@ -487,6 +508,8 @@ async function createAndUploadProject() {
 
     const button = document.getElementById('createProjectButton');
     if (button) button.disabled = true;
+    // Tên hiện trong câu báo khi tạo xong (máy chủ lấy tên folder khi bỏ trống tên dự án).
+    const createdProjectName = document.getElementById('projectNameInput')?.value.trim() || selectedProjectRootName;
     try {
         const manifest = await buildProjectManifest();
         let resume = getProjectUploadResumeState();
@@ -552,6 +575,7 @@ async function createAndUploadProject() {
         setProjectUploadStatus(doneText, 'success');
         if (typeof loadProjectList === 'function') await loadProjectList();
         if (updateProject) finishProjectFolderUpdate(`Đã cập nhật PDF cho dự án “${updateProject.name}”. ${doneText}`);
+        else finishProjectCreate(createdProjectName, doneText);
     } catch (error) {
         setProjectUploadStatus(`Tạm dừng: ${error.message}. Chọn lại cùng folder để tiếp tục.`, 'danger');
     } finally {

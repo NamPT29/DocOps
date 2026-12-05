@@ -1,6 +1,7 @@
 from server.services.submission_helpers import COMPLETED_WITHOUT_FOLDER, _pdf_url
 from server.services.submission_metadata_service import apply_submission_metadata
 from server.services.submission_quality_service import SubmissionQualityService
+from server.services.project_workspace_service import project_id_of_folder, project_names_for_folders
 from server.repositories.submission_quality_repository import SubmissionQualityRepository
 from server.repositories.submission_review_history_repository import (
     SubmissionReviewHistoryRepository,
@@ -1135,6 +1136,12 @@ class SubmissionService:
         )
         for result in results:
             result["quality"]["is_unread"] = result["id"] in unread_submission_ids
+        # V1: tên dự án của từng bản nhập, để "Hồ sơ đã nhập" tách thư mục theo dự án
+        # (hai dự án có cùng đường dẫn 2020/001/01 không bị gộp làm một).
+        project_names = project_names_for_folders(db, [sub.folder_path for sub in submissions])
+        for sub, result in zip(submissions, results):
+            result["project_id"] = project_id_of_folder(sub.folder_path)
+            result["project_name"] = project_names.get(sub.folder_path)
             
         first_item = (current_page - 1) * page_size + 1 if total else 0
         return {

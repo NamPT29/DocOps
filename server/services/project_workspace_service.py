@@ -9,6 +9,7 @@ from server.models import (
     AssignedDocumentPath,
     AssignedDocumentReviewAssignment,
 )
+from server.repositories.project_repository import ProjectRepository
 from server.repositories.project_workspace_repository import ProjectWorkspaceRepository
 from server.repositories.template_repository import TemplateRepository
 
@@ -16,6 +17,27 @@ from server.repositories.template_repository import TemplateRepository
 def _project_folder_group(project_id, case_key):
     normalized_case_key = str(case_key or "__ROOT__").replace("\\", "/").strip("/")
     return f"project/{project_id}/{normalized_case_key or '__ROOT__'}"
+
+
+def project_id_of_folder(folder_path):
+    """Số dự án trong đường dẫn thư mục "project/<id>/<hộp>" của dự án; None nếu không phải thư mục dự án."""
+    parts = str(folder_path or "").replace("\\", "/").strip("/").split("/")
+    if len(parts) >= 2 and parts[0] == "project" and parts[1].isdigit():
+        return int(parts[1])
+    return None
+
+
+def project_names_for_folders(db, folder_paths):
+    """{đường dẫn: tên dự án} cho các thư mục thuộc dự án (V1: cây thư mục hiện tên dự án, không hiện "project/3")."""
+    ids = {project_id_of_folder(path) for path in folder_paths}
+    ids.discard(None)
+    names = ProjectRepository(db).names_by_ids(ids)
+    result = {}
+    for path in folder_paths:
+        name = names.get(project_id_of_folder(path))
+        if name:
+            result[path] = name
+    return result
 
 
 def _document_workflow_status(asset_status, submission_statuses):

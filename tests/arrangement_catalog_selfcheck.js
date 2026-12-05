@@ -203,6 +203,7 @@ withTimeout((async () => {
     const page = {
         console,
         alert(message) { uploadAlerts.push(message); },
+        localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
         document: {
             getElementById: id => form[id] || null,
             createElement: tag => element(tag),
@@ -233,8 +234,11 @@ withTimeout((async () => {
     assert.equal(body.case_level, 1);
     assert.equal(body.report_level, null);
     assert.ok(!uploadRequests.some(request => String(request.url).includes('upload-sessions')), 'No upload without PDFs.');
-    assert.match(form.projectUploadStatus.textContent, /Đã tạo dự án chưa có PDF/);
-    assert.match(form.projectUploadStatus.textContent, /“Phong01”/);
+    // V1: tạo xong thì báo bằng hộp thông báo, khung Thêm dự án đóng và xóa ô folder chưa có PDF.
+    const doneAlert = uploadAlerts.pop();
+    assert.match(doneAlert, /^Đã tạo dự án “Phong01”\. Dự án chưa có PDF/);
+    assert.match(doneAlert, /chọn đúng folder “Phong01”/);
+    assert.equal(form.projectRootFolderInput.value, '');
 
     console.log('Arrangement catalogue self-check: OK');
 })(), 10000, 'arrangement catalogue self-check').catch(error => {

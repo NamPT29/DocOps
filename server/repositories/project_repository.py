@@ -31,6 +31,12 @@ class ProjectRepository(BaseRepository[Project]):
             .all()
         )
 
+    def names_by_ids(self, project_ids):
+        if not project_ids:
+            return {}
+        rows = self.session.query(Project.id, Project.name).filter(Project.id.in_(set(project_ids))).all()
+        return {project_id: name for project_id, name in rows}
+
     def lock_for_update(self, project_id):
         return (
             self.session.query(Project)

@@ -49,21 +49,49 @@ function renderGenericFolderTree(folders, options) {
     });
 }
 
+// Đoạn đường dẫn của một thư mục trong cây: [{key, name}]. Thư mục dự án "project/<id>/2021/001" hiện
+// tên dự án ở cấp đầu (V1, trước đây người kiểm tra thấy "project › 3 › 2021 › 001").
+function folderTreeSegments(folder) {
+    if (folder.folder_path === '__NO_FOLDER__') return [{ key: '__NO_FOLDER__', name: 'Chưa xác định folder' }];
+    if (folder.folder_path === '__ROOT__') return [{ key: '__ROOT__', name: 'Thư mục gốc' }];
+    const parts = String(folder.folder_path).split(/[\\/]+/).filter(Boolean);
+    const segments = [];
+    let start = 0;
+    if (folder.project_name && parts[0] === 'project' && /^\d+$/.test(parts[1] || '')) {
+        segments.push({ key: `project/${parts[1]}`, name: folder.project_name });
+        start = 2;
+    }
+    parts.slice(start).forEach((part, index) => {
+        segments.push({ key: parts.slice(0, start + index + 1).join('/'), name: part });
+    });
+    return segments;
+}
+
+function folderDisplayPath(folder) {
+    return folderTreeSegments(folder).map(segment => segment.name).join(' › ');
+}
+
 function buildFolderTreeNodes(folders) {
     const nodes = new Map();
     folders.forEach(folder => {
-        const parts = folder.folder_path === '__NO_FOLDER__'
-            ? ['Chưa xác định folder']
-            : folder.folder_path === '__ROOT__'
-                ? ['Thư mục gốc']
-                : String(folder.folder_path).split(/[\\/]+/).filter(Boolean);
-        parts.forEach((part, index) => {
-            const key = parts.slice(0, index + 1).join('/');
-            if (!nodes.has(key)) nodes.set(key, { key, name: part, depth: index, folder: null });
-            if (index === parts.length - 1) nodes.get(key).folder = folder;
+        const segments = folderTreeSegments(folder);
+        segments.forEach((segment, index) => {
+            if (!nodes.has(segment.key)) {
+                nodes.set(segment.key, { key: segment.key, name: segment.name, depth: index, folder: null,
+                    names: segments.slice(0, index + 1).map(item => item.name) });
+            }
+            if (index === segments.length - 1) nodes.get(segment.key).folder = folder;
         });
     });
-    return [...nodes.values()].sort((a, b) => a.key.localeCompare(b.key, 'vi'));
+    // Xếp theo từng cấp (cha trước con, số tự nhiên: 2 trước 10).
+    const compare = (a, b) => {
+        for (let i = 0; i < Math.min(a.names.length, b.names.length); i += 1) {
+            const order = a.names[i].localeCompare(b.names[i], 'vi', { numeric: true });
+            if (order) return order;
+        }
+        return a.names.length - b.names.length || a.key.localeCompare(b.key);
+    };
+    return [...nodes.values()].sort(compare);
 }
 
 function generatePaginationHTML(pagination, onPageClickFnName) {
@@ -139,11 +167,25 @@ function submissionFolderOf(sub) {
     return cut > 0 ? path.slice(0, cut) : '';
 }
 
+// V1: nhóm "Hồ sơ đã nhập" theo dự án + thư mục; hai dự án có cùng đường dẫn (2020/001/01) không bị gộp.
+// Bản nhập không có dự án (dữ liệu cũ) giữ khóa là thư mục như trước.
+function submissionGroupOf(sub) {
+    const folder = submissionFolderOf(sub);
+    return sub?.project_id ? `${Number(sub.project_id)}::${folder}` : folder;
+}
+
+function submissionGroupLabel(sub) {
+    const folder = submissionFolderOf(sub);
+    const path = folder ? folder.split('/').join(' / ') : 'Không liên kết PDF';
+    return sub?.project_name ? `${sub.project_name} › ${path}` : path;
+}
+
 function sortSubmissionsByFolder(list) {
     const byName = (a, b) => a.localeCompare(b, 'vi', { numeric: true });
     return list
-        .map((sub, index) => ({ sub, index, folder: submissionFolderOf(sub) }))
+        .map((sub, index) => ({ sub, index, folder: submissionFolderOf(sub), project: String(sub?.project_name || '') }))
         .sort((a, b) => {
+            if (a.project !== b.project) return byName(a.project, b.project);
             if (a.folder !== b.folder) {
                 if (!a.folder) return 1;  // hồ sơ không liên kết PDF xếp cuối
                 if (!b.folder) return -1;
@@ -183,7 +225,7 @@ function buildSubmissionFolderRow(folder, subs) {
     const checkCell = document.createElement('td');
     checkCell.className = 'text-center';
     const draftIds = subs.filter(sub => sub.status === 'draft').map(sub => Number(sub.id));
-    const label = folder ? folder.split('/').join(' / ') : 'Không liên kết PDF';
+    const label = submissionGroupLabel(subs[0]);
     if (draftIds.length > 0) {
         const checkbox = document.createElement('input');
         checkbox.type = 'checkbox';
@@ -232,8 +274,13 @@ function submissionsPaginationOptions() {
 const submissionPdfPathById = new Map();
 
 // Các tệp chưa nhập của từng hồ sơ sắp nộp (so với hàng chờ của màn nhập): {folder: [tên tệp]}.
+// Hàng chờ chỉ có tệp của dự án đang mở ở màn nhập: bản nhập của dự án khác không đem so (V1).
+const submissionProjectById = new Map();
+
 function unenteredFilesBySubmissionFolder(submissionIds) {
+    const activeProject = Number(window.activeProjectId) || null;
     const folders = new Set(submissionIds
+        .filter(id => !activeProject || !submissionProjectById.get(id) || submissionProjectById.get(id) === activeProject)
         .map(id => submissionFolderOf({ pdf_relative_path: submissionPdfPathById.get(id) }))
         .filter(Boolean));
     const queue = typeof uploadedFilesQueue !== 'undefined' && Array.isArray(uploadedFilesQueue) ? uploadedFilesQueue : [];
@@ -275,6 +322,7 @@ async function fetchSubmissions(page = 1) {
     selectedSubmissionIds.clear();
     selectableSubmissionStatuses.clear();
     submissionPdfPathById.clear();
+    submissionProjectById.clear();
     updateBulkSubmissionActions();
     let url = new URL('/api/submissions', window.location.origin);
     url.searchParams.set('page', submissionsCurrentPage);
@@ -322,11 +370,11 @@ async function fetchSubmissions(page = 1) {
     const orderedSubmissions = groupByFolder ? sortSubmissionsByFolder(displayedSubmissions) : displayedSubmissions;
     let currentFolder = null;
     orderedSubmissions.forEach(sub => {
-        if (groupByFolder && submissionFolderOf(sub) !== currentFolder) {
-            currentFolder = submissionFolderOf(sub);
+        if (groupByFolder && submissionGroupOf(sub) !== currentFolder) {
+            currentFolder = submissionGroupOf(sub);
             tbody.appendChild(buildSubmissionFolderRow(
                 currentFolder,
-                orderedSubmissions.filter(item => submissionFolderOf(item) === currentFolder),
+                orderedSubmissions.filter(item => submissionGroupOf(item) === currentFolder),
             ));
         }
         const tr = document.createElement('tr');
@@ -346,6 +394,7 @@ async function fetchSubmissions(page = 1) {
         // Trang nhân viên chỉ nộp cả hồ sơ: chọn bằng ô ở dòng folder, không có ô chọn từng bản.
         const showRowCheckbox = canSelect && !groupByFolder;
         if (canSelect) submissionPdfPathById.set(safeId, String(sub.pdf_relative_path || ''));
+        if (canSelect) submissionProjectById.set(safeId, Number(sub.project_id) || null);
         if (sub.has_errors) {
             tr.classList.add('table-danger');
         }
@@ -521,7 +570,8 @@ async function selectReviewFolder(folderPath, page = 1, rerenderTree = true) {
     reviewSubmissionsCurrentPage = Math.max(1, Number(page) || 1);
     if (rerenderTree) renderReviewFolderTree(reviewFolderCache);
     const title = document.getElementById('selectedReviewFolderTitle');
-    if (title) title.textContent = folderPath === '__ROOT__' ? 'Thư mục gốc' : folderPath;
+    const folder = reviewFolderCache.find(item => item.folder_path === folderPath) || { folder_path: folderPath };
+    if (title) title.textContent = folderDisplayPath(folder);
     const tbody = document.getElementById('reviewTableBody');
     if (tbody) tbody.innerHTML = `
         <tr class="skeleton-table-row">
@@ -600,9 +650,7 @@ async function fetchCompletedSubmissions(page = 1, refreshFolders = Number(page)
     if (title) {
         title.textContent = activeFolder?.folder_name === 'Chưa xác định folder'
             ? activeFolder.folder_name
-            : activeCompletedFolderPath === '__ROOT__'
-                ? 'Thư mục gốc'
-                : activeCompletedFolderPath;
+            : folderDisplayPath(activeFolder || { folder_path: activeCompletedFolderPath });
     }
     if (tbody) tbody.innerHTML = `
         <tr class="skeleton-table-row">

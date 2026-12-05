@@ -39,6 +39,7 @@ from server.services.submission_metadata_service import (
 )
 from server.services.submission_service import COMPLETED_WITHOUT_FOLDER, SubmissionService, _load_submission_document_metadata
 from server.services.handover_lock_service import ensure_document_editable, ensure_submission_editable
+from server.services.project_workspace_service import project_names_for_folders
 from server.services.submission_helpers import create_document_file_response
 from server.services.export_job_service import (
     ExportJobBusyError,
@@ -228,6 +229,14 @@ def api_get_cover_data(
     )
 
 
+def _with_project_names(db, folders: list[dict]) -> list[dict]:
+    """V1: thư mục "project/<id>/..." kèm tên dự án để cây thư mục hiện tên, không hiện "project › 3"."""
+    names = project_names_for_folders(db, [folder["folder_path"] for folder in folders])
+    for folder in folders:
+        folder["project_name"] = names.get(folder["folder_path"])
+    return folders
+
+
 @router.get("/completed-folders")
 def api_get_completed_folders(
     template_id: int = None,
@@ -288,7 +297,7 @@ def api_get_completed_folders(
         group["input_names"] = sorted(group["input_names"], key=str.lower)
         group["template_names"] = sorted(group["template_names"], key=str.lower)
         data.append(group)
-    return {"status": "ok", "data": data}
+    return {"status": "ok", "data": _with_project_names(db, data)}
 
 
 @router.get('/review-folders')
@@ -302,11 +311,11 @@ def api_get_review_folders(
     if current_user.get('role') == 'admin':
         return {
             'status': 'ok',
-            'data': ReviewWorkflowService.get_admin_review_folder_groups(
+            'data': _with_project_names(db, ReviewWorkflowService.get_admin_review_folder_groups(
                 db,
                 template_id,
                 duplicate_only=duplicate_only,
-            ),
+            )),
         }
     repository = ReviewRepository(db)
 
@@ -350,7 +359,7 @@ def api_get_review_folders(
         group["input_names"] = sorted(group["input_names"], key=str.lower)
         group["template_names"] = sorted(group["template_names"], key=str.lower)
         data.append(group)
-    return {"status": "ok", "data": data}
+    return {"status": "ok", "data": _with_project_names(db, data)}
 
 
 @router.get("/review-folder-submissions")

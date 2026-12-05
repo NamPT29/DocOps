@@ -20,7 +20,7 @@ function element(id) {
     };
 }
 
-const ids = ['projectCreatePanelTitle', 'projectCreatePanel', 'projectFolderPicker', 'projectFolderSummary', 'projectUpdateTargetBanner',
+const ids = ['projectStartDate', 'projectEndDate', 'projectCreatePanelTitle', 'projectCreatePanel', 'projectFolderPicker', 'projectFolderSummary', 'projectUpdateTargetBanner',
     'projectUpdateTargetName', 'createProjectButtonText', 'projectUploadStatus', 'projectNameInput',
     'projectFolderPickerLabel', 'projectCaseLevel', 'projectReportLevel', 'projectRootFolderInput'];
 const els = Object.fromEntries(ids.map(id => [id, element(id)]));
@@ -31,9 +31,13 @@ const alerts = [];
 let uploads = 0;
 let confirmAnswer = true;
 const store = {};
+const userBoxes = [{ checked: true }, { checked: true }];
 const context = {
     console, Number, String, Math, Array, Set, Object, JSON, Promise,
-    document: { getElementById: id => els[id] || null },
+    document: {
+        getElementById: id => els[id] || null,
+        querySelectorAll: sel => (sel === '.project-input-user, .project-reviewer-user' ? userBoxes : []),
+    },
     localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: k => { delete store[k]; } },
     alert: msg => { alerts.push(msg); },
     confirm: msg => { confirms.push(msg); return confirmAnswer; },
@@ -117,6 +121,31 @@ panel.classList.remove('collapsing');
 panel.fire('shown.bs.collapse');
 assert.equal(shown[shown.length - 1], '-projectCreatePanel');
 assert(!panel.classList.contains('show'));
+
+// 8. V1: tạo dự án mới xong cũng xóa form (folder, tên, ngày, folder chưa có PDF, người tham gia) và đóng khung.
+context.cancelProjectFolderUpdate();
+panel.classList.add('show');
+els.projectFolderPicker.value = 'C:\\fakepath\\PHONG_SO_NOI_VU';
+els.projectNameInput.value = 'Số hóa phông Sở Nội vụ';
+els.projectStartDate.value = '2026-12-01';
+els.projectEndDate.value = '2026-12-31';
+els.projectRootFolderInput.value = 'Phong01';
+els.projectUploadStatus.textContent = 'Hoàn tất: 5 PDF mới, 0 PDF đã có sẵn.';
+const alertsBefore = alerts.length;
+context.finishProjectCreate('Số hóa phông Sở Nội vụ', 'Hoàn tất: 5 PDF mới, 0 PDF đã có sẵn.');
+assert.equal(shown[shown.length - 1], '-projectCreatePanel');
+assert(!panel.classList.contains('show'));
+for (const id of ['projectFolderPicker', 'projectNameInput', 'projectStartDate', 'projectEndDate', 'projectRootFolderInput']) {
+    assert.equal(els[id].value, '', `${id} phải được xóa`);
+}
+assert.equal(els.projectFolderSummary.textContent, 'Chưa chọn folder.');
+assert.equal(els.projectUploadStatus.textContent, '');
+assert(userBoxes.every(box => !box.checked), 'bỏ tick người tham gia');
+assert.equal(alerts.length, alertsBefore + 1);
+assert.match(alerts[alerts.length - 1], /^Đã tạo dự án “Số hóa phông Sở Nội vụ”\. Hoàn tất: 5 PDF mới/);
+assert.match(alerts[alerts.length - 1], /Việc tiếp theo: .*Cài đặt dự án .*Mục lục hồ sơ/);
+assert.match(uploadSource, /else finishProjectCreate\(createdProjectName, doneText\);/);
+assert.match(uploadSource, /finishProjectCreate\(\s*createdName,/);
 
 // HTML: ô chỉ dùng khi tạo dự án được đánh dấu, CSS ẩn chúng trong chế độ cập nhật.
 const html = fs.readFileSync('frontend/admin.html', 'utf8');
