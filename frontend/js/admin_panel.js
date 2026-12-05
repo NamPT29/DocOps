@@ -1350,7 +1350,6 @@ const ADMIN_GENERATED_PAGINATION_ACTIONS = Object.freeze({
     fetchSubmissions: page => fetchSubmissions(page),
     fetchReviewSubmissions: page => fetchReviewSubmissions(page),
     fetchCompletedSubmissions: page => fetchCompletedSubmissions(page),
-    fetchDocumentInventory: page => fetchDocumentInventory(page),
 });
 
 const ADMIN_GENERATED_CLICK_ACTIONS = Object.freeze({
@@ -1364,8 +1363,6 @@ const ADMIN_GENERATED_CLICK_ACTIONS = Object.freeze({
     'copy-submission': trigger => copySubmission(Number(trigger.dataset.submissionId)),
     'delete-submission': trigger => deleteSubmission(Number(trigger.dataset.submissionId)),
     'reopen-submission': trigger => reopenSubmissionReview(Number(trigger.dataset.submissionId)),
-    'show-assigned-folders': trigger => showAssignedFolders(Number(trigger.dataset.userId)),
-    'revoke-reviewer-assignments': trigger => revokeAssignments(Number(trigger.dataset.userId), 'reviewer'),
 });
 
 if (typeof document.addEventListener === 'function') {

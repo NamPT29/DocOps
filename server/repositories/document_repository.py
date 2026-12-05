@@ -1,6 +1,6 @@
 import os
 
-from sqlalchemy import case, exists, func
+from sqlalchemy import case, func
 from server.models import (
     AssignedDocument,
     AssignedDocumentFolder,
@@ -206,70 +206,6 @@ class DocumentRepository(BaseRepository[AssignedDocument]):
             AssignedDocumentReviewAssignment.reviewer_user_id == user_id,
         ).first() is not None
 
-    def list_pending_for_user(self, user_id: int) -> list[AssignedDocument]:
-        return self.session.query(AssignedDocument).filter(
-            AssignedDocument.assigned_to_user_id == user_id,
-            AssignedDocument.status == "pending",
-        ).all()
-
-    def unassign_documents(self, document_ids: list[int]) -> int:
-        if not document_ids:
-            return 0
-        return self.session.query(AssignedDocument).filter(
-            AssignedDocument.id.in_(document_ids)
-        ).update(
-            {AssignedDocument.assigned_to_user_id: None},
-            synchronize_session=False,
-        )
-
-    def active_reviewer_folder_rows(self) -> list[tuple]:
-        return self.session.query(
-            AssignedDocument,
-            AssignedDocumentFolder.folder_group,
-            AssignedDocumentReviewAssignment,
-        ).join(
-            AssignedDocumentFolder,
-            AssignedDocumentFolder.document_id == AssignedDocument.id,
-        ).outerjoin(
-            AssignedDocumentReviewAssignment,
-            AssignedDocumentReviewAssignment.document_id == AssignedDocument.id,
-        ).filter(
-            AssignedDocument.assigned_to_user_id.is_not(None),
-        ).order_by(
-            AssignedDocumentFolder.folder_group,
-            AssignedDocument.id,
-        ).all()
-
-    def add_review_assignment(
-        self,
-        assignment: AssignedDocumentReviewAssignment,
-    ) -> AssignedDocumentReviewAssignment:
-        self.session.add(assignment)
-        return assignment
-
-    def find_import_by_upload_id(self, upload_id: str) -> tuple | None:
-        return self.session.query(
-            AssignedDocumentPath,
-            AssignedDocument,
-            AssignedDocumentFolder,
-        ).join(
-            AssignedDocument,
-            AssignedDocument.id == AssignedDocumentPath.document_id,
-        ).outerjoin(
-            AssignedDocumentFolder,
-            AssignedDocumentFolder.document_id == AssignedDocument.id,
-        ).filter(
-            AssignedDocumentPath.upload_id == upload_id
-        ).first()
-
-    def add_path(self, path: AssignedDocumentPath) -> AssignedDocumentPath:
-        self.session.add(path)
-        return path
-
-    def add_folder(self, folder: AssignedDocumentFolder) -> AssignedDocumentFolder:
-        self.session.add(folder)
-        return folder
-
     def user_document_counts(self) -> dict[int, dict[str, int]]:
         rows = self.session.query(
             AssignedDocument.assigned_to_user_id,
@@ -299,49 +235,3 @@ class DocumentRepository(BaseRepository[AssignedDocument]):
             AssignedDocumentReviewAssignment.reviewer_user_id
         ).all()
         return {reviewer_id: count for reviewer_id, count in rows}
-
-    def get_inventory_folders(self) -> list[dict]:
-        from server.models import AssignedDocumentFolder, AssignedDocumentPath
-        from sqlalchemy import func
-        rows = self.session.query(
-            AssignedDocumentFolder.folder_group,
-            func.count(AssignedDocumentFolder.document_id).label("document_count")
-        ).group_by(AssignedDocumentFolder.folder_group).all()
-        
-        folders = []
-        for folder_group, count in rows:
-            path = folder_group or "__NO_FOLDER__"
-            name = path.split("/")[-1] if path and path != "__ROOT__" and path != "__NO_FOLDER__" else path
-            folders.append({
-                "folder_path": path,
-                "folder_name": name,
-                "document_count": count
-            })
-        return folders
-
-    def get_inventory_documents(self, folder_path: str = None, page: int = 1, page_size: int = 20) -> tuple[list, int]:
-        from server.models import User, Submission
-        query = self.session.query(
-            AssignedDocument,
-            AssignedDocumentPath.relative_path,
-            AssignedDocumentFolder.folder_group,
-            User.username.label("assigned_username"),
-            Submission.status.label("submission_status")
-        ).outerjoin(
-            AssignedDocumentPath, AssignedDocumentPath.document_id == AssignedDocument.id
-        ).outerjoin(
-            AssignedDocumentFolder, AssignedDocumentFolder.document_id == AssignedDocument.id
-        ).outerjoin(
-            User, User.id == AssignedDocument.assigned_to_user_id
-        ).outerjoin(
-            Submission, Submission.assigned_document_id == AssignedDocument.id
-        )
-
-        if folder_path and folder_path != "__NO_FOLDER__":
-            query = query.filter(AssignedDocumentFolder.folder_group == folder_path)
-        elif folder_path == "__NO_FOLDER__":
-            query = query.filter(AssignedDocumentFolder.folder_group == None)
-
-        total = query.count()
-        rows = query.order_by(AssignedDocument.id.desc()).offset((page - 1) * page_size).limit(page_size).all()
-        return rows, total

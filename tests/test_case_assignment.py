@@ -38,7 +38,6 @@ from server.repositories.review_repository import ReviewRepository
 from server.repositories.submission_view_repository import SubmissionViewRepository
 from server.routers.projects import api_list_action_needed_cases
 from server.routers.submissions import api_get_next_review_submission, api_update_submission, SubmitRequest
-from server.services.document_assignment_service import execute_revoke_user_assignments
 
 
 @pytest.fixture()
@@ -663,53 +662,6 @@ def test_assign_and_revoke_reassign_rejects_inactive_member(database):
         )
     assert exc_info.value.status_code == 409
     assert "không thuộc nhóm nhập liệu" in exc_info.value.detail
-
-
-def test_document_assignment_service_revoke_reviews_blocked_for_self_review(database):
-    admin = create_user(database, "admin-doc-assign", role="admin")
-    reviewer1 = create_user(database, "rev1-doc-assign")
-    creator = create_user(database, "creator-doc-assign")
-
-    sub1 = Submission(
-        id=9001,
-        data_json="{}",
-        status="pending_review",
-        created_by_user_id=admin.id,
-        submitted_by_user_id=None,
-    )
-    sub2 = Submission(
-        id=9002,
-        data_json="{}",
-        status="pending_review",
-        created_by_user_id=creator.id,
-        submitted_by_user_id=admin.id,
-    )
-    sub3 = Submission(
-        id=9003,
-        data_json="{}",
-        status="pending_review",
-        created_by_user_id=creator.id,
-        submitted_by_user_id=creator.id,
-    )
-    database.add_all([sub1, sub2, sub3])
-    database.flush()
-
-    database.add_all([
-        SubmissionReviewAssignment(submission_id=sub1.id, reviewer_user_id=reviewer1.id),
-        SubmissionReviewAssignment(submission_id=sub2.id, reviewer_user_id=reviewer1.id),
-        SubmissionReviewAssignment(submission_id=sub3.id, reviewer_user_id=reviewer1.id),
-    ])
-    database.commit()
-
-    result = execute_revoke_user_assignments(
-        database,
-        target_user_id=reviewer1.id,
-        assignment_type="review",
-        folder_path="",
-        current_user_id=admin.id,
-    )
-    assert result["reviews_blocked"] == 2
-    assert result["reviews_transferred_to_admin"] == 1
 
 
 def test_next_submission_skips_submitted_by_user_id(database):

@@ -4,7 +4,6 @@ const fs = require('fs');
 const sources = {
     auth: fs.readFileSync('frontend/auth.js', 'utf8'),
     admin: fs.readFileSync('frontend/js/admin_panel.js', 'utf8'),
-    adminOperations: fs.readFileSync('frontend/js/admin_operations.js', 'utf8'),
     form: fs.readFileSync('frontend/js/form_renderer.js', 'utf8'),
     template: fs.readFileSync('frontend/js/template_config.js', 'utf8'),
 };
@@ -19,7 +18,6 @@ for (const preservedCall of [
     'markNotificationRead(Number(trigger.dataset.notificationId))',
     'openChangePasswordModal(Number(trigger.dataset.userId), trigger.dataset.username)',
     'openConfigModal(Number(trigger.dataset.templateId), decodeURIComponent(trigger.dataset.templateName))',
-    "revokeAssignments(Number(trigger.dataset.userId), 'reviewer')",
     'toggleSubmissionSelection(Number(trigger.dataset.submissionId), trigger.checked)',
 ]) {
     assert(

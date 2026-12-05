@@ -4,7 +4,6 @@ from server.repositories.document_repository import DocumentRepository
 from server.repositories.dictionary_repository import DictionaryRepository
 from server.repositories.lookup_repository import LookupRepository
 from server.repositories.review_repository import ReviewRepository
-from server.repositories.server_folder_repository import ServerFolderRepository
 from server.repositories.submission_repository import SubmissionRepository
 from server.repositories.template_repository import TemplateRepository
 from server.repositories.user_repository import UserRepository
@@ -16,7 +15,6 @@ __all__ = [
     "DictionaryRepository",
     "LookupRepository",
     "ReviewRepository",
-    "ServerFolderRepository",
     "SubmissionRepository",
     "TemplateRepository",
     "UserRepository",

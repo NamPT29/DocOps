@@ -445,11 +445,3 @@ def list_my_work(db, *, project_id, user):
                     "gate_code": gate.get("code"),
                 })
     return items
-
-def enforce_can_access_server_folders(db, current_user: dict):
-    """Duyệt thư mục trên máy chủ chỉ dành cho quản trị viên (tạo dự án từ thư mục máy chủ).
-
-    Trước đây thành viên bước Scan được duyệt để Nộp S; bước Scan đã bỏ (lát T2).
-    """
-    if current_user["role"] != "admin":
-        raise HTTPException(status_code=403, detail="Không có quyền thực hiện thao tác này")

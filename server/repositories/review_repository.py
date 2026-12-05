@@ -90,22 +90,6 @@ class ReviewRepository(BaseRepository[SubmissionReviewAssignment]):
             result.setdefault(folder_path, reviewer_id)
         return result
 
-    def delete_document_assignments(self, document_ids: list[int]) -> int:
-        if not document_ids:
-            return 0
-        return self.session.query(AssignedDocumentReviewAssignment).filter(
-            AssignedDocumentReviewAssignment.document_id.in_(document_ids)
-        ).delete(synchronize_session=False)
-
-    def pending_document_assignments(self, reviewer_id: int) -> list:
-        return self.session.query(AssignedDocumentReviewAssignment).join(
-            AssignedDocument,
-            AssignedDocument.id == AssignedDocumentReviewAssignment.document_id,
-        ).filter(
-            AssignedDocumentReviewAssignment.reviewer_user_id == reviewer_id,
-            AssignedDocument.status == "pending",
-        ).all()
-
     def active_submission_assignments(self, reviewer_id: int) -> list[tuple]:
         return self.session.query(
             SubmissionReviewAssignment,

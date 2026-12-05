@@ -146,10 +146,6 @@ def test_c_ctv_access(client, db_session, setup_data):
     resp = get_as(client, ctv, "/api/workflow/my-projects")
     assert resp.status_code == 200
     assert len(resp.json()["data"]) == 0
-    
-    # server-folders GET
-    resp = get_as(client, ctv, "/api/documents/server-folders")
-    assert resp.status_code == 403
 
 SCAN_PATHS = (
     ("post", "/scan-packages"),
@@ -174,12 +170,22 @@ def test_d_scan_api_is_gone(client, setup_data):
     assert not [route.path for route in client.app.routes if "scan-packages" in getattr(route, "path", "")]
 
 
-def test_e_server_folders_are_admin_only(client, setup_data):
-    """Duyệt thư mục máy chủ chỉ để Admin tạo dự án; thành viên bước Scan cũ không còn được vào."""
-    staff = setup_data["staff"]  # thành viên bước scan của dự án A (setup_data)
-    assert get_as(client, staff, "/api/documents/server-folders").status_code == 403
-    assert get_as(client, setup_data["staff_not"], "/api/documents/server-folders").status_code == 403
-    assert get_as(client, setup_data["admin"], "/api/documents/server-folders").status_code == 200
+REMOVED_DOCUMENT_PATHS = (
+    "/server-folders", "/server-folder/scan", "/server-folder/import", "/server-folder/jobs/{job_id}",
+    "/upload-assign", "/assignments/folders", "/assignments/revoke", "/reviewer-folder-assignments",
+    "/reviewer-folders/redistribute", "/inventory",
+)
+
+
+def test_e_legacy_document_coordination_api_is_gone(client, setup_data):
+    """Lát R1: API điều phối tài liệu cũ (thư mục máy chủ, giao, kho, thu hồi, chia lại) đã gỡ, kể cả với Admin.
+
+    Chỉ còn /api/documents/stats (trang Tổng quan) và /api/documents/my-queue (người nhập)."""
+    from server.routers import documents
+
+    assert sorted(route.path for route in documents.router.routes) == ["/api/documents/my-queue", "/api/documents/stats"]
+    for suffix in REMOVED_DOCUMENT_PATHS:
+        assert get_as(client, setup_data["admin"], "/api/documents" + suffix.replace("{job_id}", "1")).status_code == 404
 
 
 def test_f_my_work_entry_qc(client, db_session, setup_data):
@@ -235,4 +241,4 @@ def test_g_admin_access(client, db_session, setup_data):
     admin = setup_data["admin"]
 
     assert get_as(client, admin, "/api/workflow/my-projects").status_code == 200
-    assert get_as(client, admin, "/api/documents/server-folders").status_code == 200
+    assert get_as(client, admin, "/api/documents/stats").status_code == 200

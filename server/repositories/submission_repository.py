@@ -227,26 +227,6 @@ class SubmissionRepository(BaseRepository[Submission]):
             Submission.template_id == template_id
         ).all()
 
-    def list_assignment_submission_references(
-        self,
-        document_ids: set[int],
-        folder_paths: set[str],
-    ) -> list[tuple]:
-        if not document_ids:
-            return []
-        filters = [Submission.assigned_document_id.in_(document_ids)]
-        if folder_paths:
-            filters.append(Submission.folder_path.in_(folder_paths))
-        return self.session.query(
-            Submission.assigned_document_id,
-            Submission.folder_path,
-        ).filter(or_(*filters)).all()
-
-    def list_active_reviews(self) -> list[Submission]:
-        return self.session.query(Submission).filter(
-            Submission.status == "pending_review"
-        ).all()
-
     def list_active_review_submissions(
         self,
         *,

@@ -1,6 +1,4 @@
-import asyncio
 from io import BytesIO
-from pathlib import Path
 from types import SimpleNamespace
 import zipfile
 
@@ -8,13 +6,8 @@ import pytest
 from fastapi import HTTPException, UploadFile
 
 from server.models import User
-from server.routers import auth, documents, processing
+from server.routers import auth, processing
 from server.services.address_service import normalize_str, process_address
-from server.services.server_folder_service import (
-    ServerSourceDocument,
-    folder_group_for_level,
-    source_document_upload_id,
-)
 from server.services.upload_service import save_validated_upload
 
 
@@ -238,50 +231,6 @@ def test_upload_has_no_default_size_limit(tmp_path):
     assert list(tmp_path.glob("*.part")) == []
 
 
-def _source_document(path: Path, *, parts=("004", "0011")) -> ServerSourceDocument:
-    return ServerSourceDocument(
-        source_path=path,
-        relative_path="00000000/004/0011/report.pdf",
-        grouping_prefix=("00000000",),
-        grouping_parts=parts,
-    )
-
-
-def test_folder_grouping_honors_selected_depth_and_root_sentinel(tmp_path):
-    document = _source_document(tmp_path / "report.pdf")
-
-    assert folder_group_for_level(document, 1) == "00000000/004"
-    assert folder_group_for_level(document, 2) == "00000000/004/0011"
-    assert folder_group_for_level(document, 99) == "00000000/004/0011"
-
-    root_document = ServerSourceDocument(
-        source_path=tmp_path / "root.pdf",
-        relative_path="root.pdf",
-        grouping_prefix=(),
-        grouping_parts=(),
-    )
-    assert folder_group_for_level(root_document, 1) == "__ROOT__"
-
-    with pytest.raises(HTTPException) as error:
-        folder_group_for_level(document, 0)
-    assert error.value.status_code == 400
-
-
-def test_source_document_id_is_stable_and_tracks_file_or_template_changes(tmp_path):
-    source_path = tmp_path / "report.pdf"
-    source_path.write_bytes(b"%PDF-first")
-    document = _source_document(source_path)
-
-    original_id = source_document_upload_id(document, template_id=1)
-
-    assert source_document_upload_id(document, template_id=1) == original_id
-    assert source_document_upload_id(document, template_id=2) != original_id
-
-    source_path.write_bytes(b"%PDF-second-version")
-    changed_file_id = source_document_upload_id(document, template_id=1)
-    assert changed_file_id != original_id
-
-
 def test_mapping_cache_reads_excel_once_and_reloads_after_invalidation(mocker):
     repository_class = mocker.patch.object(processing, "TemplateRepository")
     repository_class.return_value.get.return_value = SimpleNamespace(filename="form.xlsx")
@@ -369,54 +318,6 @@ def test_field_processing_dispatches_only_supported_address_columns(mocker):
         ma_xa_mapping=mappings["ma_xa"],
         don_vi_do_mapping=mappings["don_vi"],
     )
-
-
-def test_document_assignment_rejects_malformed_user_list():
-    with pytest.raises(HTTPException) as error:
-        asyncio.run(
-            documents.upload_and_assign_documents(
-                template_id=1,
-                user_ids="not-a-number",
-                reviewer_user_ids="2",
-                files=[],
-                current_user={"id": 1, "role": "admin"},
-                db=object(),
-            )
-        )
-
-    assert error.value.status_code == 400
-    assert error.value.detail == "Danh sách nhân viên không hợp lệ."
-
-
-def test_document_inventory_uses_validated_storage_setting(tmp_path, mocker):
-    stored_file = tmp_path / "stored.pdf"
-    stored_file.write_bytes(b"%PDF-1.4")
-    document = SimpleNamespace(
-        id=7,
-        original_filename="source.pdf",
-        uuid_filename=stored_file.name,
-        status="pending",
-    )
-
-    repository = mocker.patch.object(documents, "DocumentRepository").return_value
-    repository.get_inventory_folders.return_value = []
-    repository.get_inventory_documents.return_value = (
-        [(document, "source/path.pdf", "case-a", "worker", None)],
-        1,
-    )
-    mocker.patch.object(
-        documents,
-        "settings",
-        SimpleNamespace(pdf_storage_path=tmp_path),
-    )
-
-    result = documents.get_inventory(
-        current_user={"id": 1, "role": "admin"},
-        db=object(),
-    )
-
-    assert result["data"][0]["storage_exists"] is True
-    assert result["summary"] == {"total": 1, "stored": 1, "missing": 0}
 
 
 def test_password_hashes_are_salted_and_malformed_hashes_fail_closed():

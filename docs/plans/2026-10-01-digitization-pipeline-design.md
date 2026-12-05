@@ -286,7 +286,7 @@ Code: `server/services/timesheet_service.py`, `server/repositories/timesheet_rep
 ## Việc của Hành chính (C3, 07/10)
 - GET /api/workflow/my-projects: (T8) dự án đã bật quy trình mà người dùng là reviewer (project_members); `stages` luôn rỗng vì không còn thành viên bước. Trả {project_id, name, stages, is_reviewer}. CTV luôn nhận [] (loại tài khoản đọc từ DB).
 - GET /api/projects/{pid}/workflow/my-work: (từ T1/T4, 04/12, không còn Chỉnh lý/Scan/Check scan) mục entry_qc cho reviewer khi hộp đã nhập xong và cổng Check nhập đang chặn (kèm gate_code).
-- [ĐÃ XÓA ở T2] Nộp S, xem gói scan, duyệt Check scan khi lệch mục lục. Chọn thư mục máy chủ (GET /api/documents/server-folders): chỉ Admin.
+- [ĐÃ XÓA ở T2] Nộp S, xem gói scan, duyệt Check scan khi lệch mục lục. Chọn thư mục máy chủ (GET /api/documents/server-folders) đã xóa ở R1 (05/12/2026) cùng toàn bộ API điều phối tài liệu cũ; `/api/documents` chỉ còn `/stats` và `/my-queue`.
 - Duyệt hộp vượt ngưỡng Check nhập: chỉ Admin.
 - Giao diện: tab "Việc của tôi" ở index.html (js/my_work.js). Người không có quyền nhập/kiểm tra: auth.js configureCapabilityUI gọi applyMyWorkVisibility() để hiện lại thanh tab và mở tab này.
 

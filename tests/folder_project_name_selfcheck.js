@@ -70,5 +70,5 @@ assert.deepEqual(JSON.parse(JSON.stringify(sandbox.unenteredFilesBySubmissionFol
 const router = fs.readFileSync('server/routers/submissions.py', 'utf8');
 assert.equal((router.match(/[:(] _with_project_names\(db, /g) || []).length, 3, 'review-folders (2 nhánh) và completed-folders');
 const html = fs.readFileSync('frontend/index.html', 'utf8');
-assert(html.includes('js/admin_panel.js?v=203.12'));
+assert(html.includes('js/admin_panel.js?v=203.13'));
 console.log('Folder project name self-check: OK');

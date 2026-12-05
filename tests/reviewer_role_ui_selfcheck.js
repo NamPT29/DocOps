@@ -66,10 +66,14 @@ assert(!adminHtml.includes('id="assignmentRevocationTableBody"'));
 assert(!adminHtml.includes('id="reassignReviewerCheckboxes"'));
 assert(!adminHtml.includes('id="reviewerFolderReassignmentPreview"'));
 assert(adminHtml.includes('auth.js?v=102.09'));
-assert(adminHtml.includes('js/admin_operations.js?v=1.00'));
-assert(employeeHtml.includes('js/admin_operations.js?v=1.00'));
-assert(adminHtml.includes('js/admin_panel.js?v=203.12'));
-assert(employeeHtml.includes('js/admin_panel.js?v=203.12'));
+// R1: module điều phối tài liệu cũ (kho, giao, thu hồi, chia lại người kiểm tra) đã gỡ hẳn.
+for (const page of [adminHtml, employeeHtml]) {
+    assert(!page.includes('admin_operations.js'));
+    assert(!page.includes('id="assignedFoldersModal"'));
+}
+assert(!fs.existsSync('frontend/js/admin_operations.js'));
+assert(adminHtml.includes('js/admin_panel.js?v=203.13'));
+assert(employeeHtml.includes('js/admin_panel.js?v=203.13'));
 assert(!adminHtml.includes('id="reviewFolderTree"'));
 assert(employeeHtml.includes('id="reviewFolderTree"'));
 assert(!adminHtml.includes('id="newUserCanReview"'));
@@ -83,23 +87,12 @@ assert(!authSource.includes('async function fetchAssignmentPermissions()'));
 assert(!authSource.includes('/capabilities'));
 assert(authSource.includes("apiCall('/api/me'"));
 
-const assignmentSource = [
-    fs.readFileSync('frontend/js/admin_operations.js', 'utf8'),
-    fs.readFileSync('frontend/js/admin_panel.js', 'utf8'),
-].join('\n');
-assert(assignmentSource.includes('input_user_ids: inputUserIds'));
-assert(assignmentSource.includes('reviewer_user_ids: reviewerUserIds'));
-assert(assignmentSource.includes("usersData.data.filter(user => user.role !== 'admin')"));
-assert(assignmentSource.includes('formatApiErrorDetail(data.detail'));
-assert(assignmentSource.includes('async function revokeAssignments('));
-assert(assignmentSource.includes('/api/documents/assignments/revoke'));
+const assignmentSource = fs.readFileSync('frontend/js/admin_panel.js', 'utf8');
 assert(assignmentSource.includes("const canDelete = sub.status === 'draft'"));
 assert(assignmentSource.includes("canDelete ? `<button"));
-assert(assignmentSource.includes('async function fetchReviewerReassignmentData('));
-assert(assignmentSource.includes('async function reassignDocumentReviewer('));
-assert(assignmentSource.includes('/api/documents/reviewer-folder-assignments'));
-assert(assignmentSource.includes('/api/documents/reviewer-folders/redistribute'));
-assert(assignmentSource.includes('reviewer_user_ids: reviewerUserIds'));
+for (const removed of ['revokeAssignments(', 'showAssignedFolders(', 'fetchDocumentInventory(', '/api/documents/']) {
+    assert(!assignmentSource.includes(removed), `admin_panel.js không còn gọi ${removed}`);
+}
 
 vm.createContext(sandbox);
 vm.runInContext(

@@ -36,15 +36,16 @@ const sandbox = {
 };
 vm.createContext(sandbox);
 vm.runInContext(fs.readFileSync('frontend/js/form_renderer.js', 'utf8'), sandbox);
-const adminPanelSource = [
-    fs.readFileSync('frontend/js/admin_operations.js', 'utf8'),
-    fs.readFileSync('frontend/js/admin_panel.js', 'utf8'),
-].join('\n');
+const adminPanelSource = fs.readFileSync('frontend/js/admin_panel.js', 'utf8');
 vm.runInContext(adminPanelSource, sandbox);
-
-assert(adminPanelSource.includes('const safeUsername = escapeHTML(u.username);'));
-assert(!adminPanelSource.includes('<td>${u.username}</td>'));
-assert(!adminPanelSource.includes('${u.username} <span class="text-muted small">'));
+// Bảng người dùng và bảng thống kê theo người (auth.js) thoát tên trước khi chèn HTML.
+const authSource = fs.readFileSync('frontend/auth.js', 'utf8');
+assert(authSource.includes('const safeUsername = escapeHTML(u.username);'));
+assert(authSource.includes('${escapeHTML(u.username)}</td>'));
+for (const source of [adminPanelSource, authSource]) {
+    assert(!source.includes('<td>${u.username}</td>'));
+    assert(!source.includes('${u.username} <span class="text-muted small">'));
+}
 
 assert.equal(sandbox.getDraftStorageKey(), 'formDraft_2_none_11_none');
 sandbox.window.activeTemplateId = 12;
