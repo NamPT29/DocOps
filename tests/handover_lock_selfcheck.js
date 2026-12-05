@@ -128,8 +128,8 @@ const menuButton = (row, label) => walk(row).find(node => node.tagName === 'BUTT
         assert(fs.readFileSync(page, 'utf8').includes('auth.js?v=102.09'), `${page} nạp auth.js?v=102.09`);
     }
 
-    assert(fs.readFileSync('frontend/admin.html', 'utf8').includes('js/project_reports.js?v=1.06'));
-    assert(fs.readFileSync('frontend/admin.html', 'utf8').includes('js/project_management.js?v=2.25'));
+    assert(fs.readFileSync('frontend/admin.html', 'utf8').includes('js/project_reports.js?v=1.07'));
+    assert(fs.readFileSync('frontend/admin.html', 'utf8').includes('js/project_management.js?v=2.26'));
     console.log('Handover lock self-check: OK');
 })().catch(error => {
     console.error(error);
