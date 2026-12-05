@@ -123,10 +123,10 @@ const html = fs.readFileSync('frontend/admin.html', 'utf8');
 const css = fs.readFileSync('frontend/css/windows-ui.css', 'utf8');
 const createOnly = [
     /data-project-create-only>\s*<label for="projectTemplateSelect"/,
-    /data-project-create-only>\s*<div class="col-md-6">\s*<label for="projectCaseLevel"/,
+    /<details[^>]*id="projectAdvancedOptions"[^>]*data-project-create-only>/,
     /data-project-create-only>\s*<div class="col-md-6">\s*<label for="projectStartDate"/,
-    /data-project-create-only>\s*<label class="form-label fw-semibold">4\. Người nhập/,
-    /data-project-create-only>\s*<label class="form-label fw-semibold">5\. Người kiểm tra/,
+    /data-project-create-only>\s*<label class="form-label fw-semibold">3\. Người nhập/,
+    /data-project-create-only>\s*<label class="form-label fw-semibold">4\. Người kiểm tra/,
 ];
 for (const pattern of createOnly) assert.match(html, pattern);
 assert(css.includes('.project-update-mode [data-project-create-only]'));

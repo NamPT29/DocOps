@@ -103,7 +103,7 @@ làm tài khoản bị giữ phiên tới 30 phút.
 | 0 | 1' | — | Slide quy trình | Bài toán số hóa lưu trữ; quy trình 4 bước: Nhập liệu → Check nhập liệu → Chuẩn hóa → Bàn giao. Chỉnh lý, scan làm ngoài phần mềm. |
 | 1 | 2' | admin | Tab **Tổng quan**, tab **Dự án** | Danh sách dự án, tiến độ Nhập/Duyệt/PDF từng dự án. |
 | 2 | 2' | admin | **DEMO – Đã bàn giao** → Thao tác → **Tải biên bản bàn giao**; mở thư mục `D:\DocOpsDemo\csdl\ban_giao\CSDL_SOHOA_DEMO_Da_ban_giao` | Kết quả cuối: cây thư mục theo QC-04, `Metadata_NN-SIP.xlsx`, `SHA256SUMS.txt`, biên bản Word. Dự án đã khóa sửa. |
-| 3 | 2' | admin | **Thêm dự án** → chọn thư mục gốc (`csdl\bo_tai_len\PHONG_DEMO` hoặc thư mục bộ B) → Biểu mẫu `Mau_Ho_So_Van_Ban.xlsx` → Cấp hồ sơ **Cấp 2** → Cách tạo báo cáo **Mỗi PDF là một báo cáo** → tick Người nhập **Nhân viên A**, Người kiểm tra **Nhân viên B** → **Tạo dự án và tải PDF** | Tải cả cây thư mục một lần; tải lại chỉ gửi file mới/đổi (đối chiếu SHA-256). |
+| 3 | 2' | admin | **Thêm dự án** → chọn thư mục gốc (`csdl\bo_tai_len\PHONG_DEMO` hoặc thư mục bộ B) (hệ thống tự báo "4 PDF trong 2 hộp, 3 hồ sơ") → Biểu mẫu `Mau_Ho_So_Van_Ban.xlsx` → tick Người nhập **Nhân viên A**, Người kiểm tra **Nhân viên B** → **Tạo dự án và tải PDF** | Tải cả cây thư mục một lần; tải lại chỉ gửi file mới/đổi (đối chiếu SHA-256). |
 | 4 | 1' | admin | Dự án mới → Thao tác → **Chính sách dự án**: nhập **Mã cơ quan** (ví dụ `DEMO`) → **Lưu chính sách** | Mã cơ quan dùng ghép mã hồ sơ (QC-03); thiếu thì không chuẩn hóa được. |
 | 5 | 2' | admin | Thao tác → **Mục lục chỉnh lý** → chọn file mục lục (`bo_tai_len\muc_luc_PHONG_DEMO.xlsx` hoặc của bộ B) → **Xem trước** → **Xác nhận ghi** | Mục lục Excel là nguồn thông tin hồ sơ; hệ thống ghép với thư mục PDF theo Năm + Hộp + Hồ sơ, báo trước thêm/sửa/xóa. |
 | 6 | 1' | admin | Thao tác → **Quy trình số hóa** → tab **Cấu hình**: tick đủ 4 bước → **Lưu cấu hình quy trình**; tab **Hộp chờ giao nhập** → chọn Nhân viên A → **Giao hộp** (từng hộp) | Dự án mới chưa bật quy trình. Giao việc theo hộp. |
@@ -125,15 +125,14 @@ Nếu còn thời gian, cho xem tải bổ sung PDF: dòng **DEMO – Phần lõ
 ## C. Điểm vướng đã biết (gặp khi chạy thử 05/12/2026)
 
 Đã sửa ngày 05/12/2026 (lát F1, F3, F-DEMO): Kiểm duyệt không còn cần chép biểu mẫu vào `D:\DocOps\templates\`;
-"Thêm / cập nhật PDF" tự hỏi xác nhận rồi tải lên ngay sau khi chọn thư mục; dữ liệu dựng sẵn đánh số hồ sơ liên tục.
+"Thêm / cập nhật PDF" tự hỏi xác nhận rồi tải lên ngay sau khi chọn thư mục; dữ liệu dựng sẵn đánh số hồ sơ liên tục. Lát U1: Thêm dự án tự nhận cấp Hộp
+(không còn phải chọn "Cấp 2").
 
-Còn lại (đang chờ duyệt phương án làm gọn giao diện):
+Còn lại:
 
-1. **Thêm dự án:** ô Cấp hồ sơ mặc định "Cấp 1". Với cấu trúc `<Năm>\<Hộp>\<Hồ sơ>` phải chọn **Cấp 2**, nếu không cả năm
-   bị tính là một hộp. Cách tạo báo cáo chọn **Mỗi PDF là một báo cáo**.
-2. Tạo dự án xong, khung Thêm dự án vẫn mở với dữ liệu cũ: bấm lại nút **Thêm dự án** để đóng.
-3. Tab **Hồ sơ đã nhập** gộp thư mục cùng đường dẫn của các dự án khác nhau (ví dụ `2020 / 1 / 1` của cả 2 dự án demo).
-4. Bảng Tổng quan quy trình còn cột "Trả lại" (luôn 0; giữ cho dữ liệu cũ).
+1. Tạo dự án xong, khung Thêm dự án vẫn mở với dữ liệu cũ: bấm lại nút **Thêm dự án** để đóng.
+2. Tab **Hồ sơ đã nhập** gộp thư mục cùng đường dẫn của các dự án khác nhau (ví dụ `2020 / 1 / 1` của cả 2 dự án demo).
+3. Bảng Tổng quan quy trình còn cột "Trả lại" (luôn 0; giữ cho dữ liệu cũ).
 
 ## D. Tập dượt (bắt buộc, trước 1 ngày)
 

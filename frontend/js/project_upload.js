@@ -60,6 +60,30 @@ function projectRelativeFileRow(file) {
     };
 }
 
+// U1: tự nhận cấp Hộp từ cây thư mục để người dùng không phải hiểu "cấp".
+// Thư mục hồ sơ là thư mục chứa PDF; Hộp là thư mục ngay trên nó. Cấu trúc QC-16 <Năm>/<Hộp>/<Hồ sơ>/*.pdf
+// có PDF ở độ sâu 3 nên Hộp là cấp 2. PDF ở các độ sâu khác nhau thì báo người dùng xem Tùy chọn nâng cao.
+function suggestProjectLevels(rows) {
+    const depths = new Set(rows.map(row => row.folderDepth));
+    const depth = rows.reduce((maximum, row) => Math.max(maximum, row.folderDepth), 0);
+    const caseLevel = depth >= 2 ? depth - 1 : 1;
+    const prefix = (row, size) => row.relativePath.split('/').slice(0, size).join('/');
+    const boxes = new Set(rows.filter(row => row.folderDepth >= caseLevel).map(row => prefix(row, caseLevel)));
+    const dossiers = new Set(rows.filter(row => row.folderDepth > caseLevel).map(row => prefix(row, caseLevel + 1)));
+    return {caseLevel, regular: depths.size === 1 && depth >= 1, boxes: boxes.size, dossiers: dossiers.size, depth};
+}
+
+function projectFolderSummaryText(rows, rootName, suggestion) {
+    const count = rows.length.toLocaleString('vi-VN');
+    if (!suggestion.regular) {
+        return `${count} PDF trong “${rootName}” nằm ở các cấp thư mục khác nhau: kiểm tra mục Tùy chọn nâng cao bên dưới.`;
+    }
+    const parts = [`${suggestion.boxes.toLocaleString('vi-VN')} hộp`];
+    if (suggestion.dossiers) parts.push(`${suggestion.dossiers.toLocaleString('vi-VN')} hồ sơ`);
+    const shape = suggestion.depth === 3 ? ' (Năm › Hộp › Hồ sơ)' : '';
+    return `${count} PDF trong ${parts.join(', ')}${shape}. Mỗi PDF là một văn bản.`;
+}
+
 function handleProjectFolderSelection() {
     const picker = document.getElementById('projectFolderPicker');
     const summary = document.getElementById('projectFolderSummary');
@@ -84,10 +108,13 @@ function handleProjectFolderSelection() {
     }
     const nameInput = document.getElementById('projectNameInput');
     if (nameInput && !nameInput.value.trim()) nameInput.value = selectedProjectRootName;
-    if (summary) {
-        summary.textContent = `${rows.length.toLocaleString('vi-VN')} PDF; ${selectedProjectMaximumDepth} cấp folder bên dưới “${selectedProjectRootName}”.`;
-    }
-    updateProjectLevelOptions();
+    const suggestion = suggestProjectLevels(rows);
+    if (summary) summary.textContent = projectFolderSummaryText(rows, selectedProjectRootName, suggestion);
+    const reportMode = document.getElementById('projectReportMode');
+    if (reportMode) reportMode.value = 'pdf';
+    const advanced = document.getElementById('projectAdvancedOptions');
+    if (advanced && !suggestion.regular) advanced.open = true;
+    updateProjectLevelOptions(suggestion.caseLevel);
     const resume = getProjectUploadResumeState();
     if (resume && resume.root_name === selectedProjectRootName) {
         setProjectUploadStatus(`Đã tìm thấy phiên tải dở của dự án #${resume.project_id}; bấm nút để tiếp tục.`, 'warning');
@@ -101,7 +128,7 @@ function handleProjectFolderSelection() {
     }
 }
 
-function updateProjectLevelOptions() {
+function updateProjectLevelOptions(suggestedCaseLevel) {
     const caseSelect = document.getElementById('projectCaseLevel');
     const reportSelect = document.getElementById('projectReportLevel');
     if (!caseSelect || !reportSelect) return;
@@ -122,8 +149,12 @@ function updateProjectLevelOptions() {
             option.textContent = `Cấp ${level}`;
             caseSelect.appendChild(option);
         }
+        // Gợi ý (vừa chọn folder) thắng; sau đó giữ lựa chọn của người dùng; mặc định là cấp Hộp
+        // (thư mục ngay trên thư mục hồ sơ), ví dụ cấp 2 với dự án chưa có PDF theo <Năm>/<Hộp>/<Hồ sơ>.
+        const inRange = level => level >= 1 && level <= maximumDepth;
+        const suggested = Number(suggestedCaseLevel || 0);
         caseSelect.value = String(
-            previousCase >= 1 && previousCase <= maximumDepth ? previousCase : 1,
+            inRange(suggested) ? suggested : inRange(previousCase) ? previousCase : Math.max(1, maximumDepth - 1),
         );
     }
 
