@@ -98,14 +98,20 @@ def check_tests_do_not_touch_global_engine() -> None:
     record("Test không dùng engine toàn cục với create_all/drop_all", not bad, ", ".join(bad))
 
 
+# samples_local/: dữ liệu mẫu thật. templates/: nơi máy chủ lưu biểu mẫu khách tải lên
+# (TEMPLATE_STORAGE_PATH), có thể chứa dữ liệu thật; biểu mẫu mẫu đưa vào Git để ở docs/standards/.
+PRIVATE_DIRS = ("samples_local", "templates")
+
+
 def check_sensitive_data_ignored() -> None:
-    ignored_code, _ = run(["git", "check-ignore", "-q", "samples_local/"])
-    _, tracked = run(["git", "ls-files", "samples_local"])
     problems = []
-    if ignored_code != 0:
-        problems.append("samples_local/ chưa có trong .gitignore")
-    if tracked.strip():
-        problems.append("có file đã bị Git theo dõi trong samples_local/")
+    for folder in PRIVATE_DIRS:
+        ignored_code, _ = run(["git", "check-ignore", "-q", f"{folder}/"])
+        _, tracked = run(["git", "ls-files", folder])
+        if ignored_code != 0:
+            problems.append(f"{folder}/ chưa có trong .gitignore")
+        if tracked.strip():
+            problems.append(f"có file đã bị Git theo dõi trong {folder}/: " + ", ".join(tracked.split()[:5]))
     record("Dữ liệu mẫu thật không bị đưa vào Git", not problems, "; ".join(problems))
 
 

@@ -168,7 +168,7 @@ Mọi danh sách file và thư mục (hiển thị, đánh STT văn bản, xuấ
 **Mức độ tin cậy:** `02` cho tài liệu số hóa (mặc định). *(Mẫu)*
 
 ## QC-14. Danh mục tên loại văn bản (viết tắt)
-Lấy theo sheet 2 của biểu mẫu `templates/UBND.xlsx` (33 loại): Nghị quyết (NQ), Quyết định (QĐ), Thông tri (TT), Chỉ thị (CT), Quy chế (QC), Quy định (QyĐ), Thông cáo (TC), Thông báo (TB), Hướng dẫn (HD), Chương trình (Ctr), Kế hoạch (KH), Phương án (PA), Đề án (ĐA), Dự án (DA), Báo cáo (BC), Biên bản (BB), Tờ trình (TTr), Hợp đồng (HĐ), Công điện (CĐ), Bản ghi nhớ (BGN), Bản thỏa thuận (BTT), Giấy ủy quyền (GUQ), Giấy mời (GM), Giấy giới thiệu (GGT), Giấy nghỉ phép (GNP), Phiếu gửi (PG), Phiếu chuyển (PC), Phiếu báo (PB), Công văn (CV), Bản sao y (SY), Bản trích sao (TrS), Bản sao lục (SL), Tài liệu khác (TLK).
+Lấy theo sheet 2 của biểu mẫu khách `UBND.xlsx` (33 loại; file có dữ liệu thật nên từ 06/12/2026 đã gỡ khỏi Git, bản cục bộ để ở `samples_local/`; danh mục khối Nhà nước sẽ đối chiếu lại theo NĐ 30/2020): Nghị quyết (NQ), Quyết định (QĐ), Thông tri (TT), Chỉ thị (CT), Quy chế (QC), Quy định (QyĐ), Thông cáo (TC), Thông báo (TB), Hướng dẫn (HD), Chương trình (Ctr), Kế hoạch (KH), Phương án (PA), Đề án (ĐA), Dự án (DA), Báo cáo (BC), Biên bản (BB), Tờ trình (TTr), Hợp đồng (HĐ), Công điện (CĐ), Bản ghi nhớ (BGN), Bản thỏa thuận (BTT), Giấy ủy quyền (GUQ), Giấy mời (GM), Giấy giới thiệu (GGT), Giấy nghỉ phép (GNP), Phiếu gửi (PG), Phiếu chuyển (PC), Phiếu báo (PB), Công văn (CV), Bản sao y (SY), Bản trích sao (TrS), Bản sao lục (SL), Tài liệu khác (TLK).
 Bổ sung theo dữ liệu đã bàn giao: **Dự thảo**, **Tờ trình**, **Biên bản** là nhóm phổ biến. Danh mục là cấu hình theo dự án.
 
 ## QC-15. Làm sạch dữ liệu (công đoạn chuẩn hóa)
