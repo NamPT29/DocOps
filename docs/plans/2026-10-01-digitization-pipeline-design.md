@@ -324,7 +324,7 @@ QC-14 để dán vào "Kho Từ điển > Thêm hàng loạt": `docs/standards/T
 
 Code: `server/services/normalization_plan_service.py`, `server/repositories/normalization_repository.py`,
 `GET /api/projects/{pid}/normalization-plan[?format=json]` (chỉ Admin, chỉ đọc), menu dự án
-"Kế hoạch chuẩn hóa (Excel)" (`downloadNormalizationPlan` trong `frontend/js/project_reports.js`).
+"Xem trước đóng gói (Excel)" (trước 05/12/2026 tên là "Kế hoạch chuẩn hóa (Excel)") (`downloadNormalizationPlan` trong `frontend/js/project_reports.js`).
 
 - Nguồn: file nhập liệu đang dùng (`project_document_assets.status = active`), mục lục (dòng chưa bị
   đánh `missing_from_import_id`), Chính sách dự án (Mã cơ quan, Ký hiệu hồ sơ).

@@ -117,7 +117,7 @@ làm tài khoản bị giữ phiên tới 30 phút. Mở sẵn thư mục `D:\Do
 | 9 | 2' | nvb | Đăng nhập `nvb` → tab **Hồ sơ cần kiểm tra** → trong cây thư mục, dưới tên dự án › `2021` bấm `001` (dòng "Người nhập: nva · 4 tài liệu") → **Kiểm tra/Sửa** từng dòng → **Lưu kết quả kiểm tra**; làm tương tự với `002` → **Thoát** | Người kiểm tra không tự duyệt bản của mình; ô nào bị sửa được tính là lỗi nhập liệu. |
 | 10 | 1' | admin | Tab **Dự án** → bấm dòng dự án → **Quy trình số hóa** → tab **Hồ sơ** → dòng hộp 1 → **Check nhập** → **Chốt kết quả** (Đạt, tỷ lệ lỗi 0% nếu Nhân viên B không sửa ô nào); làm tương tự cho hộp 2 | Tỷ lệ lỗi so với ngưỡng 5% (QC-08): Đạt thì hộp được chuyển bước. |
 | 11 | 1' | admin | Từng hộp: cột Chuẩn hóa **Bắt đầu** → **Hoàn tất**; cột Bàn giao **Bắt đầu** → **Hoàn tất** | Hai bước cuối chỉ Admin thực hiện. |
-| 12 | 1' | admin | Nhóm 3. Bàn giao → **Kế hoạch chuẩn hóa (Excel)**, mở file tải về | Mã hồ sơ `H99.12.2021.01`–`03`, mã văn bản, đường dẫn bàn giao dự kiến; 5 file sẵn sàng; hồ sơ có vấn đề được ghi rõ lý do. |
+| 12 | 1' | admin | Nhóm 3. Bàn giao → **Xem trước đóng gói (Excel)**, mở file tải về | Mã hồ sơ `H99.12.2021.01`–`03`, mã văn bản, đường dẫn bàn giao dự kiến; 5 file sẵn sàng; hồ sơ có vấn đề được ghi rõ lý do. |
 | 13 | 2' | admin | **Đóng gói bàn giao** → OK; mở `D:\DocOpsDemo\csdl\ban_giao\CSDL_SOHOA_So_hoa_phong_So_Noi_vu_tinh_Mau_2021`; **Tải biên bản bàn giao**; **Khóa bàn giao** (2 hộp thoại xác nhận) | Thư mục chia theo thời hạn bảo quản (`VV` vĩnh viễn: hồ sơ 2; `LD` lâu dài: hồ sơ 1, 3); đóng gói chép file, tính SHA-256, xuất metadata và biên bản; khóa để không sửa sau bàn giao. |
 | 14 | 1' | admin | Tab **Thống kê** | Tiến độ nhập liệu, sản lượng theo người, tỉ lệ lỗi. |
 

@@ -26,7 +26,7 @@ Nguyên tắc:
 | | Người tham gia | đổi tên "Quản lý nhân sự" |
 | Làm việc | Quy trình số hóa (giao hộp, check nhập, chuyển bước) | giữ |
 | | Xem hồ sơ đã nhập (có lọc: chờ duyệt / đã duyệt) | gộp "Hồ sơ hoàn chỉnh" + "Kiểm duyệt" |
-| Bàn giao | Kế hoạch chuẩn hóa · Đóng gói bàn giao · Tải biên bản · Khóa bàn giao | giữ |
+| Bàn giao | Xem trước đóng gói (trước là Kế hoạch chuẩn hóa) · Đóng gói bàn giao · Tải biên bản · Khóa bàn giao | giữ |
 | Khác | Cài đặt dự án · Quản lý / xóa PDF · Xóa dự án | "Cài đặt dự án" đổi tên từ "Chính sách dự án"; bỏ mã QC-xx/BR-xx khỏi nhãn |
 | Bỏ khỏi menu | "Hộp cần xử lý" | đã có nút cùng tên trên đầu trang Dự án |
 | | "Bảng tiến độ" | gần trùng Quy trình số hóa → Tổng quan và tab Thống kê |

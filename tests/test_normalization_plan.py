@@ -228,7 +228,7 @@ def test_endpoint_returns_json_summary_and_xlsx(db, world):
 
     response = projects.api_get_normalization_plan(project.id, format="xlsx", current_user=ADMIN, db=db)
     assert response.media_type.endswith("spreadsheetml.sheet")
-    assert response.headers["content-disposition"] == 'attachment; filename="Ke_hoach_chuan_hoa_Bo_Y_te_2026.xlsx"'
+    assert response.headers["content-disposition"] == 'attachment; filename="Xem_truoc_dong_goi_Bo_Y_te_2026.xlsx"'
     assert openpyxl.load_workbook(BytesIO(response.body)).sheetnames == ["Tổng hợp", "Kế hoạch đổi tên"]
 
     with pytest.raises(HTTPException) as error:

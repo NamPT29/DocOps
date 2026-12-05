@@ -434,7 +434,7 @@ def handover_report(root_dir: Path, context: dict, packaged: list, pages: dict, 
 def run_package(project_id: int, session_factory, *, requested_by: int | None = None) -> dict:
     """Chạy đóng gói (trong luồng nền). Luôn nhả khóa và ghi trạng thái cuối."""
     job = read_job(project_id) or {}
-    job.update({"project_id": project_id, "state": "running", "pid": os.getpid(), "message": "Đang đọc kế hoạch chuẩn hóa"})
+    job.update({"project_id": project_id, "state": "running", "pid": os.getpid(), "message": "Đang đọc bản xem trước đóng gói"})
     job = _write_job(project_id, job)
     try:
         with session_factory() as db:
@@ -508,7 +508,7 @@ def start_package(db, *, project_id: int, current_user: dict, session_factory, r
         if not context["ready"]:
             raise HTTPException(
                 status_code=409,
-                detail="Chưa có hồ sơ nào sẵn sàng đóng gói. Tải Kế hoạch chuẩn hóa để xem cột Vấn đề.",
+                detail="Chưa có hồ sơ nào sẵn sàng đóng gói. Tải Xem trước đóng gói (Excel) để xem cột Vấn đề.",
             )
         job = _write_job(project_id, {
             "project_id": project_id, "state": "queued", "pid": os.getpid(), "started_at": _now(),

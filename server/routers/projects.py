@@ -204,7 +204,7 @@ def api_get_normalization_plan(
     plan = build_plan(db, project_id=project_id)
     if format == "json":
         return {"status": "ok", "data": {key: plan[key] for key in ("project", "organ_code", "root", "summary")}}
-    filename = f"Ke_hoach_chuan_hoa_{ascii_name(plan['project']['name']) or project_id}.xlsx"
+    filename = f"Xem_truoc_dong_goi_{ascii_name(plan['project']['name']) or project_id}.xlsx"
     return Response(
         content=plan_workbook(plan),
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

@@ -273,7 +273,7 @@ function projectDetailGroups(project) {
                 handler: () => openProjectReports(project.id, 'review')},
         ]},
         {title: '3. Bàn giao', actions: [
-            {label: 'Kế hoạch chuẩn hóa (Excel)', hint: 'Kiểm mã hồ sơ trước khi đóng gói', icon: 'fa-list-check',
+            {label: 'Xem trước đóng gói (Excel)', hint: 'Kiểm mã hồ sơ trước khi đóng gói', icon: 'fa-list-check',
                 handler: () => downloadNormalizationPlan(project), trackExport: true},
             {label: 'Đóng gói bàn giao', hint: 'Thư mục bàn giao, metadata, mã kiểm tra', icon: 'fa-box',
                 handler: () => startHandoverPackage(project), trackExport: true},

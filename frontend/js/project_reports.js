@@ -402,10 +402,10 @@ async function exportProjectReports(projectId, includePendingReview, {confirmed 
     }
 }
 
-// Kế hoạch chuẩn hóa (G1): Excel mã hồ sơ, mã văn bản, đường dẫn bàn giao QC-03/QC-04. Chỉ đọc.
+// Xem trước đóng gói (G1, trước đây gọi là Kế hoạch chuẩn hóa): Excel mã hồ sơ, mã văn bản, đường dẫn bàn giao QC-03/QC-04. Chỉ đọc.
 async function downloadNormalizationPlan(project) {
     if (!project || !Number(project.id)) return false;
-    setProjectExportStatus(`Đang lập kế hoạch chuẩn hóa của “${project.name}”...`);
+    setProjectExportStatus(`Đang lập bản xem trước đóng gói của “${project.name}”...`);
     try {
         const response = await authFetch(`/api/projects/${Number(project.id)}/normalization-plan`);
         if (!response) return false;
@@ -413,12 +413,12 @@ async function downloadNormalizationPlan(project) {
             const errorData = await response.json().catch(() => ({}));
             throw new Error(formatApiErrorDetail(errorData.detail || errorData.message));
         }
-        await downloadExportResponse(response, `Ke_hoach_chuan_hoa_${Number(project.id)}.xlsx`);
-        setProjectExportStatus(`Đã tải kế hoạch chuẩn hóa của “${project.name}”. Xem cột "Vấn đề" để sửa trước khi đóng gói.`);
+        await downloadExportResponse(response, `Xem_truoc_dong_goi_${Number(project.id)}.xlsx`);
+        setProjectExportStatus(`Đã tải bản xem trước đóng gói của “${project.name}”. Xem cột "Vấn đề" để sửa trước khi đóng gói.`);
         return true;
     } catch (error) {
         setProjectExportStatus(error.message, true);
-        alert(`Lỗi lập kế hoạch chuẩn hóa: ${error.message}`);
+        alert(`Lỗi lập bản xem trước đóng gói: ${error.message}`);
         return false;
     }
 }
@@ -480,7 +480,7 @@ function handoverProgressText(project, job) {
 async function startHandoverPackage(project, { pollMs = HANDOVER_POLL_MS, maxPolls = 28800 } = {}) {
     if (!project || !Number(project.id)) return null;
     const question = `Đóng gói bàn giao dự án “${project.name}”?\n\n`
-        + 'Chỉ hồ sơ không còn vấn đề trong Kế hoạch chuẩn hóa được chép sang thư mục bàn giao trên máy chủ. '
+        + 'Chỉ hồ sơ không còn vấn đề trong Xem trước đóng gói được chép sang thư mục bàn giao trên máy chủ. '
         + 'Dữ liệu lớn có thể chạy nhiều giờ; chạy lại sẽ bỏ qua file đã chép đúng.';
     if (!confirm(question)) return null;
     const url = `/api/projects/${Number(project.id)}/handover-package`;

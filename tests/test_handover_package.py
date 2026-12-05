@@ -278,7 +278,7 @@ def test_start_checks_project_ready_dossiers_and_lock(world):
     db.commit()
     with pytest.raises(HTTPException) as error:
         run(world)
-    assert error.value.status_code == 409 and "Kế hoạch chuẩn hóa" in error.value.detail
+    assert error.value.status_code == 409 and "Xem trước đóng gói (Excel)" in error.value.detail
     assert not package._lock_path(project_id).exists(), "báo lỗi thì phải nhả khóa"
 
     policy.organ_code = "H05.02.02"
