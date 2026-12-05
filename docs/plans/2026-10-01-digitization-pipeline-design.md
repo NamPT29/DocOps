@@ -283,7 +283,7 @@ Code: `server/services/timesheet_service.py`, `server/repositories/timesheet_rep
 - Sheet có tên người và năng suất nội bộ: file xuất gửi khách hàng thì xóa sheet này trước khi gửi.
 
 ## Việc của Hành chính (C3, 07/10)
-- GET /api/workflow/my-projects: dự án có ít nhất 1 bước đang bật mà người dùng là thành viên bước (project_stage_members, is_active) hoặc reviewer (project_members). Trả {project_id, name, stages, is_reviewer}. CTV luôn nhận [] (loại tài khoản đọc từ DB).
+- GET /api/workflow/my-projects: (T8) dự án đã bật quy trình mà người dùng là reviewer (project_members); `stages` luôn rỗng vì không còn thành viên bước. Trả {project_id, name, stages, is_reviewer}. CTV luôn nhận [] (loại tài khoản đọc từ DB).
 - GET /api/projects/{pid}/workflow/my-work: (từ T1/T4, 04/12, không còn Chỉnh lý/Scan/Check scan) mục entry_qc cho reviewer khi hộp đã nhập xong và cổng Check nhập đang chặn (kèm gate_code).
 - [ĐÃ XÓA ở T2] Nộp S, xem gói scan, duyệt Check scan khi lệch mục lục. Chọn thư mục máy chủ (GET /api/documents/server-folders): chỉ Admin.
 - Duyệt hộp vượt ngưỡng Check nhập: chỉ Admin.

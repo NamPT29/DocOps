@@ -39,7 +39,6 @@ from server.repositories.submission_view_repository import SubmissionViewReposit
 from server.routers.projects import api_list_action_needed_cases
 from server.routers.submissions import api_get_next_review_submission, api_update_submission, SubmitRequest
 from server.services.document_assignment_service import execute_revoke_user_assignments
-from tests.stage_catalog_fixture import extra_stages  # noqa: F401 (fixture)
 
 
 @pytest.fixture()
@@ -405,83 +404,26 @@ def test_revoke_and_reassign_flow_and_document_sync(database):
     assert case.id in ready_ids
 
 
-def test_ready_input_cases_workflow_prerequisites(database, extra_stages):
-    admin, input1, input2, reviewer, project, cases, _ = seed_test_project(database, name="P6", case_count=1)
+def test_workflow_project_case_is_ready_and_assignable_without_stage_state(database):
+    """Nhập liệu là bước đầu của quy trình 4 bước (T8): hộp có PDF là giao được ngay,
+    không chờ trạng thái bước nào (trước T8 đọc "bước liền trước"; G1: từng lỗi 500)."""
+    admin, input1, _, _, project, cases, _ = seed_test_project(database, name="P6", case_count=1)
     case = cases[0]
-
-    # Bước thử prep_qc đứng trước Nhập liệu (tests/stage_catalog_fixture.py)
     database.add_all([
-        ProjectStage(project_id=project.id, stage_key="prep_qc", position=1, is_enabled=True),
-        ProjectStage(project_id=project.id, stage_key="data_entry", position=2, is_enabled=True),
+        ProjectStage(project_id=project.id, stage_key=key, position=index, is_enabled=True)
+        for index, key in enumerate(("data_entry", "entry_qc", "normalization", "handover"))
     ])
-    # prep_qc is pending -> case NOT ready
-    database.add(
-        CaseStageState(
-            project_id=project.id,
-            case_id=case.id,
-            stage_key="prep_qc",
-            status="pending",
-        )
+    database.commit()
+    assert database.scalars(select(CaseStageState)).all() == []
+
+    ready = list_ready_input_cases(database, project_id=project.id)
+    assert [c["case_id"] for c in ready["cases"]] == [case.id]
+    assert "previous_stage_key" not in ready and "previous_stage_label" not in ready
+
+    result = assign_case_input(
+        database, project_id=project.id, case_id=case.id, user_id=input1.id, actor_user_id=admin.id
     )
-    database.commit()
-
-    ready = list_ready_input_cases(database, project_id=project.id)
-    assert len(ready["cases"]) == 0
-
-    # Complete prep_qc -> case IS ready
-    state = database.scalars(
-        select(CaseStageState).where(
-            CaseStageState.case_id == case.id,
-            CaseStageState.stage_key == "prep_qc",
-        )
-    ).one()
-    state.status = "done"
-    database.commit()
-
-    ready = list_ready_input_cases(database, project_id=project.id)
-    assert len(ready["cases"]) == 1
-    assert ready["cases"][0]["case_id"] == case.id
-
-
-def test_assign_case_input_with_workflow_requires_previous_stage_done(database, extra_stages):
-    # Dự án bật quy trình: giao hộp phải đọc trạng thái bước liền trước (trước đây gọi hàm không tồn tại -> 500).
-    admin, input1, _, _, project, cases, _ = seed_test_project(database, name="P6b", case_count=1)
-    case = cases[0]
-    database.add_all([
-        ProjectStage(project_id=project.id, stage_key="prep_qc", position=1, is_enabled=True),
-        ProjectStage(project_id=project.id, stage_key="data_entry", position=2, is_enabled=True),
-    ])
-    database.commit()
-
-    def assign():
-        return assign_case_input(
-            database, project_id=project.id, case_id=case.id, user_id=input1.id, actor_user_id=admin.id
-        )
-
-    # Chưa có trạng thái bước thử prep_qc -> chặn.
-    with pytest.raises(HTTPException) as exc_info:
-        assign()
-    assert exc_info.value.status_code == 409
-    assert exc_info.value.detail == "Bước liền trước (Kiểm chuẩn bị) chưa hoàn tất"
-
-    # bước thử prep_qc đang chờ -> vẫn chặn.
-    state = CaseStageState(project_id=project.id, case_id=case.id, stage_key="prep_qc", status="pending")
-    database.add(state)
-    database.commit()
-    with pytest.raises(HTTPException) as exc_info:
-        assign()
-    assert exc_info.value.status_code == 409
-    assert exc_info.value.detail == "Bước liền trước (Kiểm chuẩn bị) chưa hoàn tất"
-    database.refresh(case)
-    assert case.assigned_input_user_id is None
-
-    # bước thử prep_qc xong -> giao được, tài liệu của hộp chuyển cho người nhập.
-    state.status = "done"
-    database.commit()
-    result = assign()
-    assert result["status"] == "ok"
-    assert result["case_id"] == case.id
-    assert result["assigned_user_id"] == input1.id
+    assert result["status"] == "ok" and result["assigned_user_id"] == input1.id
     database.refresh(case)
     assert case.assigned_input_user_id == input1.id
     documents = database.scalars(
@@ -490,6 +432,7 @@ def test_assign_case_input_with_workflow_requires_previous_stage_done(database, 
         .where(ProjectDocumentAsset.case_id == case.id)
     ).all()
     assert documents and all(doc.assigned_to_user_id == input1.id for doc in documents)
+    assert list_ready_input_cases(database, project_id=project.id)["cases"] == []
 
 
 def test_submitted_by_user_id_and_null_safe_review_queue(database):

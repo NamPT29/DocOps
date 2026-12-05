@@ -14,16 +14,11 @@ catalog_router = APIRouter(prefix="/api/workflow", tags=["workflow"])
 
 class WorkflowConfigRequest(BaseModel):
     enabled_stages: list[str]
-    members: dict[str, list[int]] = Field(default_factory=dict)
 
 
 class TransitionRequest(BaseModel):
-    action: Literal["start", "complete", "reject", "reopen"]
+    action: Literal["start", "complete", "reopen"]
     reason: str | None = None
-
-
-class AssignRequest(BaseModel):
-    user_id: int | None = None
 
 
 @catalog_router.get("/stages")
@@ -67,7 +62,6 @@ def api_configure_workflow(
             db,
             project_id=project_id,
             enabled_stage_keys=request.enabled_stages,
-            members=request.members,
             actor_user_id=current_user["id"],
         ),
     }
@@ -154,28 +148,6 @@ def api_workflow_transition(
             action=request.action,
             actor=current_user,
             reason=request.reason,
-        ),
-    }
-
-
-@router.put("/cases/{case_id}/stages/{stage_key}/assignee")
-def api_workflow_assign(
-    project_id: int,
-    case_id: int,
-    stage_key: str,
-    request: AssignRequest,
-    current_user: dict = Depends(get_admin_user),
-    db: Session = Depends(get_db),
-):
-    return {
-        "status": "ok",
-        "data": workflow_service.assign_case_stage(
-            db,
-            project_id=project_id,
-            case_id=case_id,
-            stage_key=stage_key,
-            user_id=request.user_id,
-            actor=current_user,
         ),
     }
 

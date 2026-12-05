@@ -42,11 +42,6 @@ function workflowTextCell(row, text, className = '') {
     return cell;
 }
 
-function workflowAccountType(user) {
-    if (user.role === 'admin') return 'admin';
-    return user.account_type === 'ctv' ? 'ctv' : 'staff';
-}
-
 function workflowEnabledKeys() {
     return Array.from(document.querySelectorAll('.workflow-stage-enabled:checked'))
         .map(input => input.value);
@@ -57,12 +52,6 @@ function renderWorkflowConfig(config) {
     if (!container) return;
     container.replaceChildren();
     config.stages.forEach(stage => {
-        // BA 3.3 / FR-AUT-03: pickers follow allowed_roles by account type, so
-        // CTV accounts only appear on stages that allow "ctv".
-        const allowed = stage.allowed_roles || ['admin', 'staff'];
-        const workers = projectManagementUsers.filter(
-            user => allowed.includes(workflowAccountType(user)),
-        );
         const card = document.createElement('div');
         card.className = 'border rounded p-2 mb-2';
         const header = document.createElement('div');
@@ -86,33 +75,11 @@ function renderWorkflowConfig(config) {
             note.textContent = `Nhân sự lấy từ "Quản lý nhân sự" của dự án (${stage.member_user_ids.length} người). Trạng thái được tính từ dữ liệu nhập liệu.`;
             card.appendChild(note);
         } else {
-            const selected = new Set(stage.member_user_ids.map(Number));
-            const list = document.createElement('div');
-            list.className = 'd-flex flex-wrap gap-3 mt-2';
-            if (!workers.length) {
-                list.textContent = 'Không có tài khoản phù hợp.';
-            }
-            workers.forEach(user => {
-                const wrapper = document.createElement('div');
-                wrapper.className = 'form-check';
-                const input = document.createElement('input');
-                input.type = 'checkbox';
-                input.className = 'form-check-input workflow-member';
-                input.dataset.stage = stage.key;
-                input.value = String(Number(user.id));
-                input.id = `workflow-member-${stage.key}-${Number(user.id)}`;
-                input.checked = selected.has(Number(user.id));
-                const name = document.createElement('label');
-                name.className = 'form-check-label';
-                name.htmlFor = input.id;
-                name.textContent = {
-                    admin: `${user.username} (Admin)`,
-                    ctv: `${user.username} (CTV)`,
-                }[workflowAccountType(user)] || user.username;
-                wrapper.append(input, name);
-                list.appendChild(wrapper);
-            });
-            card.appendChild(list);
+            // T8: Chuẩn hóa, Bàn giao chỉ Admin thực hiện, không chọn thành viên bước.
+            const note = document.createElement('div');
+            note.className = 'small text-muted mt-1';
+            note.textContent = 'Chỉ Admin thực hiện bước này.';
+            card.appendChild(note);
         }
         container.appendChild(card);
     });
@@ -156,8 +123,7 @@ function workflowCellActions(item, stage, cell) {
     if ((cell.status === 'pending' || cell.status === 'rejected') && cell.available) {
         actions.push(['start', 'Bắt đầu']);
     } else if (cell.status === 'in_progress') {
-        actions.push(['complete', stage.kind === 'qc' ? 'Đạt' : 'Hoàn tất']);
-        if (stage.kind === 'qc') actions.push(['reject', 'Trả lại']);
+        actions.push(['complete', 'Hoàn tất']);
     } else if (cell.status === 'done') {
         actions.push(['reopen', 'Mở lại']);
     }
@@ -253,18 +219,17 @@ function renderWorkflowReadyInput(data) {
 
     const cases = data.cases || [];
     const eligibleUsers = data.eligible_users || [];
-    const prevLabel = data.previous_stage_label || 'Đầu quy trình';
 
     if (summary) {
         summary.textContent = cases.length === 0
             ? 'Hiện không có hộp nào đang chờ giao nhập liệu.'
-            : `Có ${cases.length} hộp sẵn sàng giao nhập liệu. Bước liền trước: ${prevLabel}.`;
+            : `Có ${cases.length} hộp sẵn sàng giao nhập liệu.`;
     }
 
     if (!cases.length) {
         const tr = document.createElement('tr');
         const td = document.createElement('td');
-        td.colSpan = 6;
+        td.colSpan = 5;
         td.className = 'text-center text-muted';
         td.textContent = 'Không có hộp nào đang chờ giao nhập.';
         tr.appendChild(td);
@@ -289,13 +254,6 @@ function renderWorkflowReadyInput(data) {
         tdPdf.className = 'text-center';
         tdPdf.textContent = String(caseItem.pdf_count || 0);
         tr.appendChild(tdPdf);
-
-        const tdPrev = document.createElement('td');
-        const prevBadge = document.createElement('span');
-        prevBadge.className = 'badge bg-success';
-        prevBadge.textContent = `Đã xong: ${prevLabel}`;
-        tdPrev.appendChild(prevBadge);
-        tr.appendChild(tdPrev);
 
         const tdUser = document.createElement('td');
         const select = document.createElement('select');
@@ -366,17 +324,13 @@ async function openProjectWorkflow(projectId) {
 async function saveProjectWorkflow() {
     if (!projectWorkflowProjectId) return;
     const enabled = workflowEnabledKeys();
-    const members = {};
-    document.querySelectorAll('.workflow-member:checked').forEach(input => {
-        (members[input.dataset.stage] ||= []).push(Number(input.value));
-    });
     const button = document.getElementById('saveProjectWorkflowButton');
     if (button) button.disabled = true;
     try {
         const response = await apiCall(workflowApiBase(), {
             method: 'PUT',
             headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({enabled_stages: enabled, members}),
+            body: JSON.stringify({enabled_stages: enabled}),
         });
         if (!response) return;
         await refreshProjectWorkflow();
@@ -387,7 +341,7 @@ async function saveProjectWorkflow() {
 
 async function workflowTransition(caseId, stageKey, action) {
     let reason = null;
-    if (action === 'reject' || action === 'reopen') {
+    if (action === 'reopen') {
         reason = (window.prompt('Nhập lý do:') || '').trim();
         if (!reason) return;
     }

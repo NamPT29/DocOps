@@ -125,7 +125,7 @@ def world(db):
     ])
     db.commit()
     workflow_service.configure_workflow(db, project_id=a.id, enabled_stage_keys=["data_entry", "entry_qc"],
-                                        members={}, actor_user_id=admin.id)
+                                        actor_user_id=admin.id)
     return {"admin": admin, "hc1": hc1, "hc2": hc2, "sc": sc, "a": a, "b": b, "c1": c1, "c2": c2}
 
 

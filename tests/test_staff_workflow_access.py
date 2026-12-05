@@ -119,15 +119,11 @@ def test_a_staff_my_projects(client, db_session, setup_data):
     resp = get_as(client, staff, "/api/workflow/my-projects")
     assert resp.status_code == 200
     data = resp.json()["data"]
-    assert len(data) == 2
-    
-    proj_a = next(p for p in data if p["project_id"] == setup_data["pA"].id)
-    assert proj_a["stages"] == ["scan"]
-    assert proj_a["is_reviewer"] is False
-    
-    proj_b = next(p for p in data if p["project_id"] == setup_data["pB"].id)
-    assert proj_b["stages"] == []
-    assert proj_b["is_reviewer"] is True
+    # T8: thành viên bước (dòng project_stage_members cũ ở dự án A) không còn cho quyền vào dự án;
+    # chỉ còn dự án có quy trình mà người dùng là người kiểm tra (B). D chưa bật quy trình.
+    assert data == [{
+        "project_id": setup_data["pB"].id, "name": "B", "stages": [], "is_reviewer": True,
+    }]
 
 def test_b_inactive_member(client, db_session, setup_data):
     staff = setup_data["staff"]

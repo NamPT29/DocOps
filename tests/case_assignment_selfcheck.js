@@ -111,7 +111,6 @@ function findAll(node, predicate, out = []) {
     uiCtx.projectWorkflowProjectId = 1;
 
     uiCtx.renderWorkflowReadyInput({
-        previous_stage_label: 'Check scan',
         cases: [{ case_id: 7, case_key: '0001', display_name: 'Hộp 0001', pdf_count: 6, assigned_reviewer_user_id: 3 }],
         eligible_users: [
             { id: 3, username: 'hc2', full_name: 'Người kiểm', account_type: 'staff' },
@@ -123,6 +122,8 @@ function findAll(node, predicate, out = []) {
     assert.ok(row, 'Phải có một dòng hộp chờ giao');
     const cells = row.children;
     assert.strictEqual(cells[2].textContent, '6', 'Cột Số PDF phải hiện pdf_count từ API (6), không phải 0');
+    assert.strictEqual(cells.length, 5, 'T8: bỏ cột Bước trước (Nhập liệu là bước đầu)');
+    assert.ok(!cells.some(cell => String(cell.textContent || '').includes('Đã xong')), 'Không còn nhãn Đã xong: <bước trước>');
     const select = findAll(row, node => node.tagName === 'SELECT')[0];
     const optionValues = select.children.map(option => option.value);
     assert.deepStrictEqual(optionValues, ['', '4'], 'Danh sách người nhập bỏ người kiểm tra của hộp (BR-04)');

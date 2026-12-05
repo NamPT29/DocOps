@@ -5,7 +5,6 @@ from sqlalchemy import func
 from server.database import get_utc_now
 from server.models import (
     CaseInputAssignment,
-    CaseStageState,
     Project,
     ProjectAssignmentHistory,
     ProjectCase,
@@ -285,7 +284,8 @@ class ProjectAssignmentRepository:
                 })
         return action_needed
 
-    def list_ready_input_cases(self, project_id: int, previous_stage_key: str | None) -> list[dict]:
+    def list_ready_input_cases(self, project_id: int) -> list[dict]:
+        """Hộp có PDF, chưa giao nhập. Nhập liệu là bước đầu quy trình nên không chờ bước nào (T8)."""
         cases = (
             self.session.query(ProjectCase)
             .filter(
@@ -307,22 +307,6 @@ class ProjectAssignmentRepository:
         if not cases:
             return []
 
-        if previous_stage_key is None:
-            ready_cases = cases
-        else:
-            case_ids = [c.id for c in cases]
-            done_case_ids = {
-                row[0]
-                for row in self.session.query(CaseStageState.case_id)
-                .filter(
-                    CaseStageState.case_id.in_(case_ids),
-                    CaseStageState.stage_key == previous_stage_key,
-                    CaseStageState.status == "done",
-                )
-                .all()
-            }
-            ready_cases = [c for c in cases if c.id in done_case_ids]
-
         return [
             {
                 "case_id": c.id,
@@ -331,5 +315,5 @@ class ProjectAssignmentRepository:
                 "pdf_count": pdf_counts.get(c.id, 0),
                 "assigned_reviewer_user_id": c.assigned_reviewer_user_id,
             }
-            for c in ready_cases
+            for c in cases
         ]

@@ -120,12 +120,8 @@ sandbox.checkAuth();
     assert.deepEqual(Array.from(pm.__api.projectReviewerCandidates(users), user => user.id), [1, 2]);
     assert.equal(pm.__api.projectUserLabel(users[2]), 'ctv1 (CTV)');
 
-    // Workflow stage pickers follow allowed_roles by account type.
-    const wf = { console, projectManagementUsers: [], projectManagementProjects: [] };
-    vm.createContext(wf);
-    vm.runInContext(`${workflow}\nthis.__api = { workflowAccountType };`, wf);
-    assert.deepEqual(users.map(user => wf.__api.workflowAccountType(user)), ['admin', 'staff', 'ctv']);
-    assert.match(workflow, /allowed\.includes\(workflowAccountType\(user\)\)/);
+    // T8: quy trình không còn chọn thành viên bước theo loại tài khoản.
+    assert.doesNotMatch(workflow, /workflowAccountType/);
 
     console.log('Account type self-check: OK');
 })().catch(error => {

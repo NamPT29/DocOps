@@ -1,6 +1,6 @@
 """Lát T1 (thu hẹp phạm vi 04/12/2026): quy trình chỉ còn Nhập liệu, Check nhập liệu, Chuẩn hóa, Bàn giao.
 
-Kiểm bộ bước thật (không dùng bộ bước thử của tests/stage_catalog_fixture.py) và migration 0021
+Kiểm bộ bước thật (bộ bước thử stage_catalog_fixture đã xóa ở T8) và migration 0021
 xóa dữ liệu ba bước Chỉnh lý, Scan, Check scan cùng các bảng gói scan, sổ giao nhận hồ sơ giấy.
 """
 from pathlib import Path

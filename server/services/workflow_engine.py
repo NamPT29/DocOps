@@ -3,6 +3,11 @@
 Pipeline: nhập liệu -> check nhập liệu -> chuẩn hóa -> bàn giao. A case advances through
 the *enabled* stages in order. Chỉnh lý, Scan, Check scan were removed on 04/12/2026 (lát T1):
 boxes enter the pipeline by uploading their PDFs.
+
+Nhập liệu and Check nhập liệu are derived from submissions; only Chuẩn hóa and Bàn giao
+move by hand (start, complete, reopen) and only administrators move them (lát T8 removed the
+unused reject action, stage members and stage assignment). ``rejected`` stays a valid status
+because the database CHECK constraint and old event rows still carry it.
 """
 
 from dataclasses import dataclass
@@ -15,9 +20,8 @@ STATUSES = (PENDING, IN_PROGRESS, DONE, REJECTED)
 
 START = "start"
 COMPLETE = "complete"
-REJECT = "reject"
 REOPEN = "reopen"
-ACTIONS = (START, COMPLETE, REJECT, REOPEN)
+ACTIONS = (START, COMPLETE, REOPEN)
 
 
 class WorkflowError(Exception):
@@ -34,7 +38,7 @@ class StageDef:
     key: str
     label: str
     kind: str  # "work" | "qc" | "delivery"
-    reviews: str | None = None  # QC stage -> the work stage it verifies
+    reviews: str | None = None  # QC stage -> the work stage it verifies (must be enabled with it)
     derived: bool = False  # status comes from existing submissions, not stored
     member_role: str | None = None  # legacy project_members role, if any
     # Roles allowed to work this stage (BA 3.3): "admin", "staff" (hành chính), "ctv".
@@ -132,24 +136,6 @@ def apply_action(stage_key, action, statuses, enabled_keys, *, reason=None):
         if current != IN_PROGRESS:
             raise WorkflowError("invalid_transition", "Chỉ hoàn tất được bước đang thực hiện")
         return {stage_key: DONE}
-
-    if action == REJECT:
-        if stage.kind != "qc" or stage.reviews is None:
-            raise WorkflowError("invalid_transition", "Chỉ bước kiểm tra mới được trả lại")
-        if current != IN_PROGRESS:
-            raise WorkflowError("invalid_transition", "Chỉ trả lại được khi đang kiểm tra")
-        if not str(reason or "").strip():
-            raise WorkflowError("reason_required", "Cần nêu lý do khi trả lại")
-        reviewed = stage.reviews
-        if reviewed not in enabled_keys:
-            raise WorkflowError("stage_disabled", "Bước được kiểm tra chưa được bật")
-        blocked = later_started(stage_key, statuses, enabled_keys)
-        if blocked:
-            raise WorkflowError(
-                "downstream_started",
-                "Các bước sau đã bắt đầu: " + ", ".join(blocked),
-            )
-        return {stage_key: PENDING, reviewed: REJECTED}
 
     # REOPEN (administrators only; the caller enforces that)
     if current != DONE:

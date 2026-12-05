@@ -10,7 +10,6 @@ from sqlalchemy.orm import sessionmaker
 from server.database import Base, get_db, get_utc_now
 from server.models import (
     AssignedDocument,
-    CaseStageEvent,
     CaseStageState,
     Project,
     ProjectCase,
@@ -24,18 +23,8 @@ from server.models import (
 )
 from server.routers import workflow
 from server.routers.auth import ALGORITHM, SECRET_KEY
-from tests.stage_catalog_fixture import install_extra_stages
-
-# Phần chung của quy trình thử trên bộ bước có cặp "làm" + "kiểm" (tests/stage_catalog_fixture.py);
-# bộ bước thật (4 bước) kiểm ở tests/test_workflow_stage_catalog.py.
-ALL_STAGES = [
-    "sort", "prep", "prep_qc", "data_entry", "entry_qc", "normalization", "handover",
-]
-
-
-@pytest.fixture(autouse=True)
-def _extra_stages(monkeypatch):
-    install_extra_stages(monkeypatch)
+# Quy trình thật 4 bước (T8): Nhập liệu, Check nhập tính từ dữ liệu; Chuẩn hóa, Bàn giao chỉ Admin chuyển tay.
+ALL_STAGES = ["data_entry", "entry_qc", "normalization", "handover"]
 
 
 @pytest.fixture()
@@ -111,16 +100,13 @@ def world(db):
     }
 
 
-def _configure(world, enabled=None, members=None):
+def _configure(world, enabled=None, user=None):
     if enabled is None:
-        enabled = ["prep", "prep_qc", "data_entry", "entry_qc"]
-    members = members if members is not None else {
-        "prep": [world["scanner"].id], "prep_qc": [world["qc"].id],
-    }
+        enabled = ["normalization", "handover"]
     return world["client"].put(
         f"/api/projects/{world['project'].id}/workflow",
-        json={"enabled_stages": enabled, "members": members},
-        headers=world["headers"](world["admin"]),
+        json={"enabled_stages": enabled},
+        headers=world["headers"](user or world["admin"]),
     )
 
 
@@ -152,175 +138,103 @@ def test_new_tables_match_migrated_schema(tmp_path):
 
 
 def test_config_requires_admin_and_validates(world):
-    client, project = world["client"], world["project"]
-    forbidden = client.put(
-        f"/api/projects/{project.id}/workflow",
-        json={"enabled_stages": ["prep"]},
-        headers=world["headers"](world["scanner"]),
-    )
-    assert forbidden.status_code == 403
-
+    assert _configure(world, user=world["scanner"]).status_code == 403
     assert _configure(world, enabled=[]).status_code == 400
     assert _configure(world, enabled=["nope"]).status_code == 400
-    # a QC stage needs the stage it reviews
-    assert _configure(world, enabled=["prep_qc"]).status_code == 400
-    # BA 3.3: admins may work any stage; normalization/handover are admin-only
-    assert _configure(world, members={"prep": [world["admin"].id]}).status_code == 200
-    staff_on_admin_stage = _configure(
-        world,
-        enabled=["normalization", "handover"],
-        members={"handover": [world["scanner"].id]},
-    )
-    assert staff_on_admin_stage.status_code == 400
-    assert "chỉ dành cho: Admin" in staff_on_admin_stage.json()["detail"]
+    # Check nhập liệu cần bật kèm Nhập liệu.
+    assert _configure(world, enabled=["entry_qc"]).status_code == 400
 
-    ok = _configure(world)
+    ok = _configure(world, enabled=["data_entry", "entry_qc", "normalization"])
     assert ok.status_code == 200
-    stages = {s["key"]: s for s in ok.json()["data"]["stages"]}
-    assert stages["prep"]["enabled"] and stages["prep"]["member_user_ids"] == [world["scanner"].id]
-    assert not stages["handover"]["enabled"]
-    assert ok.json()["data"]["configured"] is True
-    # Lát T1: không còn đánh dấu hoàn tất các bước trước nhập liệu khi bật quy trình lần đầu.
-    assert "backfilled_states" not in ok.json()["data"]
+    data = ok.json()["data"]
+    stages = {s["key"]: s for s in data["stages"]}
+    assert data["configured"] is True
+    assert stages["normalization"]["enabled"] and not stages["handover"]["enabled"]
+    # T8: Chuẩn hóa, Bàn giao không còn thành viên bước.
+    assert stages["normalization"]["member_user_ids"] == []
+    assert stages["handover"]["member_user_ids"] == []
+    assert "backfilled_states" not in data
 
 
-def test_ctv_only_joins_stages_that_allow_ctv(world):
-    # FR-AUT-03: allowed_roles "staff" means Hành chính, so CTV is excluded.
-    ctv = User(
-        username="wf-ctv", password="x", role="user", account_type="ctv",
-        expires_on=get_utc_now().date() + timedelta(days=30),
+def test_config_ignores_legacy_members_field(world):
+    """JS cũ còn gửi "members": máy chủ bỏ qua, không ghi thành viên bước nào (T8)."""
+    from server.models import ProjectStageMember
+    response = world["client"].put(
+        f"/api/projects/{world['project'].id}/workflow",
+        json={"enabled_stages": ["normalization", "handover"],
+              "members": {"handover": [world["admin"].id]}},
+        headers=world["headers"](world["admin"]),
     )
-    world["db"].add(ctv)
-    world["db"].commit()
-
-    refused = _configure(world, members={"prep": [ctv.id], "prep_qc": [world["qc"].id]})
-    assert refused.status_code == 400
-    assert "chỉ dành cho: Admin, Hành chính" in refused.json()["detail"]
-    # Hành chính keeps working the same stage.
-    assert _configure(world).status_code == 200
+    assert response.status_code == 200
+    assert world["db"].query(ProjectStageMember).count() == 0
 
 
-def test_full_cycle_with_reject_rework_and_audit(world):
+def test_manual_stages_cycle_is_admin_only_and_audited(world):
     _configure(world)
     c1 = world["cases"][0]
-    scanner, qc, admin = world["scanner"], world["qc"], world["admin"]
+    admin, staff = world["admin"], world["scanner"]
 
-    # QC cannot start before scanning is done
-    assert _transition(world, qc, c1, "prep_qc", "start").status_code == 409
-    # an outsider has no rights on the stage
-    assert _transition(world, world["outsider"], c1, "prep", "start").status_code == 403
+    # Người không phải Admin không chuyển được bước nào (trước T8: thành viên bước).
+    for action in ("start", "complete", "reopen"):
+        assert _transition(world, staff, c1, "normalization", action, "x").status_code == 403
+    # Trả lại không còn là thao tác hợp lệ.
+    assert _transition(world, admin, c1, "normalization", "reject", "x").status_code == 422
 
-    assert _transition(world, scanner, c1, "prep", "start").status_code == 200
-    assert _transition(world, scanner, c1, "prep", "complete").status_code == 200
-    assert _transition(world, qc, c1, "prep_qc", "start").status_code == 200
-    # reject needs a reason
-    assert _transition(world, qc, c1, "prep_qc", "reject").status_code == 400
-    rejected = _transition(world, qc, c1, "prep_qc", "reject", "thiếu trang 3")
-    assert rejected.status_code == 200
-    assert rejected.json()["data"]["statuses"] == {"prep_qc": "pending", "prep": "rejected"}
+    # Bàn giao chờ Chuẩn hóa xong.
+    blocked = _transition(world, admin, c1, "handover", "start")
+    assert blocked.status_code == 409 and blocked.json()["detail"]["code"] == "stage_blocked"
 
-    overview = world["client"].get(
-        f"/api/projects/{world['project'].id}/workflow/overview",
-        headers=world["headers"](admin),
-    ).json()["data"]
-    scan = next(s for s in overview["stages"] if s["key"] == "prep")
-    assert scan["counts"]["rejected"] == 1 and scan["rework_total"] == 1
+    assert _transition(world, admin, c1, "normalization", "start").status_code == 200
+    assert _transition(world, admin, c1, "normalization", "complete").status_code == 200
+    assert _transition(world, admin, c1, "handover", "start").status_code == 200
 
-    # rework, then QC passes
-    assert _transition(world, scanner, c1, "prep", "start").status_code == 200
-    assert _transition(world, scanner, c1, "prep", "complete").status_code == 200
-    assert _transition(world, qc, c1, "prep_qc", "start").status_code == 200
-    assert _transition(world, qc, c1, "prep_qc", "complete").status_code == 200
+    # Mở lại cần lý do và bị chặn khi bước sau đã bắt đầu.
+    assert _transition(world, admin, c1, "normalization", "reopen").status_code == 400
+    downstream = _transition(world, admin, c1, "normalization", "reopen", "sửa mã")
+    assert downstream.status_code == 409
+    assert downstream.json()["detail"]["code"] == "downstream_started"
 
     events = world["client"].get(
         f"/api/projects/{world['project'].id}/workflow/cases/{c1.id}/events",
         headers=world["headers"](admin),
     ).json()["data"]
-    assert [e["action"] for e in reversed(events)][:3] == ["start", "complete", "start"]
-    assert any(e["action"] == "returned" and e["to_status"] == "rejected" for e in events)
+    assert [(e["stage_key"], e["action"]) for e in reversed(events)] == [
+        ("normalization", "start"), ("normalization", "complete"), ("handover", "start"),
+    ]
+    assert all(e["actor_user_id"] == admin.id for e in events)
     assert events[0]["created_at"].endswith("+00:00")
 
-    # only admins can reopen, and a reason is required
-    assert _transition(world, scanner, c1, "prep", "reopen", "x").status_code == 403
-    assert _transition(world, admin, c1, "prep", "reopen").status_code == 400
 
-
-def test_qc_cannot_review_work_they_did_themselves(world):
-    db = world["db"]
-    # give the QC user scanner rights too, then have them scan and try to self-review
-    _configure(world, members={
-        "prep": [world["scanner"].id, world["qc"].id], "prep_qc": [world["qc"].id],
-    })
-    c1 = world["cases"][0]
-    qc = world["qc"]
-    assert _transition(world, qc, c1, "prep", "start").status_code == 200
-    assert _transition(world, qc, c1, "prep", "complete").status_code == 200
-    blocked = _transition(world, qc, c1, "prep_qc", "start")
-    assert blocked.status_code == 403
-    assert db.query(CaseStageEvent).filter_by(stage_key="prep_qc").count() == 0
-
-
-def test_my_work_lists_only_actionable_cases(world):
+def test_admin_start_sets_assignee_and_reopen_keeps_it(world):
     _configure(world)
-    c1, c2 = world["cases"]
-    project_id = world["project"].id
-    mine = world["client"].get(
-        f"/api/projects/{project_id}/workflow/my-work", headers=world["headers"](world["scanner"])
-    ).json()["data"]
-    assert {(i["case_id"], i["stage_key"]) for i in mine} == {(c1.id, "prep"), (c2.id, "prep")}
-    _transition(world, world["scanner"], c1, "prep", "start")
-    _transition(world, world["scanner"], c1, "prep", "complete")
-    mine = world["client"].get(
-        f"/api/projects/{project_id}/workflow/my-work", headers=world["headers"](world["scanner"])
-    ).json()["data"]
-    assert {(i["case_id"], i["stage_key"]) for i in mine} == {(c2.id, "prep")}
-    qc_work = world["client"].get(
-        f"/api/projects/{project_id}/workflow/my-work", headers=world["headers"](world["qc"])
-    ).json()["data"]
-    assert {(i["case_id"], i["stage_key"]) for i in qc_work} == {(c1.id, "prep_qc")}
-    other = world["client"].get(
-        f"/api/projects/{project_id}/workflow/my-work", headers=world["headers"](world["outsider"])
-    ).json()["data"]
-    assert other == []
-
-
-
-def test_my_work_lists_in_progress_case_without_assignee(world):
-    """Nộp S không nhận ra người scan -> Scan đang làm nhưng assigned_user_id = NULL (C3b-2).
-
-    Thành viên bước vẫn hoàn tất được hộp đó, nên hộp phải còn trong "Việc của tôi"."""
-    scanner, qc = world["scanner"], world["qc"]
-    _configure(world, members={"prep": [scanner.id, qc.id], "prep_qc": [world["outsider"].id]})
     c1 = world["cases"][0]
-    project_id = world["project"].id
+    admin = world["admin"]
+    assert _transition(world, admin, c1, "normalization", "start").status_code == 200
+    assert _transition(world, admin, c1, "normalization", "complete").status_code == 200
+    assert _transition(world, admin, c1, "normalization", "reopen", "sửa mã").status_code == 200
+    state = world["db"].query(CaseStageState).filter_by(case_id=c1.id, stage_key="normalization").one()
+    world["db"].refresh(state)
+    assert state.status == "in_progress"
+    assert state.assigned_user_id == admin.id
+    assert state.rework_count == 0
 
-    def scan_work(user):
+
+def test_stage_assignment_endpoint_is_gone(world):
+    _configure(world)
+    c1 = world["cases"][0]
+    url = f"/api/projects/{world['project'].id}/workflow/cases/{c1.id}/stages/normalization/assignee"
+    response = world["client"].put(url, json={"user_id": world["admin"].id}, headers=world["headers"](world["admin"]))
+    assert response.status_code in (404, 405)
+
+
+def test_my_work_is_empty_for_non_reviewers(world):
+    _configure(world, enabled=ALL_STAGES)
+    project_id = world["project"].id
+    for user in (world["scanner"], world["admin"], world["outsider"]):
         data = world["client"].get(
             f"/api/projects/{project_id}/workflow/my-work", headers=world["headers"](user)
         ).json()["data"]
-        return {(item["case_id"], item["status"]) for item in data if item["stage_key"] == "prep"}
-
-    assert _transition(world, scanner, c1, "prep", "start").status_code == 200
-    assert (c1.id, "in_progress") in scan_work(scanner)
-    assert (c1.id, "in_progress") not in scan_work(qc), "Hộp đang do người khác làm thì không hiện"
-
-    state = world["db"].query(CaseStageState).filter_by(case_id=c1.id, stage_key="prep").one()
-    state.assigned_user_id = None
-    world["db"].commit()
-    assert (c1.id, "in_progress") in scan_work(scanner)
-    assert (c1.id, "in_progress") in scan_work(qc)
-    assert _transition(world, qc, c1, "prep", "complete").status_code == 200
-
-def test_admin_assignment_requires_stage_membership(world):
-    _configure(world)
-    c1 = world["cases"][0]
-    url = f"/api/projects/{world['project'].id}/workflow/cases/{c1.id}/stages/prep/assignee"
-    admin_headers = world["headers"](world["admin"])
-    assert world["client"].put(url, json={"user_id": world["qc"].id}, headers=admin_headers).status_code == 400
-    assert world["client"].put(url, json={"user_id": world["scanner"].id}, headers=admin_headers).status_code == 200
-    # another member cannot complete a case assigned to someone else
-    _transition(world, world["scanner"], c1, "prep", "start")
-    assert _transition(world, world["scanner"], c1, "prep", "complete").status_code == 200
+        assert data == []
 
 
 def test_entry_stages_are_derived_from_submissions(world):
@@ -343,7 +257,7 @@ def test_entry_stages_are_derived_from_submissions(world):
     ))
     db.commit()
 
-    _configure(world, enabled=["data_entry", "entry_qc"], members={})
+    _configure(world, enabled=["data_entry", "entry_qc"])
 
     def overview():
         data = world["client"].get(
@@ -382,33 +296,6 @@ def test_catalog_and_unknown_project(world):
         "/api/projects/9999/workflow", headers=world["headers"](world["admin"])
     )
     assert missing.status_code == 404
-
-
-def test_admin_is_also_bound_by_no_self_review(world):
-    """BR-04: an admin who scanned a case cannot pass its scan check either."""
-    _configure(world)
-    c1 = world["cases"][0]
-    admin = world["admin"]
-    assert _transition(world, admin, c1, "prep", "start").status_code == 200
-    assert _transition(world, admin, c1, "prep", "complete").status_code == 200
-    blocked = _transition(world, admin, c1, "prep_qc", "start")
-    assert blocked.status_code == 403
-    # a different person can check it
-    assert _transition(world, world["qc"], c1, "prep_qc", "start").status_code == 200
-
-
-def test_admin_start_keeps_existing_assignee(world):
-    _configure(world)
-    c1 = world["cases"][0]
-    url = f"/api/projects/{world['project'].id}/workflow/cases/{c1.id}/stages/prep/assignee"
-    world["client"].put(url, json={"user_id": world["scanner"].id}, headers=world["headers"](world["admin"]))
-    assert _transition(world, world["admin"], c1, "prep", "start").status_code == 200
-    cases = world["client"].get(
-        f"/api/projects/{world['project'].id}/workflow/cases",
-        headers=world["headers"](world["admin"]),
-    ).json()["data"]["items"]
-    scan = next(item for item in cases if item["case_id"] == c1.id)["stages"]["prep"]
-    assert scan["assigned_user_id"] == world["scanner"].id
 
 
 def test_entry_qc_api_validations(world):

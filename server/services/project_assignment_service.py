@@ -8,7 +8,6 @@ from server.models import CaseInputAssignment
 from server.repositories.project_assignment_repository import ProjectAssignmentRepository
 from server.repositories.workflow_repository import WorkflowRepository
 from server.services import account_policy_service as account_policy
-from server.services import workflow_engine as engine
 from server.services.arrangement_catalog_parser import is_placeholder_box_key
 from server.services.project_policy_service import get_effective_policy
 from server.services.project_workspace_service import sync_project_assets_to_documents
@@ -176,19 +175,11 @@ def list_ready_input_cases(db, *, project_id: int) -> dict:
     if not project:
         raise HTTPException(status_code=404, detail="Không tìm thấy dự án")
 
-    workflow_repo = WorkflowRepository(db)
-    stages = workflow_repo.stage_rows(project_id)
-    enabled_keys = [s.stage_key for s in stages if s.is_enabled]
-    prev_stage = engine.previous_enabled("data_entry", enabled_keys)
-    prev_stage_label = engine.get_stage(prev_stage).label if prev_stage else None
-
-    cases = repository.list_ready_input_cases(project_id, prev_stage)
+    cases = repository.list_ready_input_cases(project_id)
     eligible_users = repository.eligible_input_members(project_id)
     return {
         "project_id": project.id,
         "project_name": project.name,
-        "previous_stage_key": prev_stage,
-        "previous_stage_label": prev_stage_label,
         "cases": cases,
         "eligible_users": eligible_users,
     }
@@ -215,19 +206,6 @@ def assign_case_input(db, *, project_id: int, case_id: int, user_id: int, actor_
         raise HTTPException(status_code=409, detail="Hộp chưa có PDF không thể giao nhập liệu")
 
     workflow_repo = WorkflowRepository(db)
-    stages = workflow_repo.stage_rows(project_id)
-    enabled_keys = [s.stage_key for s in stages if s.is_enabled]
-    if enabled_keys:
-        prev_stage = engine.previous_enabled("data_entry", enabled_keys)
-        if prev_stage is not None:
-            prev_state = workflow_repo.get_state(case_row.id, prev_stage)
-            if not prev_state or prev_state.status != engine.DONE:
-                stage_def = engine.get_stage(prev_stage)
-                raise HTTPException(
-                    status_code=409,
-                    detail=f"Bước liền trước ({stage_def.label}) chưa hoàn tất",
-                )
-
     user = workflow_repo.users_by_ids([user_id]).get(user_id)
     if not user:
         raise HTTPException(status_code=404, detail="Không tìm thấy người dùng")

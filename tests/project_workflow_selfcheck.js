@@ -14,7 +14,10 @@ assert.match(html, /src="js\/project_workflow\.js\?v=[\d.]+"/, 'admin.html must 
 assert.match(html, /id="projectWorkflowModal"/);
 assert.match(management, /openProjectWorkflow\(project\.id\)/, 'Project actions must expose the workflow panel.');
 // BA 3.3: stage member pickers follow each stage's allowed roles (admins included).
-assert.match(source, /stage\.allowed_roles/, 'Member pickers must respect stage.allowed_roles.');
+// T8: không còn chọn thành viên bước (Chuẩn hóa, Bàn giao chỉ Admin), cấu hình không gửi members.
+assert.doesNotMatch(source, /workflow-member/, 'Stage member pickers were removed in T8.');
+assert.doesNotMatch(source, /members\}/, 'Saving the workflow must not send members.');
+assert.match(source, /Chỉ Admin thực hiện bước này\./);
 // Lát T2: bỏ Nộp S và Check scan khỏi trang Admin.
 assert.doesNotMatch(html, /js\/project_scan_submit\.js|id="scanSubmitModal"/, 'admin.html không còn Nộp S');
 assert.doesNotMatch(source, /openScanSubmit|openScanMatch|scanSubmitCanSubmit/, 'Bảng quy trình không còn nút Nộp S/Xem so khớp');
@@ -35,7 +38,7 @@ assert.deepEqual(labels(work, { status: 'pending', available: true }), ['start']
 assert.deepEqual(labels(work, { status: 'pending', available: false }), [], 'Blocked stages offer no action.');
 assert.deepEqual(labels(work, { status: 'rejected', available: true }), ['start']);
 assert.deepEqual(labels(work, { status: 'in_progress', available: true }), ['complete']);
-assert.deepEqual(labels(qc, { status: 'in_progress', available: true }), ['complete', 'reject']);
+assert.deepEqual(labels(qc, { status: 'in_progress', available: true }), ['complete'], 'Reject was removed in T8.');
 assert.deepEqual(labels(work, { status: 'done', available: true }), ['reopen']);
 assert.deepEqual(labels(derived, { status: 'pending', available: true }), [], 'Derived stages are never moved by hand.');
 

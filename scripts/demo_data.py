@@ -171,7 +171,7 @@ def seed(root: Path, password: str) -> dict:
         db.commit()
         workflow.configure_workflow(
             db, project_id=project.id, enabled_stage_keys=list(workflow.engine.STAGES_BY_KEY),
-            members={}, actor_user_id=admin.id,
+            actor_user_id=admin.id,
         )
         return project
 

@@ -6,7 +6,6 @@ from server.models import (
     CaseStageEvent,
     CaseStageState,
     ProjectStage,
-    ProjectStageMember,
 )
 from server.repositories.workflow_repository import WorkflowRepository
 from server.services import account_policy_service as account_policy
@@ -74,17 +73,13 @@ def get_workflow_config(db, *, project_id):
     repository = WorkflowRepository(db)
     _project_or_404(repository, project_id)
     rows = {row.stage_key: row for row in repository.stage_rows(project_id)}
-    members = {}
-    for member in repository.stage_member_rows(project_id):
-        if member.is_active:
-            members.setdefault(member.stage_key, []).append(member.user_id)
     stages = []
     for stage in engine.STAGE_CATALOG:
         row = rows.get(stage.key)
-        if stage.member_role:
-            member_ids = repository.legacy_member_ids(project_id, stage.member_role)
-        else:
-            member_ids = sorted(members.get(stage.key, []))
+        # Nhập liệu/Check nhập lấy người từ "Quản lý nhân sự" của dự án; Chuẩn hóa, Bàn giao chỉ Admin (T8).
+        member_ids = (
+            repository.legacy_member_ids(project_id, stage.member_role) if stage.member_role else []
+        )
         stages.append({
             "key": stage.key,
             "label": stage.label,
@@ -118,39 +113,10 @@ def _validate_enabled(enabled_keys):
     return keys
 
 
-def _validate_members(repository, enabled, members):
-    cleaned = {}
-    for stage_key, user_ids in (members or {}).items():
-        stage = _stage(stage_key)
-        if stage.member_role:
-            continue  # input/reviewer pools are managed on the project itself
-        if stage_key not in enabled:
-            continue
-        cleaned[stage_key] = sorted({int(user_id) for user_id in user_ids or []})
-    users = repository.users_by_ids({uid for ids in cleaned.values() for uid in ids})
-    for stage_key, ids in cleaned.items():
-        stage = engine.STAGES_BY_KEY[stage_key]
-        for user_id in ids:
-            user = users.get(user_id)
-            if user is None:
-                raise HTTPException(status_code=400, detail=f"Không tìm thấy người dùng: {user_id}")
-            # FR-AUT-03: "staff" means Hành chính only, so CTV is excluded here.
-            if account_policy.account_type_of(user) not in stage.allowed_roles:
-                raise HTTPException(
-                    status_code=400,
-                    detail=(
-                        f"Bước '{stage.label}' chỉ dành cho: "
-                        f"{account_policy.role_labels(stage.allowed_roles)}"
-                    ),
-                )
-    return cleaned
-
-
-def configure_workflow(db, *, project_id, enabled_stage_keys, members, actor_user_id):
+def configure_workflow(db, *, project_id, enabled_stage_keys, actor_user_id):
     repository = WorkflowRepository(db)
     _project_or_404(repository, project_id)
     enabled = _validate_enabled(enabled_stage_keys)
-    cleaned_members = _validate_members(repository, enabled, members)
 
     existing_rows = {row.stage_key: row for row in repository.stage_rows(project_id)}
     try:
@@ -167,24 +133,6 @@ def configure_workflow(db, *, project_id, enabled_stage_keys, members, actor_use
             else:
                 row.is_enabled = is_enabled
                 row.position = position
-
-        member_rows = {
-            (row.stage_key, row.user_id): row
-            for row in repository.stage_member_rows(project_id)
-        }
-        wanted = {
-            (stage_key, user_id)
-            for stage_key, user_ids in cleaned_members.items()
-            for user_id in user_ids
-        }
-        for key, row in member_rows.items():
-            row.is_active = key in wanted
-        for stage_key, user_id in sorted(wanted - set(member_rows)):
-            repository.add_stage_member(ProjectStageMember(
-                project_id=project_id,
-                user_id=user_id,
-                stage_key=stage_key,
-            ))
 
         db.commit()
     except Exception:
@@ -368,14 +316,10 @@ def list_case_events(db, *, project_id, case_id):
 
 
 # --------------------------------------------------------------------- transitions
-def _require_stage_worker(repository, project_id, actor, stage_key):
-    if actor.get("role") == "admin":
-        return
-    if not repository.user_is_stage_member(project_id, actor["id"], stage_key):
-        raise HTTPException(
-            status_code=403,
-            detail="Bạn không được phân quyền cho bước này trong dự án",
-        )
+def _require_admin(actor):
+    # Bước chuyển tay chỉ còn Chuẩn hóa, Bàn giao: chỉ Admin (T8 bỏ thành viên bước).
+    if actor.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Chỉ quản trị viên được chuyển bước này")
 
 
 def _current_statuses(repository, project_id, case_id, enabled):
@@ -407,14 +351,10 @@ def transition_case_stage(db, *, project_id, case_id, stage_key, action, actor, 
     if not case:
         raise HTTPException(status_code=404, detail="Không tìm thấy hồ sơ")
     enabled = engine.ordered_enabled(_enabled_keys(repository, project_id))
-    is_admin = actor.get("role") == "admin"
 
     try:
         _stage(stage_key)
-        if action == engine.REOPEN and not is_admin:
-            raise HTTPException(status_code=403, detail="Chỉ quản trị viên được mở lại bước")
-        if action != engine.REOPEN and stage_key in enabled:
-            _require_stage_worker(repository, project_id, actor, stage_key)
+        _require_admin(actor)
 
         if action == engine.START and engine.previous_enabled(stage_key, enabled) == "entry_qc":
             gate = check_entry_qc_gate(db, project_id, case_id)
@@ -429,27 +369,7 @@ def transition_case_stage(db, *, project_id, case_id, stage_key, action, actor, 
         changes = engine.apply_action(
             stage_key, action, statuses, enabled, reason=reason
         )
-        stage = engine.STAGES_BY_KEY[stage_key]
         now = get_utc_now()
-
-        # BR-04: nobody checks their own work, administrators included.
-        if stage.kind == "qc" and action in (
-            engine.START, engine.COMPLETE, engine.REJECT
-        ):
-            reviewed_state = stored.get(stage.reviews)
-            if reviewed_state is not None and reviewed_state.assigned_user_id == actor["id"]:
-                raise HTTPException(
-                    status_code=403,
-                    detail="Người thực hiện không được tự kiểm tra hồ sơ của mình",
-                )
-        own_state = stored.get(stage_key)
-        if (
-            not is_admin
-            and action in (engine.COMPLETE, engine.REJECT)
-            and own_state is not None
-            and own_state.assigned_user_id not in (None, actor["id"])
-        ):
-            raise HTTPException(status_code=403, detail="Hồ sơ đang được người khác xử lý")
 
         for key, new_status in changes.items():
             state = stored.get(key)
@@ -466,21 +386,16 @@ def transition_case_stage(db, *, project_id, case_id, stage_key, action, actor, 
             if new_status == engine.IN_PROGRESS:
                 state.started_at = state.started_at or now
                 state.completed_at = None
-                # A worker claims the case; an admin keeps an existing assignee.
-                if key == stage_key and action == engine.START and (
-                    not is_admin or state.assigned_user_id is None
-                ):
+                # The admin who starts a case becomes its assignee unless one is already set.
+                if key == stage_key and action == engine.START and state.assigned_user_id is None:
                     state.assigned_user_id = actor["id"]
             elif new_status == engine.DONE:
                 state.completed_at = now
-            elif new_status == engine.REJECTED:
-                state.rework_count = (state.rework_count or 0) + 1
-                state.completed_at = None
             repository.add_event(CaseStageEvent(
                 project_id=project_id,
                 case_id=case_id,
                 stage_key=key,
-                action=action if key == stage_key else "returned",
+                action=action,
                 from_status=old_status,
                 to_status=new_status,
                 actor_user_id=actor["id"],
@@ -501,60 +416,16 @@ def transition_case_stage(db, *, project_id, case_id, stage_key, action, actor, 
     }
 
 
-def assign_case_stage(db, *, project_id, case_id, stage_key, user_id, actor):
-    repository = WorkflowRepository(db)
-    _project_or_404(repository, project_id)
-    if not repository.get_case(project_id, case_id):
-        raise HTTPException(status_code=404, detail="Không tìm thấy hồ sơ")
-    stage = _stage(stage_key)
-    enabled = _enabled_keys(repository, project_id)
-    if stage_key not in enabled:
-        raise HTTPException(status_code=409, detail="Bước chưa được bật cho dự án")
-    if stage.derived:
-        raise HTTPException(
-            status_code=409,
-            detail="Bước nhập liệu/kiểm tra phân công theo hồ sơ trong tab Dự án",
-        )
-    if user_id is not None and not repository.user_is_stage_member(project_id, user_id, stage_key):
-        raise HTTPException(status_code=400, detail="Người dùng chưa thuộc nhóm thực hiện bước này")
-    try:
-        state = repository.get_state(case_id, stage_key, lock=True)
-        previous = state.assigned_user_id if state else None
-        if state is None:
-            state = repository.add_state(CaseStageState(
-                project_id=project_id, case_id=case_id, stage_key=stage_key,
-                status=engine.PENDING,
-            ))
-        state.assigned_user_id = user_id
-        repository.add_event(CaseStageEvent(
-            project_id=project_id,
-            case_id=case_id,
-            stage_key=stage_key,
-            action="assign",
-            from_status=state.status,
-            to_status=state.status,
-            actor_user_id=actor["id"],
-            reason=f"{previous or '-'} -> {user_id or '-'}",
-        ))
-        db.commit()
-    except Exception:
-        db.rollback()
-        raise
-    return {"case_id": case_id, "stage_key": stage_key, "assigned_user_id": user_id}
-
-
 def list_my_work(db, *, project_id, user):
-    """Cases a stage member can act on now (claimable or already theirs)."""
+    """Hộp người kiểm tra cần xử lý ở Check nhập (đã nhập xong, cổng Check nhập đang chặn).
+
+    Từ T8 chỉ còn mục entry_qc: Chuẩn hóa, Bàn giao chỉ Admin làm ở admin.html.
+    """
     repository = WorkflowRepository(db)
     _project_or_404(repository, project_id)
     enabled = engine.ordered_enabled(_enabled_keys(repository, project_id))
-    stage_keys = [
-        key for key in enabled
-        if not engine.STAGES_BY_KEY[key].derived
-        and repository.user_is_stage_member(project_id, user["id"], key)
-    ]
     is_reviewer = "entry_qc" in enabled and repository.user_has_legacy_role(project_id, user["id"], "reviewer")
-    if not stage_keys and not is_reviewer:
+    if not is_reviewer:
         return []
     cases = repository.list_cases(project_id)
     matrix = _status_matrix(repository, project_id, enabled, cases)
@@ -562,27 +433,7 @@ def list_my_work(db, *, project_id, user):
     for case in cases:
         row = matrix[case.id]
         statuses = {key: value["status"] for key, value in row.items()}
-        for key in stage_keys:
-            cell = row[key]
-            mine = cell["assigned_user_id"] == user["id"]
-            claimable = (
-                cell["status"] in (engine.PENDING, engine.REJECTED)
-                and cell["assigned_user_id"] in (None, user["id"])
-                and engine.is_available(key, statuses, enabled)
-            )
-            # Đang làm mà chưa có người phụ trách (assigned_user_id = NULL): thành viên bước
-            # vẫn hoàn tất được, nên phải thấy.
-            unassigned = cell["assigned_user_id"] is None
-            if claimable or (cell["status"] == engine.IN_PROGRESS and (mine or unassigned)):
-                items.append({
-                    "case_id": case.id,
-                    "case_key": case.case_key,
-                    "display_name": case.display_name,
-                    "stage_key": key,
-                    "status": cell["status"],
-                })
-        
-        if is_reviewer and statuses.get("data_entry") == engine.DONE:
+        if statuses.get("data_entry") == engine.DONE:
             gate = check_entry_qc_gate(db, project_id, case.id)
             if gate.get("blocked"):
                 items.append({
