@@ -21,10 +21,9 @@ from server.services.template_cache_service import (
     template_file_version,
 )
 from server.repositories import DictionaryRepository, TemplateRepository
+from server.utils.template_storage import template_file_path, template_storage_dir
 
 router = APIRouter(prefix="/api/templates", tags=["templates"])
-TEMPLATES_DIR = "templates"
-os.makedirs(TEMPLATES_DIR, exist_ok=True)
 
 @router.post("")
 def upload_template(file: UploadFile = File(...), current_user: dict = Depends(get_admin_user), db: Session = Depends(get_db)):
@@ -32,7 +31,8 @@ def upload_template(file: UploadFile = File(...), current_user: dict = Depends(g
     if os.path.splitext(filename)[1].lower() not in {".xlsx", ".xlsm"}:
         raise HTTPException(status_code=400, detail="Chỉ hỗ trợ file Excel .xlsx hoặc .xlsm")
 
-    file_path = os.path.join(TEMPLATES_DIR, filename)
+    os.makedirs(template_storage_dir(), exist_ok=True)
+    file_path = template_file_path(filename)
     staging_path = f"{file_path}.{uuid.uuid4().hex}.upload"
     backup_path = None
     installed = False
@@ -93,7 +93,7 @@ async def get_template_schema(template_id: int, db: Session = Depends(get_db)):
     if not template:
         raise HTTPException(status_code=404, detail="Template not found")
     
-    file_path = os.path.join(TEMPLATES_DIR, template.filename)
+    file_path = template_file_path(template.filename)
     file_version = template_file_version(file_path)
     
     import json
@@ -135,7 +135,7 @@ async def get_template_maxa_mapping(template_id: int, db: Session = Depends(get_
     template = TemplateRepository(db).get(template_id)
     if not template:
         raise HTTPException(status_code=404, detail="Template not found")
-    file_path = os.path.join(TEMPLATES_DIR, template.filename)
+    file_path = template_file_path(template.filename)
     file_version = template_file_version(file_path)
     mapping = await run_in_threadpool(
         template_artifact_cache.get_or_compute,
@@ -151,7 +151,7 @@ async def get_template_don_vi_do_mapping(template_id: int, db: Session = Depends
     template = TemplateRepository(db).get(template_id)
     if not template:
         raise HTTPException(status_code=404, detail="Template not found")
-    file_path = os.path.join(TEMPLATES_DIR, template.filename)
+    file_path = template_file_path(template.filename)
     file_version = template_file_version(file_path)
     mapping = await run_in_threadpool(
         template_artifact_cache.get_or_compute,

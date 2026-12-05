@@ -261,7 +261,7 @@ def test_export_copies_template_cell_styles_to_every_output_row(tmp_path):
 
 
 def test_upload_template_accepts_xlsm_case_insensitively(monkeypatch, tmp_path):
-    monkeypatch.setattr(templates, 'TEMPLATES_DIR', str(tmp_path))
+    monkeypatch.setenv('TEMPLATE_STORAGE_PATH', str(tmp_path))
     db = MagicMock()
     db.query.return_value.filter.return_value.first.return_value = None
     workbook_bytes = BytesIO()
@@ -278,7 +278,7 @@ def test_upload_template_accepts_xlsm_case_insensitively(monkeypatch, tmp_path):
 
 
 def test_upload_template_rejects_disguised_excel_file(tmp_path, monkeypatch):
-    monkeypatch.setattr(templates, 'TEMPLATES_DIR', str(tmp_path))
+    monkeypatch.setenv('TEMPLATE_STORAGE_PATH', str(tmp_path))
     upload = UploadFile(filename='fake.xlsx', file=BytesIO(b'<script>alert(1)</script>'))
 
     with pytest.raises(HTTPException, match='File Excel không hợp lệ') as error:
@@ -289,7 +289,7 @@ def test_upload_template_rejects_disguised_excel_file(tmp_path, monkeypatch):
 
 
 def test_upload_template_rejects_non_excel_file(tmp_path, monkeypatch):
-    monkeypatch.setattr(templates, 'TEMPLATES_DIR', str(tmp_path))
+    monkeypatch.setenv('TEMPLATE_STORAGE_PATH', str(tmp_path))
     upload = UploadFile(filename='not-excel.pdf', file=BytesIO(b'not-excel'))
 
     with pytest.raises(HTTPException, match='Chỉ hỗ trợ file Excel') as error:

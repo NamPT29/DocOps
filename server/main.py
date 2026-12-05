@@ -72,6 +72,7 @@ def run_startup_maintenance() -> None:
 
 from server.database import SessionLocal, engine
 from server.models import Template
+from server.utils.template_storage import template_file_path
 from server.routers.auth import init_admin
 from server.host_setup import HOST_CONFIG_PATH_ENV, consume_initial_admin_password
 
@@ -81,7 +82,7 @@ def seed_default_template():
     try:
         if not db.query(Template).first():
             # If templates dir has our default file
-            if os.path.exists(os.path.join("templates", "Excel_FormMau_v5_04082026.xlsx")):
+            if os.path.exists(template_file_path("Excel_FormMau_v5_04082026.xlsx")):
                 t = Template(name="Giấy chứng nhận QSDĐ (Mẫu 1)", filename="Excel_FormMau_v5_04082026.xlsx")
                 db.add(t)
                 db.commit()

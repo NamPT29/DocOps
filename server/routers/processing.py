@@ -8,6 +8,7 @@ from server.services.excel_service import get_ma_xa_mapping, get_don_vi_do_mappi
 from server.services.address_service import process_address
 from server.routers.auth import get_current_user
 from server.repositories import TemplateRepository
+from server.utils.template_storage import template_file_path
 from server.services.template_cache_service import (
     template_artifact_cache,
     template_file_version,
@@ -31,7 +32,7 @@ def get_mappings(template_id: int, db: Session):
     if not template:
         raise HTTPException(status_code=404, detail="Template not found")
         
-    file_path = os.path.join("templates", template.filename)
+    file_path = template_file_path(template.filename)
     if not os.path.exists(file_path):
         raise HTTPException(status_code=404, detail="Template file not found")
 

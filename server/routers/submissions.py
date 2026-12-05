@@ -50,6 +50,7 @@ from server.services.export_job_service import (
 )
 from server.services.api_rate_limit_service import enforce_heavy_api_rate_limit
 from server.services.submission_quality_service import SubmissionQualityService
+from server.utils.template_storage import template_file_path
 from server.utils.folder_utils import (
     NO_FOLDER_SENTINEL,
     normalize_folder_path,
@@ -1111,7 +1112,7 @@ def api_export(
         if not template:
             raise HTTPException(status_code=404, detail="Không tìm thấy template mẫu.")
             
-        template_file_path = os.path.join("templates", template.filename)
+        template_file_path = template_file_path(template.filename)
         template_extension = os.path.splitext(template.filename)[1].lower()
         if template_extension not in {".xlsx", ".xlsm"}:
             raise HTTPException(status_code=400, detail="Định dạng file mẫu không được hỗ trợ.")
