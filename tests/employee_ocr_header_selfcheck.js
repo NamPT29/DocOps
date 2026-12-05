@@ -11,7 +11,7 @@ const renderer = fs.readFileSync('frontend/js/form_renderer.js', 'utf8');
 assert.match(html, /id="ocrHeaderButton"/);
 assert.match(html, /id="ocrHeaderImageButton"/);
 assert.match(html, /id="ocrHeaderStatus"[^>]*role="status"/);
-assert.match(html, /js\/employee_ocr\.js\?v=4"/);
+assert.match(html, /js\/employee_ocr\.js\?v=5"/);
 assert.match(renderer, /input\.dataset\.fieldLabel = field\.label;/);
 assert.doesNotMatch(source, /innerHTML/);
 

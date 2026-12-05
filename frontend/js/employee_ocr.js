@@ -9,7 +9,11 @@
  *   DocOps server reads the top of page 1 of a PDF it already stores
  *   (POST /api/files/{uuid}/ocr: text layer first, Tesseract vie otherwise)
  *   and returns only the extracted fields. Nothing leaves the internal server.
- * Both only fill empty inputs; a value typed by a person is never overwritten.
+ * - "Gợi ý cả hồ sơ": the same server OCR for every PDF not yet entered in the
+ *   open dossier folder, one request at a time. Results wait in the queue
+ *   (file.header_ocr, kept in localStorage) and fill the form only when that PDF
+ *   is opened; nothing is saved until the person checks and clicks Lưu nháp.
+ * All only fill empty inputs; a value typed by a person is never overwritten.
  */
 (function (root) {
     'use strict';
@@ -34,6 +38,8 @@
         hydrated: false,
         lastRenderedAt: 0,
         selectionRevision: 0,
+        dossierRunning: false,
+        dossierStop: false,
     };
 
     class OcrPauseError extends Error {
@@ -475,6 +481,159 @@
         subject: ['trích yếu', 'trích yếu nội dung', 'trích yếu nội dung văn bản'],
     };
 
+    // Điền các ô có nhãn khớp từ kết quả OCR đầu trang. Chỉ điền ô trống; "Gợi ý lại từ ảnh" (overwriteOwn)
+    // được thay ô do chính OCR vừa điền cho PDF này. Ô viền vàng, có điểm OCR, gõ vào là bỏ viền.
+    function fillHeaderFields(form, file, data, overwriteOwn) {
+        const { fields, field_confidence: scores } = data || {};
+        const suggested = [];
+        const keys = new Map();
+        form?.querySelectorAll('[data-field-label]').forEach(input => {
+            const label = input.dataset.fieldLabel.replace(/^\s*\d+\s*[-–.:]\s*/, '').trim().toLowerCase().normalize('NFC');
+            const key = Object.keys(headerLabels).find(field => headerLabels[field].includes(label));
+            if (key && !keys.has(key)) keys.set(key, input);
+        });
+        for (const [key, input] of keys) {
+            if (!fields?.[key] || input.readOnly || input.disabled) continue;
+            if (input.value.trim() && !(overwriteOwn && input.dataset.headerOcr === file.uuid)) continue;
+            input.value = fields[key];
+            input.classList.add('border-warning');
+            const score = scores?.[key];
+            input.title = Number.isFinite(score) ? `Điểm OCR ${score}/100 · Cần xác nhận` : 'Gợi ý OCR · Cần xác nhận';
+            input.addEventListener('input', () => {
+                delete input.dataset.headerOcr;
+                input.classList.remove('border-warning');
+                input.removeAttribute('title');
+            }, { once: true });
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+            input.dataset.headerOcr = file.uuid;
+            suggested.push(input);
+        }
+        return suggested;
+    }
+
+    function revealSuggested(suggested) {
+        const first = suggested[0];
+        const section = first.closest('.category-content');
+        if (section?.classList.contains('d-none')) {
+            section.previousElementSibling?.firstElementChild?.click();
+        }
+        first.scrollIntoView({ block: 'nearest' });
+        if (typeof saveFormDraft === 'function') saveFormDraft();
+    }
+
+    function headerSource(method) {
+        return method === 'tesseract' ? 'Tesseract tiếng Việt' : 'lớp chữ PDF';
+    }
+
+    function fileEntered(file) {
+        return typeof isQueueFileCompleted === 'function' ? isQueueFileCompleted(file) : file?.completed === true;
+    }
+
+    // Gợi ý đã quét trước (nút "Gợi ý cả hồ sơ") cho PDF vừa mở: điền một lần, không lưu thay người nhập.
+    function applyHeaderSuggestion(file) {
+        const saved = file?.header_ocr;
+        if (!saved || saved.applied || saved.uuid !== file.uuid || file !== selectedFile() || !canRun()) return false;
+        if (fileEntered(file)) return false;
+        const form = el('dataForm');
+        if (!form?.querySelector('[data-field-label]')) return false;
+        const suggested = fillHeaderFields(form, file, saved, false);
+        saved.applied = true;
+        safeSaveQueue();
+        renderQueue(true);
+        if (!suggested.length) return false;
+        revealSuggested(suggested);
+        setHeaderStatus('Đã điền ' + suggested.length + ' ô từ gợi ý cả hồ sơ (' + headerSource(saved.method) + '). Kiểm tra các ô viền vàng trước khi lưu.', 'success');
+        return true;
+    }
+
+    function dossierFiles() {
+        const current = selectedFile();
+        const folderOf = file => (typeof getQueueFolderKey === 'function' ? getQueueFolderKey(file) : null);
+        const key = (current && !current.temporary_view && folderOf(current))
+            || (typeof activeQueueFolderKey !== 'undefined' ? activeQueueFolderKey : null);
+        if (!key || typeof uploadedFilesQueue === 'undefined') return null;
+        return uploadedFilesQueue.filter(file => file && file.uuid && file.temporary_view !== true && folderOf(file) === key);
+    }
+
+    function setDossierRunning(running) {
+        state.dossierRunning = running;
+        const dossier = el('ocrDossierButton');
+        if (dossier) dossier.textContent = running ? 'Dừng quét' : 'Gợi ý cả hồ sơ';
+        const button = el('ocrHeaderButton');
+        const retry = el('ocrHeaderImageButton');
+        if (button) button.disabled = running;
+        if (retry) retry.disabled = running;
+    }
+
+    // Quét lần lượt mọi PDF chưa nhập, chưa có gợi ý trong thư mục hồ sơ đang mở (mỗi lần một PDF:
+    // máy chủ chỉ chạy một lượt OCR một lúc). Bấm lại khi đang quét: dừng sau PDF đang đọc.
+    async function recognizeDossier() {
+        if (state.dossierRunning) {
+            state.dossierStop = true;
+            setHeaderStatus('Sẽ dừng sau PDF đang quét…', 'warning');
+            return;
+        }
+        const button = el('ocrHeaderButton');
+        if (!canRun() || button?.disabled) return;
+        const files = dossierFiles();
+        if (!files) {
+            setHeaderStatus('Mở một thư mục hồ sơ trước khi gợi ý cả hồ sơ.', 'warning');
+            return;
+        }
+        const pending = files.filter(file => !fileEntered(file) && file.header_ocr?.uuid !== file.uuid);
+        if (!pending.length) {
+            setHeaderStatus('Mọi PDF trong hồ sơ đã nhập hoặc đã có gợi ý.', 'muted');
+            return;
+        }
+        state.dossierStop = false;
+        setDossierRunning(true);
+        let done = 0;
+        const failed = [];
+        let stoppedBy = '';
+        try {
+            for (let index = 0; index < pending.length; index += 1) {
+                if (state.dossierStop) { stoppedBy = 'user'; break; }
+                const file = pending[index];
+                setHeaderStatus(`Đang quét ${index + 1}/${pending.length}: ${fileLabel(file)}…`, 'primary');
+                let response;
+                let result;
+                try {
+                    response = await authFetch('/api/files/' + encodeURIComponent(file.uuid) + '/ocr?from_image=false', { method: 'POST' });
+                    if (!response) { stoppedBy = 'auth'; break; }
+                    result = await response.json();
+                } catch (error) {
+                    failed.push(`${fileLabel(file)} (${error.message || 'lỗi mạng'})`);
+                    continue;
+                }
+                if (!response.ok) {
+                    const detail = formatApiErrorDetail(result?.detail || result?.message);
+                    if (response.status === 429 || response.status === 503) {
+                        stoppedBy = detail || 'Máy chủ tạm không nhận dạng được.';
+                        break;
+                    }
+                    failed.push(`${fileLabel(file)} (${detail})`);
+                    continue;
+                }
+                const { fields, method, field_confidence: scores } = result.data;
+                file.header_ocr = { uuid: file.uuid, fields, method, field_confidence: scores || {}, applied: false };
+                done += 1;
+                safeSaveQueue();
+                renderQueue(true);
+                applyHeaderSuggestion(file);
+            }
+        } finally {
+            setDossierRunning(false);
+            state.dossierStop = false;
+        }
+        const parts = [`Đã quét ${done}/${pending.length} PDF.`];
+        if (done) parts.push('Mở từng PDF (có bóng đèn), kiểm ô viền vàng rồi Lưu nháp.');
+        if (failed.length) parts.push('Không đọc được: ' + failed.join('; ') + '.');
+        if (stoppedBy === 'user') parts.push('Đã dừng theo yêu cầu.');
+        else if (stoppedBy && stoppedBy !== 'auth') parts.push('Dừng: ' + stoppedBy);
+        const cleanFinish = !failed.length && !stoppedBy;
+        setHeaderStatus(parts.join(' '), cleanFinish ? 'success' : (done ? 'warning' : 'danger'));
+    }
+
     async function recognizeHeader(fromImage) {
         const button = el('ocrHeaderButton');
         const retry = el('ocrHeaderImageButton');
@@ -502,43 +661,13 @@
                 setHeaderStatus('PDF đang mở đã thay đổi. Hãy nhận dạng lại.', 'warning');
                 return;
             }
-            const { fields, method, field_confidence: scores } = result.data;
-            const suggested = [];
-            const keys = new Map();
-            form?.querySelectorAll('[data-field-label]').forEach(input => {
-                const label = input.dataset.fieldLabel.replace(/^\s*\d+\s*[-–.:]\s*/, '').trim().toLowerCase().normalize('NFC');
-                const key = Object.keys(headerLabels).find(field => headerLabels[field].includes(label));
-                if (key && !keys.has(key)) keys.set(key, input);
-            });
-            for (const [key, input] of keys) {
-                if (!fields[key] || input.readOnly || input.disabled) continue;
-                if (input.value.trim() && !(fromImage && input.dataset.headerOcr === file.uuid)) continue;
-                input.value = fields[key];
-                input.classList.add('border-warning');
-                const score = scores?.[key];
-                input.title = Number.isFinite(score) ? `Điểm OCR ${score}/100 · Cần xác nhận` : 'Gợi ý OCR · Cần xác nhận';
-                input.addEventListener('input', () => {
-                    delete input.dataset.headerOcr;
-                    input.classList.remove('border-warning');
-                    input.removeAttribute('title');
-                }, { once: true });
-                input.dispatchEvent(new Event('change', { bubbles: true }));
-                input.dataset.headerOcr = file.uuid;
-                suggested.push(input);
-            }
+            const suggested = fillHeaderFields(form, file, result.data, fromImage);
             if (!suggested.length) {
                 setHeaderStatus('Không có ô phù hợp để điền. Kiểm tra biểu mẫu hoặc thử nhận dạng từ ảnh.', 'warning');
                 return;
             }
-            const first = suggested[0];
-            const section = first.closest('.category-content');
-            if (section?.classList.contains('d-none')) {
-                section.previousElementSibling?.firstElementChild?.click();
-            }
-            first.scrollIntoView({ block: 'nearest' });
-            if (typeof saveFormDraft === 'function') saveFormDraft();
-            const source = method === 'tesseract' ? 'Tesseract tiếng Việt' : 'lớp chữ PDF';
-            setHeaderStatus('Đã điền ' + suggested.length + ' ô từ ' + source + '. Kiểm tra các ô viền vàng trước khi lưu.', 'success');
+            revealSuggested(suggested);
+            setHeaderStatus('Đã điền ' + suggested.length + ' ô từ ' + headerSource(result.data.method) + '. Kiểm tra các ô viền vàng trước khi lưu.', 'success');
         } catch (error) {
             setHeaderStatus(error.message || 'Không thể nhận dạng đầu trang.', 'danger');
         } finally {
@@ -603,8 +732,8 @@
         let changed = false;
         uploadedFilesQueue.forEach(file => {
             const old = storedById.get(String(file.uuid || file.url || ''));
-            if (!old || (!old.ocr_status && !old.ocr_fields)) return;
-            ['ocr_status', 'ocr_progress', 'ocr_message', 'ocr_fields', 'ocr_applied_fields'].forEach(key => {
+            if (!old || (!old.ocr_status && !old.ocr_fields && !old.header_ocr)) return;
+            ['ocr_status', 'ocr_progress', 'ocr_message', 'ocr_fields', 'ocr_applied_fields', 'header_ocr'].forEach(key => {
                 if (old[key] !== undefined) {
                     file[key] = old[key];
                     changed = true;
@@ -793,7 +922,17 @@
     }
 
     function appendStatus(button, file) {
-        if (!button || !file || !file.ocr_status) return;
+        if (!button || !file) return;
+        const header = file.header_ocr;
+        if (header && header.uuid === file.uuid && !header.applied && !fileEntered(file)) {
+            // Biểu tượng nhỏ: cột danh sách hẹp, nhãn chữ làm tên PDF bị cắt.
+            const ready = document.createElement('i');
+            ready.className = 'fas fa-lightbulb text-warning ms-2';
+            ready.title = 'Có gợi ý: mở PDF để thấy các ô điền sẵn (viền vàng).';
+            ready.setAttribute('aria-label', 'Có gợi ý');
+            button.appendChild(ready);
+        }
+        if (!file.ocr_status) return;
         const badge = document.createElement('span');
         badge.className = 'badge ms-2 text-nowrap';
         if (file.ocr_status === 'done') {
@@ -825,6 +964,7 @@
         if (!canRun()) return;
         hydrateQueue();
         applyProposals(file);
+        applyHeaderSuggestion(file);
         setButtonState();
     }
 
@@ -832,7 +972,10 @@
         setButtonState();
         if (!canRun()) return;
         const file = selectedFile();
-        if (file) applyProposals(file);
+        if (file) {
+            applyProposals(file);
+            applyHeaderSuggestion(file);
+        }
     }
 
     function init() {
@@ -852,6 +995,11 @@
             headerButton.addEventListener('click', () => { void recognizeHeader(false); });
             headerImageButton.addEventListener('click', () => { void recognizeHeader(true); });
         }
+        const dossierButton = el('ocrDossierButton');
+        if (dossierButton) {
+            dossierButton.hidden = !canRun();
+            dossierButton.addEventListener('click', () => { void recognizeDossier(); });
+        }
         window.addEventListener('offline', () => {
             pauseForConnectivity();
         });
@@ -870,6 +1018,7 @@
         start: startQueue,
         pause: pauseQueue,
         retry: retrySelected,
+        recognizeDossier,
         state,
     });
 
