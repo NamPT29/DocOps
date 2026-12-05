@@ -10,7 +10,7 @@ const adminPage = fs.readFileSync('frontend/admin-page.js', 'utf8');
 
 const KEYS = [
     'error_threshold_percent', 'box_deadline_days',
-    'organ_code', 'file_notation', 'export_profile',
+    'organ_code', 'file_notation',
 ];
 
 assert.doesNotMatch(source, /innerHTML|insertAdjacentHTML|document\.write/, 'Render with textContent only.');
@@ -31,20 +31,19 @@ assert.match(html, /data-admin-action="save-project-policy"/);
 assert.match(html, /data-admin-action="reset-project-policy"/);
 assert.match(adminPage, /'save-project-policy': \(\) => saveProjectPolicy\(\)/);
 assert.match(adminPage, /'reset-project-policy': \(\) => resetProjectPolicyDefaults\(\)/);
+// QC-01 v0.4.2: bỏ Khối Đảng, chỉ còn chuẩn xuất Khối Nhà nước nên không còn mục chọn Chuẩn xuất.
+assert.doesNotMatch(html, /export_profile|Chuẩn xuất dữ liệu|DANG-HD40|Khối Đảng/);
+assert.doesNotMatch(source, /export_profile|SELECT/);
 assert.match(management, /label: 'Cài đặt dự án',[\s\S]*?openProjectPolicy\(project\.id\)/);
 
 function field(key) {
-    const isSelect = key === 'export_profile';
     const isText = key === 'organ_code' || key === 'file_notation';
-    const defaultOption = { textContent: 'Theo mặc định QC-01' };
     return {
         dataset: { policyKey: key },
-        tagName: isSelect ? 'SELECT' : 'INPUT',
-        type: isSelect ? 'select-one' : (isText ? 'text' : 'number'),
+        tagName: 'INPUT',
+        type: isText ? 'text' : 'number',
         value: '',
         placeholder: isText ? 'Ví dụ' : '',
-        querySelector: () => (isSelect ? defaultOption : null),
-        defaultOption,
     };
 }
 
@@ -61,13 +60,12 @@ const elements = {
 };
 const calls = [];
 const policy = {
-    qc_version: 'QC-01 v0.4',
+    qc_version: 'QC-01 v0.4.2',
     defaults: {
         error_threshold_percent: 5, box_deadline_days: 2,
-        organ_code: null, file_notation: null, export_profile: 'NN-SIP',
+        organ_code: null, file_notation: null,
     },
     overrides: Object.fromEntries(KEYS.map(key => [key, null])),
-    export_profiles: { 'NN-SIP': 'Khối Nhà nước (NN-SIP)', 'DANG-HD40': 'Khối Đảng (DANG-HD40)' },
     updated_by: null,
 };
 policy.overrides.organ_code = 'H05.02.02';
@@ -97,14 +95,13 @@ vm.runInContext(source, sandbox);
 (async () => {
     await sandbox.openProjectPolicy(7);
     assert.equal(elements.projectPolicyModalTitle.textContent, 'Bộ Y tế');
-    assert.equal(elements.projectPolicyQcVersion.textContent, 'QC-01 v0.4');
+    assert.equal(elements.projectPolicyQcVersion.textContent, 'QC-01 v0.4.2');
     // Stored values fill the inputs; empty ones show the QC-01 default as a hint.
     assert.equal(byKey.organ_code.value, 'H05.02.02');
     assert.equal(byKey.box_deadline_days.value, '3');
     assert.equal(byKey.error_threshold_percent.value, '');
     assert.equal(byKey.error_threshold_percent.placeholder, 'Mặc định: 5');
     assert.equal(byKey.organ_code.placeholder, 'Ví dụ', 'Text fields keep their example hint.');
-    assert.equal(byKey.export_profile.defaultOption.textContent, 'Theo mặc định QC-01: Khối Nhà nước (NN-SIP)');
     assert.match(elements.projectPolicyStatus.textContent, /mặc định/);
     // V2: hộp thoại có 2 tab; mặc định tab Mã cơ quan, danh sách người tham gia được vẽ sẵn.
     const steps = () => calls.filter(call => typeof call === 'string');
@@ -121,7 +118,6 @@ vm.runInContext(source, sandbox);
     assert.equal(payload.error_threshold_percent, 'abc', 'Unparsable text goes to the server for a clear error.');
     assert.equal(payload.box_deadline_days, null);
     assert.equal(payload.file_notation, 'HC');
-    assert.equal(payload.export_profile, null);
 
     byKey.error_threshold_percent.value = '4.5';
     payload = sandbox.collectProjectPolicyPayload();

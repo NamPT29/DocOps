@@ -405,7 +405,6 @@ class ProjectPolicyRequest(BaseModel):
     box_deadline_days: Any = None
     organ_code: Any = None
     file_notation: Any = None
-    export_profile: Any = None
 
 
 @router.get("/{project_id}/policy")

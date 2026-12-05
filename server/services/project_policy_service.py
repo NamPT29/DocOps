@@ -16,12 +16,7 @@ from fastapi import HTTPException
 from server.models import ProjectPolicy
 from server.repositories.project_policy_repository import ProjectPolicyRepository
 
-QC_VERSION = "QC-01 v0.4"
-
-EXPORT_PROFILES = {
-    "NN-SIP": "Khối Nhà nước (NN-SIP)",
-    "DANG-HD40": "Khối Đảng (DANG-HD40)",
-}
+QC_VERSION = "QC-01 v0.4.2"
 
 # Single source of the defaults; keep in sync with docs/standards/QC-01.
 QC01_DEFAULTS = {
@@ -29,7 +24,6 @@ QC01_DEFAULTS = {
     "box_deadline_days": 2,
     "organ_code": None,
     "file_notation": None,
-    "export_profile": "NN-SIP",
 }
 
 _ORGAN_CODE = re.compile(r"^[A-Za-z0-9._-]{1,50}$")
@@ -41,7 +35,7 @@ class PolicyField:
     key: str
     label: str
     qc: str
-    kind: str  # percent | days | organ_code | file_notation | export_profile
+    kind: str  # percent | days | organ_code | file_notation
 
 
 POLICY_FIELDS = (
@@ -49,8 +43,9 @@ POLICY_FIELDS = (
     PolicyField("box_deadline_days", "Hạn xử lý hộp", "QC-08", "days"),
     PolicyField("organ_code", "Mã cơ quan", "QC-02/03", "organ_code"),
     PolicyField("file_notation", "Ký hiệu hồ sơ", "QC-03", "file_notation"),
-    PolicyField("export_profile", "Chuẩn xuất", "QC-01", "export_profile"),
 )
+# Chuẩn xuất (QC-01) không còn là cài đặt dự án từ QC-01 v0.4.2: chỉ còn hồ sơ xuất Khối Nhà nước
+# (NN-SIP), Khối Đảng (DANG-HD40) đã bỏ; cột cũ xóa ở migration 0022.
 # Hệ số đơn giá QC-07/09 (giấy xấu, ngoài giờ, Chủ nhật) không còn là chính sách dự án từ QC-01 v0.3.1:
 # chi trả tính ngoài phần mềm (TG1). Ba cột cũ trong project_policies giữ lại, không đọc, không ghi.
 POLICY_KEYS = tuple(field.key for field in POLICY_FIELDS)
@@ -93,8 +88,6 @@ def clean_policy_value(field: PolicyField, value):
         raise ValueError(
             f"{field.label} chỉ gồm chữ không dấu, số và _ - (tối đa 20 ký tự)."
         )
-    if field.kind == "export_profile" and text not in EXPORT_PROFILES:
-        raise ValueError(f"{field.label} phải là {' hoặc '.join(EXPORT_PROFILES)}.")
     return text
 
 
@@ -134,7 +127,6 @@ def _payload(repository, row) -> dict:
         "fields": [
             {"key": field.key, "label": field.label, "qc": field.qc} for field in POLICY_FIELDS
         ],
-        "export_profiles": EXPORT_PROFILES,
         "updated_at": (
             row.updated_at.replace(tzinfo=timezone.utc).isoformat() if row is not None else None
         ),

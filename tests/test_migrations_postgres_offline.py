@@ -68,6 +68,10 @@ def test_upgrade_to_head_generates_postgres_sql(offline_sql):
         assert f"DELETE FROM {table} WHERE stage_key IN ('arrangement', 'scan', 'scan_qc')" in sql
     assert sql.index("CREATE TABLE case_scan_packages") < sql.rindex("DROP TABLE case_scan_packages")
     assert "DROP TABLE case_paper_handoffs" in sql
+    # 0022: bỏ Khối Đảng, xóa ràng buộc rồi cột chuẩn xuất.
+    assert sql.index("DROP CONSTRAINT ck_project_policies_export_profile") < sql.index(
+        "ALTER TABLE project_policies DROP COLUMN export_profile"
+    )
     # Dialect PostgreSQL thật, không phải SQLite.
     assert "TIMESTAMP WITHOUT TIME ZONE" in sql
     assert f"version_num='{HEAD_REVISION}'" in sql
@@ -83,6 +87,9 @@ def test_upgrade_sql_has_no_sqlite_only_syntax(offline_sql):
 def test_downgrade_from_head_generates_postgres_sql(offline_sql):
     sql = offline_sql("downgrade", f"head:{OFFLINE_BASE}")
 
+    # 0022 xuống tạo lại cột và ràng buộc chuẩn xuất như ở 0008.
+    assert "ALTER TABLE project_policies ADD COLUMN export_profile VARCHAR(16)" in sql
+    assert "ADD CONSTRAINT ck_project_policies_export_profile CHECK" in sql
     # 0021 xuống tạo lại các bảng đã xóa trước khi 0016, 0012, 0011 xuống xóa chúng.
     assert sql.index("CREATE TABLE case_scan_packages") < sql.index("DROP TABLE case_scan_packages")
     assert sql.index("CREATE TABLE case_paper_handoffs") < sql.index("DROP TABLE case_paper_handoffs")

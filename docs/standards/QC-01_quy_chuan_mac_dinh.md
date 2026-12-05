@@ -1,4 +1,4 @@
-# QC-01. Quy chuẩn mặc định cho dự án số hóa (v0.4.1, 05/12/2026)
+# QC-01. Quy chuẩn mặc định cho dự án số hóa (v0.4.2, 05/12/2026)
 
 **Mục đích:** các câu hỏi nghiệp vụ chưa có câu trả lời chính thức được chốt tạm bằng giá trị mặc định ở đây, để hệ thống làm được ngay.
 Khi có thông tin thật (từ Duy Vũ hoặc khách hàng), chỉ cần **sửa giá trị trong tài liệu này và nâng phiên bản**.
@@ -12,7 +12,7 @@ Quy ước:
 
 | Mã | Câu hỏi | Mặc định | Nguồn | Cấu hình theo dự án |
 |---|---|---|---|---|
-| QC-01 | Chuẩn metadata đầu ra | **Khối Nhà nước** (bộ trường `Metadata_Tong`, gói SIP). Hồ sơ khối Đảng (49 cột, HD40) là hồ sơ xuất thứ 2 | Mẫu | Có |
+| QC-01 | Chuẩn metadata đầu ra | **Khối Nhà nước** (bộ trường `Metadata_Tong`, gói SIP). Chỉ có một chuẩn xuất | Mẫu | Không |
 | QC-02 | Mã cơ quan, ký hiệu hồ sơ | Admin nhập khi tạo dự án; hệ thống ghép mã theo QC-03 | Giả định | Có |
 | QC-03 | Mã hồ sơ / mã văn bản | `{Mã cơ quan}.{Năm}.{Số HS 2 chữ số}[.{Ký hiệu}]` / mã hồ sơ + `.{STT 7 chữ số}` | Mẫu | Ký hiệu: có |
 | QC-04 | Cây thư mục bàn giao | `<Gốc>\<Cơ quan>\<Năm>\<THBQ viết tắt>\<Mã phông>\<Mã hồ sơ>\<Mã văn bản>[_signed].pdf` | Mẫu | Gốc: có |
@@ -28,12 +28,13 @@ Quy ước:
 
 ## QC-01. Chuẩn metadata đầu ra
 
-Hai hồ sơ xuất, chọn khi tạo dự án:
+Một hồ sơ xuất duy nhất, áp cho mọi dự án (không còn cài đặt theo dự án từ v0.4.2):
 
-| Hồ sơ xuất | Khi nào dùng | Định dạng |
+| Hồ sơ xuất | Dùng cho | Định dạng |
 |---|---|---|
-| `NN-SIP` (mặc định) | Cơ quan khối Nhà nước, ví dụ Bộ Y tế | Excel 2 sheet `Metadata_HS` + `MetadataVB` theo `Metadata_Tong`, tên trường ở dòng 1, đưa vào tool SIP |
-| `DANG-HD40` | Cơ quan khối Đảng | 1 sheet phẳng 49 cột, mỗi dòng một văn bản, dòng 2 là tên trường tiếng Anh |
+| `NN-SIP` | Cơ quan khối Nhà nước, ví dụ Sở Nội vụ, Bộ Y tế | Excel 2 sheet `Metadata_HS` + `MetadataVB` theo `Metadata_Tong`, tên trường ở dòng 1, đưa vào tool SIP |
+
+Hồ sơ xuất khối Đảng (`DANG-HD40`) đã bỏ theo quyết định của người dùng ngày 05/12/2026: hệ thống chỉ tập trung vào khối Nhà nước.
 
 ## QC-03. Mã định danh
 
@@ -56,7 +57,7 @@ Hai hồ sơ xuất, chọn khi tạo dự án:
 - Hậu tố `_signed` chỉ có sau khi file đã ký số.
 - Tên thư mục và tên file: chỉ chữ không dấu, số, `.`, `_`, `-`; không khoảng trắng.
 
-## Bộ trường hồ sơ (mặc định, hồ sơ xuất `NN-SIP`)
+## Bộ trường hồ sơ (hồ sơ xuất `NN-SIP`)
 
 | Trường | Tên kỹ thuật | Kiểu | Bắt buộc | Ghi chú |
 |---|---|---|---|---|
@@ -199,3 +200,4 @@ Dùng file mẫu `docs/standards/Mau_Muc_luc_chinh_ly.xlsx`:
 | 0.3.1 | 03/12/2026 | Hệ số đơn giá QC-07 (giấy xấu) và QC-09 (ngoài giờ, Chủ nhật) không còn cấu hình theo dự án: chi trả tính ngoài phần mềm (đã gỡ phần Chi trả sản lượng). Giá trị hệ số giữ làm tham khảo |
 | 0.4 | 05/12/2026 | Thu hẹp phạm vi (04/12/2026): Chỉnh lý, Scan, Check scan làm ngoài phần mềm. QC-10 tách định mức CL, SC-A4/A3, CS-1 sang bảng tham khảo (hệ thống không dùng); QC-06 chỉ còn tham khảo; QC-16 gọi thư mục PDF thay cho thư mục scan |
 | 0.4.1 | 05/12/2026 | Người dùng xác nhận số hồ sơ đánh liên tục trong năm: QC-03 ghi rõ; QC-16 chặn mục lục trùng (Năm, Hồ sơ số) giữa các hộp ngay lúc Xem trước (trước đây chỉ phát hiện khi đóng gói, hồ sơ trùng mã bị loại khỏi gói). Mẫu mục lục lên phiên bản 0.3 |
+| 0.4.2 | 05/12/2026 | Bỏ hồ sơ xuất khối Đảng (`DANG-HD40`), chỉ giữ khối Nhà nước (`NN-SIP`). QC-01 không còn cấu hình theo dự án: bỏ mục "Chuẩn xuất dữ liệu" khỏi Cài đặt dự án, migration 0022 xóa cột `project_policies.export_profile` |

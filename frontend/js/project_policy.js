@@ -30,13 +30,7 @@ function fillProjectPolicyForm(policy) {
         const key = field.dataset.policyKey;
         const override = overrides[key];
         field.value = override === null || override === undefined ? '' : String(override);
-        if (field.tagName === 'SELECT') {
-            const defaultOption = field.querySelector('option[value=""]');
-            const profiles = policy.export_profiles || {};
-            if (defaultOption) {
-                defaultOption.textContent = `Theo mặc định QC-01: ${profiles[defaults[key]] || defaults[key]}`;
-            }
-        } else if (key !== 'organ_code' && key !== 'file_notation') {
+        if (key !== 'organ_code' && key !== 'file_notation') {
             field.placeholder = `Mặc định: ${formatPolicyDefault(defaults[key])}`;
         }
     });

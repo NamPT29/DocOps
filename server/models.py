@@ -620,10 +620,6 @@ class ProjectPolicy(Base):
             name="ck_project_policies_box_deadline",
         ),
         CheckConstraint(
-            "export_profile IN ('NN-SIP', 'DANG-HD40')",
-            name="ck_project_policies_export_profile",
-        ),
-        CheckConstraint(
             "bad_paper_factor > 0 AND bad_paper_factor <= 10 "
             "AND overtime_factor > 0 AND overtime_factor <= 10 "
             "AND sunday_factor > 0 AND sunday_factor <= 10",
@@ -645,8 +641,6 @@ class ProjectPolicy(Base):
     # QC-02/03
     organ_code = Column(String(50), nullable=True)
     file_notation = Column(String(20), nullable=True)
-    # QC-01
-    export_profile = Column(String(16), nullable=True)
     # QC-07/09
     bad_paper_factor = Column(Numeric(4, 2), nullable=True)
     overtime_factor = Column(Numeric(4, 2), nullable=True)

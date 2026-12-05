@@ -22,7 +22,6 @@ DEFAULTS = {
     "box_deadline_days": 2,
     "organ_code": None,
     "file_notation": None,
-    "export_profile": "NN-SIP",
 }
 PAY_FACTORS = ("bad_paper_factor", "overtime_factor", "sunday_factor")
 
@@ -80,7 +79,7 @@ def _put(world, **values):
 
 def test_unconfigured_project_uses_qc01_defaults(world):
     policy = _get(world)
-    assert policy["qc_version"] == "QC-01 v0.4"
+    assert policy["qc_version"] == "QC-01 v0.4.2"
     assert policy["values"] == DEFAULTS
     assert set(policy["overrides"].values()) == {None}
     assert policy["updated_by"] is None
@@ -94,14 +93,12 @@ def test_admin_overrides_some_fields_and_the_rest_follow_qc01(world):
         error_threshold_percent="4,5",  # Vietnamese decimal comma is accepted
         organ_code="H05.02.02",
         file_notation="HC",
-        export_profile="DANG-HD40",
     )
     assert policy["values"] == {
         **DEFAULTS,
         "error_threshold_percent": 4.5,
         "organ_code": "H05.02.02",
         "file_notation": "HC",
-        "export_profile": "DANG-HD40",
     }
     assert policy["overrides"]["box_deadline_days"] is None
     assert policy["updated_by"] == "pm"
@@ -144,7 +141,6 @@ def test_a_new_qc01_version_reaches_only_fields_left_empty(world, monkeypatch):
         ("organ_code", "H05 02", "không khoảng trắng"),
         ("organ_code", "Hà Nội", "chữ không dấu"),
         ("file_notation", "H.C", "_ -"),
-        ("export_profile", "ABC", "NN-SIP hoặc DANG-HD40"),
     ],
 )
 def test_limits_are_checked_field_by_field(world, field, value, message):
@@ -190,7 +186,6 @@ def test_full_payload_can_be_saved(world):
         "box_deadline_days": 1,
         "organ_code": "T123",
         "file_notation": "LT",
-        "export_profile": "NN-SIP",
     }
     policy = _put(world, **payload)
     assert policy["values"] == payload
@@ -232,3 +227,16 @@ def test_only_admins_reach_the_policy_api(world):
     admin_headers = headers(world["admin"])
     assert client.put(url, json={"box_deadline_days": 3}, headers=admin_headers).status_code == 200
     assert client.get(url, headers=admin_headers).json()["data"]["values"]["box_deadline_days"] == 3
+
+
+def test_export_profile_setting_is_gone(world):
+    """QC-01 v0.4.2: chỉ còn chuẩn xuất Khối Nhà nước (NN-SIP); Khối Đảng (DANG-HD40) đã bỏ cùng cài đặt Chuẩn xuất."""
+    policy = _get(world)
+    for part in ("values", "defaults", "overrides"):
+        assert "export_profile" not in policy[part]
+    assert "export_profile" not in {field["key"] for field in policy["fields"]}
+    assert "export_profiles" not in policy
+    assert not hasattr(ProjectPolicy, "export_profile")
+    for value in ("NN-SIP", "DANG-HD40"):
+        with pytest.raises(ValidationError):
+            projects.ProjectPolicyRequest(export_profile=value)

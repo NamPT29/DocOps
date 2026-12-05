@@ -99,8 +99,9 @@ Giao diện: Tab **Dự án → Thao tác → Quy trình số hóa** (`frontend/
 ## Chính sách dự án (03/10, FR-PRJ-01/03, revision `0008_project_policies`)
 
 - Bảng `project_policies` (một dòng mỗi dự án, mọi cột cho phép NULL): QC-08 (ngưỡng lỗi của hộp
-  BR-07, hạn xử lý hộp), QC-02/03 (mã cơ quan, ký hiệu hồ sơ), QC-01
-  (chuẩn xuất `NN-SIP` / `DANG-HD40`). Ba cột hệ số QC-07/09 (giấy xấu, ngoài giờ, Chủ nhật) vẫn còn
+  BR-07, hạn xử lý hộp), QC-02/03 (mã cơ quan, ký hiệu hồ sơ). Cột chuẩn xuất QC-01
+  (`export_profile`) đã xóa ở revision `0022_remove_export_profile` (05/12/2026): bỏ khối Đảng
+  `DANG-HD40`, mọi dự án xuất theo khối Nhà nước `NN-SIP`. Ba cột hệ số QC-07/09 (giấy xấu, ngoài giờ, Chủ nhật) vẫn còn
   trong bảng nhưng từ QC-01 v0.3.1 không đọc, không ghi, không hiện trên màn Chính sách dự án: chi trả
   tính ngoài phần mềm (phần Chi trả sản lượng đã gỡ).
 - NULL = theo QC-01 hiện hành (`project_policy_service.QC01_DEFAULTS`, `QC_VERSION`). Các bước sau
@@ -373,7 +374,7 @@ hỏi tiến độ mỗi 3 giây). Biến `HANDOVER_DIR` (mặc định thư m�
   + `SHA256SUMS.txt` (đường dẫn tính từ thư mục gốc, kiểm bằng `sha256sum -c`).
   + `Nhat_ky_dong_goi.xlsx`: Đã đóng gói (SHA-256, dung lượng, số trang, Đã chép/Đã có sẵn), Chưa
     đóng gói (lý do), Lỗi chép file.
-- Hồ sơ xuất DANG-HD40 chưa hỗ trợ: gói luôn theo NN-SIP.
+- Chỉ có hồ sơ xuất khối Nhà nước NN-SIP (khối Đảng DANG-HD40 đã bỏ ngày 05/12/2026).
 
 ## Biên bản bàn giao (08/10, G3)
 

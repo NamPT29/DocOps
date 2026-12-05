@@ -937,3 +937,87 @@ def test_arrangement_box_year_revision_backfills_and_keys_boxes_by_year():
         columns = {c["name"] for c in inspect(connection).get_columns("arrangement_dossiers")}
         assert "box_year" not in columns
         assert connection.execute(text("SELECT COUNT(*) FROM arrangement_dossiers")).scalar() == 3
+
+
+def test_remove_export_profile_revision_drops_only_the_export_profile():
+    """0022: bỏ Khối Đảng (DANG-HD40), xóa cột export_profile; các cài đặt khác của dự án giữ nguyên."""
+    pytest.importorskip("alembic")
+    from alembic import command
+    from sqlalchemy.exc import IntegrityError
+
+    from server.migration_runner import _alembic_config
+
+    source = (
+        ROOT / "migrations" / "versions" / "0022_remove_export_profile.py"
+    ).read_text(encoding="utf-8")
+    assert "from server" not in source and "import server" not in source
+
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    config = _alembic_config(ROOT)
+    with engine.begin() as connection:
+        connection.execute(text("PRAGMA foreign_keys=ON"))
+        config.attributes["connection"] = connection
+        command.upgrade(config, "0021_remove_scan_stages")
+        connection.execute(text(
+            "INSERT INTO users (id, username, password, full_name, role, max_concurrent_sessions) "
+            "VALUES (1, 'pm', 'x', 'PM', 'admin', 1)"
+        ))
+        connection.execute(text("INSERT INTO templates (id, name, filename) VALUES (1, 't', 't.xlsx')"))
+        for project_id in (1, 2):
+            connection.execute(text(
+                "INSERT INTO projects (id, name, root_folder_name, template_id, "
+                "template_name_snapshot, template_filename_snapshot, case_level, report_mode, "
+                "status, created_by_user_id, created_at, updated_at) "
+                f"VALUES ({project_id}, 'P{project_id}', 'p{project_id}', 1, 't', 't.xlsx', 1, 'pdf', 'new', 1, "
+                "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+            ))
+        connection.execute(text(
+            "INSERT INTO project_policies (project_id, error_threshold_percent, box_deadline_days, "
+            "organ_code, file_notation, export_profile, updated_at, updated_by_user_id) "
+            "VALUES (1, 4.5, 3, 'H99.12', 'HC', 'DANG-HD40', CURRENT_TIMESTAMP, 1)"
+        ))
+        connection.execute(text(
+            "INSERT INTO project_policies (project_id, export_profile, updated_at) "
+            "VALUES (2, 'NN-SIP', CURRENT_TIMESTAMP)"
+        ))
+
+        command.upgrade(config, "0022_remove_export_profile")
+        assert current_database_revision(connection) == "0022_remove_export_profile"
+        inspector = inspect(connection)
+        columns = {c["name"] for c in inspector.get_columns("project_policies")}
+        assert "export_profile" not in columns
+        checks = {c["name"] for c in inspector.get_check_constraints("project_policies")}
+        assert "ck_project_policies_export_profile" not in checks
+        assert {
+            "ck_project_policies_error_threshold", "ck_project_policies_sample_rate",
+            "ck_project_policies_box_deadline", "ck_project_policies_factors",
+        } <= checks
+        foreign_keys = {
+            (fk["constrained_columns"][0], fk["referred_table"], (fk.get("options") or {}).get("ondelete"))
+            for fk in inspector.get_foreign_keys("project_policies")
+        }
+        assert foreign_keys == {("project_id", "projects", "CASCADE"), ("updated_by_user_id", "users", None)}
+        assert connection.execute(text("PRAGMA foreign_key_check")).fetchall() == []
+        rows = connection.execute(text(
+            "SELECT project_id, error_threshold_percent, box_deadline_days, organ_code, file_notation, "
+            "updated_by_user_id FROM project_policies ORDER BY project_id"
+        )).fetchall()
+        assert [tuple(row) for row in rows] == [(1, 4.5, 3, "H99.12", "HC", 1), (2, None, None, None, None, None)]
+
+        # Ràng buộc còn lại vẫn chặn giá trị sai; xóa dự án vẫn xóa theo cài đặt.
+        with pytest.raises(IntegrityError), connection.begin_nested():
+            connection.execute(text("UPDATE project_policies SET box_deadline_days = 0 WHERE project_id = 1"))
+        connection.execute(text("DELETE FROM projects WHERE id = 2"))
+        assert connection.execute(text("SELECT COUNT(*) FROM project_policies")).scalar() == 1
+
+        command.downgrade(config, "0021_remove_scan_stages")
+        inspector = inspect(connection)
+        assert "export_profile" in {c["name"] for c in inspector.get_columns("project_policies")}
+        assert "ck_project_policies_export_profile" in {
+            c["name"] for c in inspector.get_check_constraints("project_policies")
+        }
+        assert connection.execute(text("SELECT export_profile, organ_code FROM project_policies")).fetchall() == [
+            (None, "H99.12")
+        ]
+        with pytest.raises(IntegrityError), connection.begin_nested():
+            connection.execute(text("UPDATE project_policies SET export_profile = 'XYZ'"))

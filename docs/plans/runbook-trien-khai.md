@@ -14,6 +14,10 @@ cấu hình, thành viên, trạng thái, nhật ký của ba bước Chỉnh l�
 (case_scan_packages, case_scan_files) và sổ giao nhận hồ sơ giấy (case_paper_handoffs). Hạ về 0020
 chỉ tạo lại bảng rỗng. Muốn giữ dữ liệu cũ thì khôi phục từ file sao lưu bước 2.
 
+**Migration 0022_remove_export_profile (05/12/2026)** xóa cột `project_policies.export_profile`
+(chuẩn xuất NN-SIP/DANG-HD40; khối Đảng đã bỏ). Giá trị cột này chưa từng có tác dụng: đóng gói
+luôn xuất NN-SIP. Các cài đặt khác của dự án (mã cơ quan, ký hiệu, ngưỡng lỗi, hạn hộp) giữ nguyên.
+
 ## 1. Chuẩn bị máy
 
 1. Dừng bản đang chạy: đóng cửa sổ "SỐ HÓA • HOST SERVER" (hoặc Ctrl+C trong cửa sổ đó).
@@ -78,16 +82,16 @@ Chỉ đọc, không sửa gì, không in mật khẩu. Dòng cuối phải là 
 Hai cách, chọn một:
 
 - **Tự động:** khởi động ở bước 5; cửa sổ host in dòng
-  `Database migration: <cũ> -> 0021_remove_scan_stages` (hoặc revision mới nhất của bản bàn giao).
+  `Database migration: <cũ> -> 0022_remove_export_profile` (hoặc revision mới nhất của bản bàn giao).
 - **Chạy riêng để xem kết quả trước:** `python scripts/migrate_database.py`. In ra
   `Database upgraded: <cũ> -> <mới>`.
 
 Nếu thấy `KHÔNG THỂ MIGRATE DATABASE` thì dừng, không thử lại nhiều lần, chuyển sang bước 7.
 
 Kiểm sau khi nâng: chạy lại `python scripts/preflight.py`, dòng `Migration` phải là `[ĐẠT]`.
-Hoặc trong psql: `select version_num from alembic_version` phải là `0021_remove_scan_stages`;
+Hoặc trong psql: `select version_num from alembic_version` phải là `0022_remove_export_profile`;
 `\dt` phải thấy `case_entry_qc_results` và KHÔNG còn `case_scan_packages`, `case_scan_files`,
-`case_paper_handoffs` (0021 đã xóa).
+`case_paper_handoffs` (0021 đã xóa); `\d project_policies` không còn cột `export_profile` (0022).
 
 ## 5. Khởi động
 
