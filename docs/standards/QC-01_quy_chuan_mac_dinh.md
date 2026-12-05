@@ -1,4 +1,4 @@
-# QC-01. Quy chuẩn mặc định cho dự án số hóa (v0.3.1, 03/12/2026)
+# QC-01. Quy chuẩn mặc định cho dự án số hóa (v0.4, 05/12/2026)
 
 **Mục đích:** các câu hỏi nghiệp vụ chưa có câu trả lời chính thức được chốt tạm bằng giá trị mặc định ở đây, để hệ thống làm được ngay.
 Khi có thông tin thật (từ Duy Vũ hoặc khách hàng), chỉ cần **sửa giá trị trong tài liệu này và nâng phiên bản**.
@@ -17,8 +17,8 @@ Quy ước:
 | QC-03 | Mã hồ sơ / mã văn bản | `{Mã cơ quan}.{Năm}.{Số HS 2 chữ số}[.{Ký hiệu}]` / mã hồ sơ + `.{STT 7 chữ số}` | Mẫu | Ký hiệu: có |
 | QC-04 | Cây thư mục bàn giao | `<Gốc>\<Cơ quan>\<Năm>\<THBQ viết tắt>\<Mã phông>\<Mã hồ sơ>\<Mã văn bản>[_signed].pdf` | Mẫu | Gốc: có |
 | QC-05 | Ngày văn bản | **1 ô** `dd/mm/yyyy`; cho phép thiếu ngày/tháng (xem mục "Ngày thiếu thông tin") | Mẫu | Không |
-| QC-06 | Tính sản lượng scan | **Quy đổi A4** = A4×1 + A3×2 + A2×4 + A1×8 + A0×16, vượt khổ >10% tính lên 1 khổ | Mẫu | Không |
-| QC-07 | Giấy xấu | Đánh dấu ở **cấp hộp** khi chỉnh lý (người chỉnh lý đề xuất, Admin duyệt). Hệ số đơn giá **1,3** | Giả định | Không (chi trả tính ngoài phần mềm) |
+| QC-06 | Tính sản lượng scan | **Quy đổi A4** = A4×1 + A3×2 + A2×4 + A1×8 + A0×16, vượt khổ >10% tính lên 1 khổ | Mẫu | Không (scan làm ngoài phần mềm từ 04/12/2026; giữ làm tham khảo) |
+| QC-07 | Giấy xấu | Đánh dấu ở **cấp hộp** khi chỉnh lý (chỉnh lý làm ngoài phần mềm; cột giấy xấu của mục lục vẫn đọc). Hệ số đơn giá **1,3** | Giả định | Không (chi trả tính ngoài phần mềm) |
 | QC-08 | Kiểm tra chất lượng | Ngưỡng lỗi 5%; check nhập liệu một vòng; hạn xử lý hộp 2 ngày | BA v1.0 | Có |
 | QC-09 | Chấm công | NS / CC / NS.OT / CC.OT; tối đa 4 việc/người/ngày; ≤ 14 giờ/ngày; hệ số OT 1,2; Chủ nhật 1,4 | Mẫu | Không (chi trả tính ngoài phần mềm) |
 | QC-10 | Định mức công việc | Theo bảng QC-10 bên dưới | Mẫu + giả định | Có |
@@ -134,17 +134,22 @@ Hai hồ sơ xuất, chọn khi tạo dự án:
 
 | Mã | Công việc | Đơn vị | Định mức / 8h | Nguồn |
 |---|---|---|---|---|
-| CL | Chỉnh lý, lập mục lục | hồ sơ | 40 | Giả định |
-| SC-A4-1 | Scan A4 giấy thường | trang | 3.500 | Mẫu |
-| SC-A4-2 | Scan A4 giấy xấu | trang | 2.000 | Giả định |
-| SC-A3-1 / SC-A3-2 | Scan A3 thường / xấu | trang | 1.500 / 900 | Giả định |
-| CS-1 | Check scan | trang | 6.000 | Giả định |
 | NL-1 / NL-2 | Nhập liệu tài liệu thường / xấu | văn bản | 250 / 150 | Giả định |
 | CN-1 | Check nhập liệu | văn bản | 600 | Giả định |
 | CH | Chuẩn hóa, đóng gói | hồ sơ | 200 | Giả định |
 | BG | Bàn giao, nghiệm thu | lần | — (chấm công) | Mẫu |
 
 Định mức là căn cứ tính **% năng suất** và **ngày dự kiến hoàn thành**, không chặn thao tác. Admin sửa được theo dự án.
+
+Định mức các bước làm **ngoài phần mềm** (từ v0.4, 05/12/2026; giữ làm tham khảo cho lập kế hoạch, hệ thống không dùng):
+
+| Mã | Công việc | Đơn vị | Định mức / 8h | Nguồn |
+|---|---|---|---|---|
+| CL | Chỉnh lý, lập mục lục | hồ sơ | 40 | Giả định |
+| SC-A4-1 | Scan A4 giấy thường | trang | 3.500 | Mẫu |
+| SC-A4-2 | Scan A4 giấy xấu | trang | 2.000 | Giả định |
+| SC-A3-1 / SC-A3-2 | Scan A3 thường / xấu | trang | 1.500 / 900 | Giả định |
+| CS-1 | Check scan | trang | 6.000 | Giả định |
 
 ## QC-12. Sắp xếp
 Mọi danh sách file và thư mục (hiển thị, đánh STT văn bản, xuất Excel) dùng **sắp xếp tự nhiên**: `1, 2, …, 10`, không dùng `1, 10, 2`. So sánh không phân biệt hoa thường.
@@ -175,8 +180,8 @@ Bổ sung theo dữ liệu đã bàn giao: **Dự thảo**, **Tờ trình**, **B
 Dùng file mẫu `docs/standards/Mau_Muc_luc_chinh_ly.xlsx`:
 - Mỗi dòng một hồ sơ, tiêu đề cột ở dòng 1, dữ liệu từ dòng 2.
 - Cột **Năm** (bắt buộc, 4 chữ số): năm của thư mục năm chứa hộp. Mỗi năm đánh số hộp lại từ 001, nên một hộp là cặp (Năm, Hộp số).
-- Cấu trúc thư mục scan: `<Năm>\<Hộp>\<Hồ sơ>\*.pdf`, ví dụ `1997\001\0001\*.pdf`. Thư mục năm nằm ngay trên thư mục hộp, nên dự án dùng mục lục phải đặt cấp hộp từ 2 trở lên.
-- Khóa so khớp với gói scan: **Năm + Hộp số + Hồ sơ số** ↔ đường dẫn thư mục `<Năm>\<Hộp>\<Hồ sơ>` (bù 0 theo số chữ số lớn nhất trong hộp).
+- Cấu trúc thư mục PDF tải lên: `<Năm>\<Hộp>\<Hồ sơ>\*.pdf`, ví dụ `1997\001\0001\*.pdf`. Thư mục năm nằm ngay trên thư mục hộp, nên dự án dùng mục lục phải đặt cấp hộp từ 2 trở lên.
+- Khóa ghép mục lục với thư mục PDF: **Năm + Hộp số + Hồ sơ số** ↔ đường dẫn thư mục `<Năm>\<Hộp>\<Hồ sơ>` (bù 0 theo số chữ số lớn nhất trong hộp).
 - Lỗi theo dòng: thiếu cột bắt buộc, Năm sai, trùng (Năm, Hộp số, Hồ sơ số), ngày sai định dạng, ngày bắt đầu > ngày kết thúc, THBQ không có trong danh mục.
 - Mục lục nhập trước khi có cột Năm: hồ sơ chưa có năm. Lần nhập mục lục có cột Năm sau đó gán năm cho chúng (hộp số xuất hiện ở nhiều năm thì nhận năm nhỏ nhất); tải thư mục `<Năm>\<Hộp>` lên cũng gán năm cho hộp chờ scan cùng số.
 
@@ -191,3 +196,4 @@ Dùng file mẫu `docs/standards/Mau_Muc_luc_chinh_ly.xlsx`:
 | 0.2.1 | 02/12/2026 | Bỏ định mức CS-2 (check scan vòng 2) ở QC-10; check scan còn một vòng (CS-1) |
 | 0.3 | 03/12/2026 | Mỗi năm đánh số hộp lại từ 001: QC-16 thêm cột Năm, khóa so khớp (Năm, Hộp số, Hồ sơ số), cấu trúc `<Năm>\<Hộp>\<Hồ sơ>`; QC-03/QC-04 lấy {Năm} là năm của hộp (trước đây năm bắt đầu hồ sơ) |
 | 0.3.1 | 03/12/2026 | Hệ số đơn giá QC-07 (giấy xấu) và QC-09 (ngoài giờ, Chủ nhật) không còn cấu hình theo dự án: chi trả tính ngoài phần mềm (đã gỡ phần Chi trả sản lượng). Giá trị hệ số giữ làm tham khảo |
+| 0.4 | 05/12/2026 | Thu hẹp phạm vi (04/12/2026): Chỉnh lý, Scan, Check scan làm ngoài phần mềm. QC-10 tách định mức CL, SC-A4/A3, CS-1 sang bảng tham khảo (hệ thống không dùng); QC-06 chỉ còn tham khảo; QC-16 gọi thư mục PDF thay cho thư mục scan |

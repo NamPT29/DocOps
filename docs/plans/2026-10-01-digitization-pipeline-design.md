@@ -1,7 +1,15 @@
 # Thiết kế mở rộng: quy trình số hóa end-to-end
 
-Quy trình thực tế: **chỉnh lý → scan → check scan → nhập liệu → check nhập liệu → chuẩn hóa → bàn giao**.
-Trước đây hệ thống chỉ hỗ trợ hai bước giữa (nhập liệu, check nhập liệu).
+> **Phạm vi hiện tại (thu hẹp 04/12/2026, kế hoạch `docs/plans/2026-12-04-thu-hep-pham-vi.md`):**
+> hệ thống chỉ còn 4 bước **nhập liệu → check nhập liệu (một vòng) → chuẩn hóa → bàn giao**
+> (`workflow_engine.STAGE_CATALOG`, migration `0021_remove_scan_stages`). Chỉnh lý, Scan, Check scan làm
+> ngoài phần mềm; mục lục Excel (QC-16) chỉ là nguồn thông tin hồ sơ cho chuẩn hóa và bàn giao.
+> Các mục đánh dấu **[ĐÃ XÓA]** dưới đây là lịch sử thiết kế, code tương ứng không còn
+> (Nộp S, Check scan, sổ giao nhận giấy, đối soát R1–R4, chi trả sản lượng). Bảng của chúng đã xóa ở
+> 0021 (scan, sổ giao nhận) hoặc còn giữ nhưng không đọc/ghi (chi trả: 0018, 0019).
+
+Quy trình đầy đủ của dịch vụ số hóa (bối cảnh): chỉnh lý → scan → check scan → nhập liệu → check nhập
+liệu → chuẩn hóa → bàn giao. Phần mềm chỉ quản lý 4 bước cuối.
 
 Nguồn yêu cầu: tài liệu BA "BA DVOS – Nền tảng số hóa khép kín v1.0" (02/10/2026, kế thừa
 DVOS-DIGI-BA-001 v0.1 của Duy Vũ). Tài liệu này chỉ ghi phần thiết kế kỹ thuật; mọi quy tắc
@@ -13,13 +21,13 @@ nghiệp vụ lấy theo BA (mã FR/BR/NFR ghi trong ngoặc).
 |---|---|
 | Đơn vị theo dõi, giao việc | Thư mục cấp **hộp** (`ProjectCase`), như phần mềm hiện tại. Work Batch tùy ý để sau |
 | Role | 3 role: Admin, Hành chính, CTV. WorkType tách khỏi Role (BA mục 3) |
-| Ai làm bước nào | Chỉnh lý, scan, check scan: Admin + Hành chính. Chuẩn hóa, bàn giao: chỉ Admin (PM). Nhập liệu: cả 3 role |
+| Ai làm bước nào | Chuẩn hóa, bàn giao: chỉ Admin (PM). Nhập liệu: cả 3 role. Check nhập liệu: thành viên kiểm tra của dự án. (Chỉnh lý, scan, check scan: làm ngoài phần mềm từ 04/12/2026) |
 | Không tự kiểm | Không ai check/duyệt việc của chính mình, **kể cả Admin** (BR-04) |
 | Chuẩn hóa | Làm sạch tên/đường dẫn + chuyển PDF/A + ký số từng PDF (ngoài hệ thống) + đóng gói SIP |
 | Bàn giao | Gói PDF/A đã ký + metadata + SHA-256 + biên bản tự sinh; nghiệm thu; khóa |
-| Chỉnh lý | Excel mục lục, mỗi dòng một hồ sơ; so khớp thư mục hồ sơ với scan là bắt buộc (BR-01) |
+| Chỉnh lý | Làm ngoài phần mềm. Excel mục lục (mỗi dòng một hồ sơ) vẫn được nhập làm nguồn thông tin hồ sơ; so khớp với gói scan (BR-01) đã bỏ cùng bước Scan (04/12/2026) |
 | Phân cấp thư mục | **Năm → Hộp → Hồ sơ → Văn bản** (03/12, PM): `<Năm>\<Hộp>\<Hồ sơ>\*.pdf`, ví dụ `1997\001\0001\*.pdf`. Mỗi năm đánh số hộp lại từ 001 nên một hộp là (năm, hộp). Mục lục có cột Năm bắt buộc; mọi dự án dùng mục lục có thư mục năm ngay trên hộp (cấp hộp ≥ 2); {Năm} trong mã hồ sơ và cây bàn giao là năm của hộp (QC-01 v0.3, migration 0020) |
-| Check scan, check nhập liệu | **Một vòng** (02/12, PM). Check nhập liệu xét ngưỡng lỗi của hộp (BR-07); không lấy mẫu, không check chéo vòng 2. QC-01 v0.2.1 bỏ tỷ lệ mẫu 30% và định mức CS-2, CN-2 |
+| Check nhập liệu | **Một vòng** (02/12, PM; Check scan đã bỏ khỏi phần mềm 04/12). Check nhập liệu xét ngưỡng lỗi của hộp (BR-07); không lấy mẫu, không check chéo vòng 2. QC-01 v0.2.1 bỏ tỷ lệ mẫu 30% và định mức CS-2, CN-2 |
 
 ## Kiến trúc nền (Phase 0, đã xong)
 
@@ -111,17 +119,16 @@ Giao diện: Tab **Dự án → Thao tác → Quy trình số hóa** (`frontend/
   dd/mm/yyyy kể cả 00, hoặc ô ngày Excel); THBQ theo QC-13; giấy xấu `x` → hộp *đề xuất* giấy xấu
   (QC-07, Admin duyệt ở 07/10). Tối đa 5 MB / 10.000 hồ sơ; lỗi báo theo dòng Excel và cột.
 - Xem trước rồi mới ghi (mã xem trước chống ghi đè khi dữ liệu đổi giữa hai bước). File còn lỗi thì
-  không ghi gì. Chỉ các hộp có trong file bị ảnh hưởng: dòng bị bỏ → xóa nếu hộp chưa scan, giữ lại
-  + gắn cờ nếu hộp đã scan (có PDF hoặc bước Scan đã rời "Chờ").
-- Dự án tạo được khi chưa có PDF (nhập tên folder gốc). Hộp chưa có thư mục scan được tạo dạng
-  "hộp chờ scan" (khóa `::muc-luc/hop-N`), chưa tự giao người nhập/kiểm tra.
+  không ghi gì. Chỉ các hộp có trong file bị ảnh hưởng: dòng bị bỏ → xóa nếu hộp chưa có PDF, giữ lại
+  + gắn cờ nếu hộp đã có PDF (T5, 04/12: trước đây xét cả bước Scan).
+- Dự án tạo được khi chưa có PDF (nhập tên folder gốc). Hộp chưa có thư mục PDF được tạo dạng
+  "hộp chờ PDF" (khóa `::muc-luc/nam-<năm>/hop-N`; API trả `awaiting_pdf`/`has_pdf`), chưa tự giao người nhập/kiểm tra.
 - Cấp thư mục (QC-16): thư mục ở cấp `case_level` = Hộp (tên là số), cấp dưới = Hồ sơ, PDF nằm
   trong thư mục hồ sơ. Dự án có mục lục: upload sai cấp (PDF ngay trong thư mục cấp hồ sơ → cấp hồ sơ
   đang là HỒ SƠ; sâu hơn → có vẻ là PHÔNG; tên hộp không phải số; một hộp ở nhiều thư mục) bị từ chối
-  cả lần tải; upload đúng thì thư mục hộp gắn vào hộp chờ scan cùng số. Import vào dự án đã có PDF
+  cả lần tải; upload đúng thì thư mục hộp gắn vào hộp chờ PDF cùng (năm, số). Import vào dự án đã có PDF
   sai cấu trúc cũng bị từ chối.
-- Bước Chỉnh lý không tự "xong"; chỉ chặn Hoàn tất khi hộp chưa có mục lục. Chỉ Admin import (UC-04
-  cho Hành chính để sau).
+- [ĐÃ XÓA ở T1] Bước Chỉnh lý (chặn Hoàn tất khi hộp chưa có mục lục). Chỉ Admin import mục lục.
 
 ## Ghi chú cho các nhiệm vụ sau
 
@@ -177,7 +184,7 @@ Giao diện: Tab **Dự án → Thao tác → Quy trình số hóa** (`frontend/
   + Reviewer không được duyệt báo cáo do chính mình tạo (`created_by_user_id`) hoặc nộp (`submitted_by_user_id`).
   + Các câu truy vấn SQL an toàn với NULL (`or_(col.is_(None), col != reviewer_id)`).
 
-## Nộp S (04/10, nhiệm vụ 4b, FR-SCN-01, revision `0011_scan_packages`)
+## [ĐÃ XÓA] Nộp S (04/10, nhiệm vụ 4b, FR-SCN-01, revision `0011_scan_packages`)
 
 Code: `server/services/scan_ingestion_service.py`, `server/repositories/scan_repository.py`,
 API trong `server/routers/projects.py`, bảng `case_scan_packages` / `case_scan_files` (`server/models_scan.py`,
@@ -277,9 +284,9 @@ Code: `server/services/timesheet_service.py`, `server/repositories/timesheet_rep
 
 ## Việc của Hành chính (C3, 07/10)
 - GET /api/workflow/my-projects: dự án có ít nhất 1 bước đang bật mà người dùng là thành viên bước (project_stage_members, is_active) hoặc reviewer (project_members). Trả {project_id, name, stages, is_reviewer}. CTV luôn nhận [] (loại tài khoản đọc từ DB).
-- GET /api/projects/{pid}/workflow/my-work: hộp người dùng làm được ngay ở Chỉnh lý/Scan/Check scan (chờ hoặc bị trả lại và chưa ai nhận; đang làm do chính mình hoặc chưa có người phụ trách), cộng mục entry_qc cho reviewer khi hộp đã nhập xong và cổng Check nhập đang chặn (kèm gate_code).
-- Nộp S và xem gói scan: Admin hoặc thành viên bước Scan của dự án (xem gói: thêm thành viên Check scan). Chọn thư mục (GET /api/documents/server-folders): Admin hoặc thành viên bước Scan ở ít nhất 1 dự án.
-- Chuyển bước và BR-04 dùng luật cũ (_require_stage_worker). Duyệt Check scan khi lệch mục lục và duyệt hộp vượt ngưỡng Check nhập vẫn chỉ Admin.
+- GET /api/projects/{pid}/workflow/my-work: (từ T1/T4, 04/12, không còn Chỉnh lý/Scan/Check scan) mục entry_qc cho reviewer khi hộp đã nhập xong và cổng Check nhập đang chặn (kèm gate_code).
+- [ĐÃ XÓA ở T2] Nộp S, xem gói scan, duyệt Check scan khi lệch mục lục. Chọn thư mục máy chủ (GET /api/documents/server-folders): chỉ Admin.
+- Duyệt hộp vượt ngưỡng Check nhập: chỉ Admin.
 - Giao diện: tab "Việc của tôi" ở index.html (js/my_work.js). Người không có quyền nhập/kiểm tra: auth.js configureCapabilityUI gọi applyMyWorkVisibility() để hiện lại thanh tab và mở tab này.
 
 ## Bìa hồ sơ dùng chung theo thư mục (08/10, F1)
@@ -373,7 +380,7 @@ file đã bị xóa); menu dự án "Tải biên bản bàn giao".
   (mã, tiêu đề mục lục, số văn bản, số trang); chỗ ký hai bên.
 - Khóa dự án sau bàn giao: xem mục "Khóa sửa hồ sơ sau bàn giao (K1)".
 
-## Sổ giao nhận hồ sơ giấy (H1, FR-ARR-02, revision 0016)
+## [ĐÃ XÓA] Sổ giao nhận hồ sơ giấy (H1, FR-ARR-02, revision 0016)
 
 - Bảng `case_paper_handoffs`: mỗi hộp mỗi mốc 1 bản ghi (ghi lại = sửa). 5 mốc theo thứ tự: Nhận từ khách hàng,
   Giao chỉnh lý, Giao scan, Trả kho, Trả khách hàng.
@@ -391,21 +398,20 @@ file đã bị xóa); menu dự án "Tải biên bản bàn giao".
 
 `GET /api/projects/{pid}/dashboard` (Admin, chỉ đọc), theo sổ BM-TKDA (tài liệu phân tích mẫu, mục 6):
 - `stages`: mỗi bước đang bật, theo thứ tự quy trình: số hộp xong / đang làm / trả lại / chờ, % hộp xong, khối lượng
-  xong. Chỉnh lý, Chuẩn hóa, Bàn giao tính hồ sơ mục lục đang dùng của hộp xong; Scan, Check scan tính trang A4 quy đổi
-  của gói S `done` mới nhất của hộp xong; Nhập liệu tính văn bản đã nộp (lần lưu mới nhất khác nháp); Check nhập liệu
+  xong. Chuẩn hóa, Bàn giao tính hồ sơ mục lục đang dùng của hộp xong; Nhập liệu tính văn bản đã nộp (lần lưu mới nhất khác nháp); Check nhập liệu
   tính văn bản Hoàn thành.
 - `documents`: văn bản = file nhập liệu đang dùng, trừ bìa; đã nhập, hoàn thành, còn lại.
 - `daily`: 14 ngày gần nhất theo giờ Việt Nam, đủ 14 dòng kể cả ngày 0: văn bản nộp kiểm tra lần đầu (cách đếm như
-  sheet Chấm công), văn bản duyệt lần đầu, trang scan của gói S `done` xong trong ngày.
+  sheet Chấm công), văn bản duyệt lần đầu (T6, 04/12: bỏ trang scan).
 - `forecast`: trung bình nhập/duyệt 7 ngày gần nhất; ngày dự kiến xong = hôm nay + ceil(còn lại / duyệt trung bình),
   không có lượt duyệt nào thì để trống.
-- `people`: 7 ngày gần nhất, mỗi người có số liệu: nhập, duyệt, trang scan (người scan đã chọn khi Nộp S).
-- `norms`: định mức QC-10 để so năng suất (giả định trừ SC-A4-1 lấy từ sổ mẫu).
+- `people`: 7 ngày gần nhất, mỗi người có số liệu: nhập, duyệt.
+- `norms`: định mức QC-10 của các bước còn trong phần mềm (NL-1, NL-2, CN-1; QC-01 v0.4).
 - Giao diện (D2): menu dự án "Bảng tiến độ": 3 ô số (văn bản hoàn thành, còn lại, dự kiến xong), bảng hạng mục,
   sản lượng 14 ngày dạng thanh ngang (ngày lớn nhất 100%, không dùng thư viện biểu đồ), bảng người 7 ngày, nút Làm mới;
   lỗi hiện trong hộp thoại.
 
-## Đối soát R1–R4 (giả định reviewer, chờ đối chiếu BA) (R1)
+## [ĐÃ XÓA] Đối soát R1–R4 (giả định reviewer, chờ đối chiếu BA) (R1)
 
 BA gốc có R1–R4 nhưng không có trong repo; đây là 4 phép đối soát hợp lý nhất từ dữ liệu đang có.
 `GET /api/projects/{pid}/reconciliation[?format=json]` (Admin, chỉ đọc); menu dự án "Đối soát R1–R4 (Excel)".
@@ -439,7 +445,7 @@ Excel 5 sheet: "Tổng hợp" (mỗi mã: số dòng theo từng kết quả) v�
   `formatApiErrorDetail` (auth.js, dùng chung) hiện `detail.message` của lỗi dạng `{code, message}` thay vì chuỗi JSON,
   nên trang nhập liệu nhận 423 hiện "Dự án đã bàn giao...".
 
-## Chi trả theo sản lượng (P1, revision 0018_project_work_rates)
+## [ĐÃ XÓA] Chi trả theo sản lượng (P1, revision 0018_project_work_rates)
 
 Theo QC-07, QC-10; phần còn lại là giả định reviewer, chờ BA.
 - Đơn giá: bảng `project_work_rates`, Admin nhập theo dự án cho mã loại 1 (NL-1, CN-1, SC-A4-1, VNĐ/đơn vị);
@@ -457,7 +463,7 @@ Theo QC-07, QC-10; phần còn lại là giả định reviewer, chờ BA.
   ngày 1 tháng này tới hôm nay, giờ Việt Nam), "Xem tạm tính" (bảng theo người + chi tiết, tiền dạng 1.234.567, cảnh
   báo thiếu đơn giá), "Tải Excel". Lỗi hiện trong hộp thoại.
 
-## Chi trả – chốt kỳ (P2, revision 0019_payroll_periods)
+## [ĐÃ XÓA] Chi trả – chốt kỳ (P2, revision 0019_payroll_periods)
 
 QC-01: kết quả đã tính lưu kèm giá trị tham số tại thời điểm tính.
 - Bảng `payroll_periods` (từ ngày, đến ngày, `params_json` = đơn giá, hệ số giấy xấu, phiên bản QC; tổng tiền; người
@@ -473,18 +479,11 @@ QC-01: kết quả đã tính lưu kèm giá trị tham số tại thời điể
 
 - Luồng cũ (giao tài liệu lẻ, nhập thư mục máy chủ) vẫn chỉ nhận tài khoản thường làm người nhập;
   cân nhắc mở cho Admin theo BA 3.3 (đã chốt giữ nguyên trước khi chạy thật).
-- Check scan phương án (b): hiển thị và mở từng file PDF trên web.
-- Chấm công KPI scan theo chuỗi tên người scan (`scanned_by_name`).
-- Nộp S: mở lại hộp thoại khi gói của hộp đang `processing` thì chưa tự hỏi tiến độ lại
-  (chỉ hiện trong danh sách các lần nộp).
 - Khóa dự án/hồ sơ sau bàn giao: đã làm ở K1 (khóa tay sau khi đóng gói xong); chưa tự khóa khi ký biên bản.
 - Bìa (như hệ thống mẫu): khung bìa riêng có nút "Lưu" bìa; Số tờ để trống thì tự cộng số tờ các
   văn bản đã lưu (cần biểu mẫu có cột số tờ của văn bản).
-- Đợt B (giả định reviewer, chờ BA/Duy Vũ xác nhận): nội dung 4 phép đối soát R1–R4; luật mốc giao nhận hồ sơ giấy;
-  cách tính chi trả (lần nộp/duyệt đầu, giấy xấu theo mục lục, chặn chồng kỳ); định mức QC-10 trừ SC-A4-1.
-- Sổ giao nhận hồ sơ giấy: nhân viên Chỉnh lý/Scan có quyền API nhưng chưa có giao diện ở index.html.
-- Chi trả: chưa tính giờ làm thêm, Chủ nhật (QC-09), Check scan (CS), Chỉnh lý (CL), Chuẩn hóa (CH); chưa có chấm
-  công theo giờ (WorkLog BM-TKDA).
+- (Các việc còn lại của Check scan, Nộp S, sổ giao nhận giấy, đối soát R1–R4, chi trả sản lượng không làm nữa:
+  các phần này đã xóa khỏi phần mềm ở TG1 và T1–T6.)
 
 ## Lộ trình (BA mục 12.2)
 
