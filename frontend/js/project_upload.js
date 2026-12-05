@@ -92,6 +92,13 @@ function handleProjectFolderSelection() {
     if (resume && resume.root_name === selectedProjectRootName) {
         setProjectUploadStatus(`Đã tìm thấy phiên tải dở của dự án #${resume.project_id}; bấm nút để tiếp tục.`, 'warning');
     }
+    const target = projectUpdateTarget();
+    if (target) {
+        // Cập nhật dự án có sẵn: không bắt bấm thêm nút nào, hỏi xác nhận rồi tải ngay.
+        const message = `Tải ${rows.length.toLocaleString('vi-VN')} PDF trong folder “${selectedProjectRootName}” `
+            + `vào dự án “${target.name}”?\nChỉ PDF mới hoặc đã đổi nội dung mới được tải lên.`;
+        if (confirm(message)) createAndUploadProject();
+    }
 }
 
 function updateProjectLevelOptions() {
@@ -164,9 +171,64 @@ function prepareProjectFolderUpdate(projectId) {
     if (name) name.textContent = project.name;
     const buttonText = document.getElementById('createProjectButtonText');
     if (buttonText) buttonText.textContent = 'Cập nhật PDF cho dự án đã chọn';
-    setProjectUploadStatus('Chọn lại folder để đối chiếu manifest với dữ liệu hiện có.', 'warning');
-    document.getElementById('projects-pane')?.scrollIntoView({behavior: 'smooth', block: 'start'});
+    setProjectUploadStatus(`Chọn folder “${project.root_folder_name}” trên máy để tải PDF mới vào dự án.`, 'warning');
+    setProjectUpdateMode(true);
     if (picker) picker.click();
+}
+
+// F3: chế độ cập nhật PDF mở sẵn khung "Thêm dự án", chỉ để lại ô chọn folder và trạng thái tải.
+function setProjectUpdateMode(active) {
+    const panel = document.getElementById('projectCreatePanel');
+    if (!panel) return;
+    panel.classList.toggle('project-update-mode', active);
+    const label = document.getElementById('projectFolderPickerLabel');
+    if (label) label.textContent = active ? 'Chọn folder PDF của dự án' : '1. Chọn folder trên máy admin';
+    const title = document.getElementById('projectCreatePanelTitle');
+    if (title) title.textContent = active ? 'Thêm / cập nhật PDF' : 'Thêm dự án';
+    if (active) {
+        if (typeof bootstrap !== 'undefined' && bootstrap.Collapse) {
+            bootstrap.Collapse.getOrCreateInstance(panel, {toggle: false}).show();
+        } else {
+            panel.classList.add('show');
+        }
+        panel.scrollIntoView({behavior: 'smooth', block: 'start'});
+    }
+}
+
+// Số "đã có" gồm file không đổi (máy chủ không yêu cầu tải lại) và file trùng nội dung đã có trong kho.
+function projectUploadDoneText(session) {
+    const imported = Number(session.imported_files || 0);
+    const unchanged = Math.max(0, Number(session.total_files || 0) - Number(session.requested_files || 0));
+    const existing = unchanged + Number(session.reused_files || 0);
+    if (!imported) return `Hoàn tất: không có PDF mới, ${existing.toLocaleString('vi-VN')} PDF đã có sẵn.`;
+    return `Hoàn tất: ${imported.toLocaleString('vi-VN')} PDF mới, ${existing.toLocaleString('vi-VN')} PDF đã có sẵn.`;
+}
+
+// Tải xong: báo kết quả, trả khung về trạng thái ban đầu và đóng lại (không để lộ form tạo dự án với folder cũ).
+function finishProjectFolderUpdate(message) {
+    cancelProjectFolderUpdate();
+    selectedProjectFileRows = [];
+    selectedProjectRootName = '';
+    selectedProjectMaximumDepth = 0;
+    const picker = document.getElementById('projectFolderPicker');
+    if (picker) picker.value = '';
+    const nameInput = document.getElementById('projectNameInput');
+    if (nameInput) nameInput.value = '';
+    const summary = document.getElementById('projectFolderSummary');
+    if (summary) summary.textContent = 'Chưa chọn folder.';
+    const panel = document.getElementById('projectCreatePanel');
+    if (panel && typeof bootstrap !== 'undefined' && bootstrap.Collapse) {
+        bootstrap.Collapse.getOrCreateInstance(panel, {toggle: false}).hide();
+    } else if (panel) {
+        panel.classList.remove('show');
+    }
+    alert(message);
+}
+
+function projectUpdateTarget() {
+    if (!projectUpdateTargetId) return null;
+    const list = typeof projectManagementProjects !== 'undefined' ? projectManagementProjects : [];
+    return list.find(item => Number(item.id) === Number(projectUpdateTargetId)) || null;
 }
 
 function cancelProjectFolderUpdate() {
@@ -176,6 +238,7 @@ function cancelProjectFolderUpdate() {
     if (banner) banner.classList.add('d-none');
     const buttonText = document.getElementById('createProjectButtonText');
     if (buttonText) buttonText.textContent = 'Tạo dự án và tải PDF';
+    setProjectUpdateMode(false);
     setProjectUploadStatus('');
 }
 
@@ -447,13 +510,11 @@ async function createAndUploadProject() {
         );
         if (!finalized) return;
         clearProjectUploadResumeState();
-        if (updateProject) cancelProjectFolderUpdate();
         setProjectUploadProgress(1, 1);
-        setProjectUploadStatus(
-            `Hoàn tất: ${finalized.session.imported_files || 0} PDF mới, ${finalized.session.reused_files || 0} PDF đã có.`,
-            'success',
-        );
+        const doneText = projectUploadDoneText(finalized.session);
+        setProjectUploadStatus(doneText, 'success');
         if (typeof loadProjectList === 'function') await loadProjectList();
+        if (updateProject) finishProjectFolderUpdate(`Đã cập nhật PDF cho dự án “${updateProject.name}”. ${doneText}`);
     } catch (error) {
         setProjectUploadStatus(`Tạm dừng: ${error.message}. Chọn lại cùng folder để tiếp tục.`, 'danger');
     } finally {

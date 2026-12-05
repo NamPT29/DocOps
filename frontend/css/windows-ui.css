@@ -846,3 +846,8 @@ body.login-shell {
 .skeleton-text.short {
     width: 60%;
 }
+
+/* F3: cập nhật PDF cho dự án có sẵn chỉ cần chọn folder; ẩn các ô chỉ dùng khi tạo dự án. */
+.project-update-mode [data-project-create-only] {
+    display: none !important;
+}

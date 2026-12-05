@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css">
     <link rel="stylesheet" href="css/admin-page.css?v=1">
     <link rel="stylesheet" href="css/ocr-config.css?v=1">
-    <link rel="stylesheet" href="css/windows-ui.css?v=14">
+    <link rel="stylesheet" href="css/windows-ui.css?v=15">
     <link rel="stylesheet" href="css/analytics.css?v=1.00">
 </head>
 <body class="app-shell">
@@ -358,35 +358,36 @@
                     </div>
                     <div class="col-12 collapse" id="projectCreatePanel">
                         <div class="form-section admin-create-panel">
-                            <h4 class="form-section-title"><i class="fas fa-folder-plus"></i> Thêm dự án</h4>
-                            <ol class="admin-project-steps small mb-4">
+                            <h4 class="form-section-title"><i class="fas fa-folder-plus"></i> <span id="projectCreatePanelTitle">Thêm dự án</span></h4>
+                            <ol class="admin-project-steps small mb-4" data-project-create-only>
                                 <li><strong>Nguồn PDF</strong><span>Chọn folder gốc trên máy quản trị.</span></li>
                                 <li><strong>Quy tắc báo cáo</strong><span>Chọn biểu mẫu, cấp hồ sơ và cách tạo báo cáo.</span></li>
                                 <li><strong>Nhân sự</strong><span>Phân công người nhập/kiểm tra rồi xác nhận tải lên.</span></li>
                             </ol>
                             <div class="mb-3">
-                                <label for="projectFolderPicker" class="form-label fw-semibold">1. Chọn folder trên máy admin</label>
+                                <label for="projectFolderPicker" class="form-label fw-semibold" id="projectFolderPickerLabel">1. Chọn folder trên máy admin</label>
                                 <input type="file" id="projectFolderPicker" class="form-control" accept=".pdf,application/pdf" webkitdirectory directory multiple data-admin-change="handle-project-folder">
                                 <div id="projectFolderSummary" class="form-text">Chưa chọn folder.</div>
-                                <label for="projectRootFolderInput" class="form-label small fw-semibold mt-2 mb-1">Hoặc tạo dự án chưa có PDF (nhập mục lục trước, tải PDF sau): tên folder gốc sẽ tải lên sau</label>
-                                <input type="text" id="projectRootFolderInput" class="form-control form-control-sm" maxlength="255" placeholder="Ví dụ: Phong01" autocomplete="off" data-admin-change="update-project-level-options">
+                                <label for="projectRootFolderInput" class="form-label small fw-semibold mt-2 mb-1" data-project-create-only>Hoặc tạo dự án chưa có PDF (nhập mục lục trước, tải PDF sau): tên folder gốc sẽ tải lên sau</label>
+                                <input type="text" id="projectRootFolderInput" data-project-create-only class="form-control form-control-sm" maxlength="255" placeholder="Ví dụ: Phong01" autocomplete="off" data-admin-change="update-project-level-options">
                                 <div id="projectUpdateTargetBanner" class="alert alert-warning mt-2 mb-0 d-none">
                                     <div class="d-flex justify-content-between align-items-center gap-2">
                                         <span><i class="fas fa-sync-alt"></i> Đang cập nhật: <strong id="projectUpdateTargetName"></strong></span>
                                         <button type="button" class="btn btn-sm btn-outline-dark" data-admin-action="cancel-project-folder-update">Hủy cập nhật</button>
                                     </div>
                                     <div class="small mt-1">Hãy chọn lại đúng folder gốc. Hệ thống chỉ tải PDF mới hoặc có nội dung thay đổi.</div>
+                                    <div class="small mt-1">Chọn folder xong, hệ thống hỏi xác nhận rồi tự tải lên.</div>
                                 </div>
                             </div>
-                            <div class="mb-3">
+                            <div class="mb-3" data-project-create-only>
                                 <label for="projectNameInput" class="form-label fw-semibold">Tên dự án</label>
                                 <input type="text" id="projectNameInput" class="form-control" placeholder="Bỏ trống để lấy tên folder">
                             </div>
-                            <div class="mb-3">
+                            <div class="mb-3" data-project-create-only>
                                 <label for="projectTemplateSelect" class="form-label fw-semibold">2. Biểu mẫu</label>
                                 <select id="projectTemplateSelect" class="form-select"><option value="">Đang tải...</option></select>
                             </div>
-                            <div class="row g-2 mb-3">
+                            <div class="row g-2 mb-3" data-project-create-only>
                                 <div class="col-md-6">
                                     <label for="projectStartDate" class="form-label fw-semibold">Ngày bắt đầu</label>
                                     <input type="date" id="projectStartDate" class="form-control">
@@ -396,7 +397,7 @@
                                     <input type="date" id="projectEndDate" class="form-control">
                                 </div>
                             </div>
-                            <div class="row g-2 mb-3">
+                            <div class="row g-2 mb-3" data-project-create-only>
                                 <div class="col-md-6">
                                     <label for="projectCaseLevel" class="form-label fw-semibold">3. Cấp hồ sơ</label>
                                     <select id="projectCaseLevel" class="form-select" data-admin-change="update-project-level-options"><option value="">Chọn folder trước</option></select>
@@ -410,16 +411,16 @@
                                     </select>
                                 </div>
                             </div>
-                            <div class="mb-3" id="projectReportLevelGroup">
+                            <div class="mb-3" id="projectReportLevelGroup" data-project-create-only>
                                 <label for="projectReportLevel" class="form-label fw-semibold">Cấp báo cáo</label>
                                 <select id="projectReportLevel" class="form-select"><option value="">Chọn cấp hồ sơ trước</option></select>
                                 <div class="form-text">Một báo cáo có thể chứa một hoặc nhiều PDF.</div>
                             </div>
-                            <div class="mb-3">
+                            <div class="mb-3" data-project-create-only>
                                 <label class="form-label fw-semibold">4. Người nhập (có thể để trống)</label>
                                 <div id="projectInputUsers" class="border rounded bg-light p-2 admin-user-list-sm"><span class="text-muted">Đang tải...</span></div>
                             </div>
-                            <div class="mb-3">
+                            <div class="mb-3" data-project-create-only>
                                 <label class="form-label fw-semibold">5. Người kiểm tra (có thể để trống)</label>
                                 <div id="projectReviewerUsers" class="border rounded bg-light p-2 admin-user-list-sm"><span class="text-muted">Đang tải...</span></div>
                                 <div class="form-text">Một người có thể giữ cả hai vai trò nhưng không được tự duyệt báo cáo của mình.</div>
@@ -1237,7 +1238,7 @@
     <script src="js/submission.js?v=100.10"></script>
     <script src="js/admin_operations.js?v=1.00"></script>
     <script src="js/admin_panel.js?v=203.11"></script>
-    <script src="js/project_upload.js?v=1.02"></script>
+    <script src="js/project_upload.js?v=1.05"></script>
     <script src="js/project_reports.js?v=1.06"></script>
     <script src="js/project_dashboard.js?v=1.02"></script>
     <script src="js/project_management.js?v=2.25"></script>
