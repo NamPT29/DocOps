@@ -20,16 +20,16 @@ chỉ tạo lại bảng rỗng. Muốn giữ dữ liệu cũ thì khôi phục 
    Không để người dùng thao tác trong lúc triển khai.
 2. Lấy mã mới về thư mục dự án (git pull đúng nhánh/commit được bàn giao). Ghi lại mã commit
    cũ để quay lại nếu cần: `git rev-parse HEAD` trước khi pull.
-3. Cài thư viện: `pip install -r requirements.txt`. Bản mới cần thêm `pypdf`
-   (đọc khổ giấy, số trang khi Nộp S). Thiếu `pypdf` thì mọi gói scan chuyển sang lỗi
-   "Thư viện pypdf chưa được cài đặt.".
+3. Cài thư viện: `pip install -r requirements.txt` (gồm `pypdf` cho đóng gói bàn giao).
+   Muốn bật OCR gợi ý thông tin văn bản thì cài thêm `pip install -r requirements-ocr.txt`
+   (cần Tesseract và dữ liệu tiếng Việt `vie`); thiếu thì nút OCR báo 503, phần khác vẫn chạy.
 4. Kiểm file `.env` ở thư mục dự án (biến môi trường của Windows thắng `.env`). Các biến cần có:
 
    | Biến | Ghi chú |
    |---|---|
    | `DATABASE_URL` | Dạng `postgresql+psycopg://<user>:<mật khẩu>@<máy>:5432/<tên CSDL>` |
    | `SECRET_KEY` | Tối thiểu 32 byte, giữ cố định giữa các lần khởi động |
-   | `DOCUMENT_SOURCE_ROOT` | Thư mục gốc chứa thư mục scan; Nộp S chỉ nhận thư mục nằm bên trong |
+   | `DOCUMENT_SOURCE_ROOT` | Thư mục gốc trên máy chủ mà Admin được duyệt để nhập PDF ("Thư mục máy chủ"); chỉ nhận thư mục nằm bên trong |
    | `PORT` | `host_console.py` mặc định 80. Caddy (cổng 80) chuyển tiếp tới `127.0.0.1:8000`, nên khi chạy qua Caddy đặt `PORT=8000` |
    | `HOST` | Mặc định `0.0.0.0`. Khi chỉ cho truy cập qua Caddy có thể đặt `127.0.0.1` |
    | `APP_ENV` | `production` cho chạy thật. Khi đó bắt buộc thêm `PDF_STORAGE_PATH`, `TEMPLATE_STORAGE_PATH`, `EXPORT_WORK_DIR`, và nếu đặt `REDIS_URL` thì phải là `rediss://` |
@@ -71,7 +71,7 @@ Chỉ đọc, không sửa gì, không in mật khẩu. Dòng cuối phải là 
 | `[CẢNH BÁO] Migration: đang ở …` | Bình thường khi lên bản mới: bản mới sẽ tự nâng CSDL khi khởi động. Chỉ tiếp tục khi đã có file sao lưu ở bước 2 |
 | `[LỖI] Migration: revision lạ …` | CSDL thuộc bản mã mới hơn mã đang có. Dừng lại, kiểm commit đã pull |
 | `[CẢNH BÁO] Cổng: … đang có chương trình khác` | Bản cũ còn chạy, hoặc `PORT` trùng cổng của Caddy (80) |
-| `[CẢNH BÁO] Dung lượng trống` | Ổ chứa tài liệu còn dưới 5 GB; dọn trước khi nhận scan |
+| `[CẢNH BÁO] Dung lượng trống` | Ổ chứa tài liệu còn dưới 5 GB; dọn trước khi tải PDF lên |
 
 ## 4. Nâng CSDL
 
@@ -85,9 +85,9 @@ Hai cách, chọn một:
 Nếu thấy `KHÔNG THỂ MIGRATE DATABASE` thì dừng, không thử lại nhiều lần, chuyển sang bước 7.
 
 Kiểm sau khi nâng: chạy lại `python scripts/preflight.py`, dòng `Migration` phải là `[ĐẠT]`.
-Hoặc trong psql: `select version_num from alembic_version` và `\dt` phải thấy thêm
-`case_scan_packages`, `case_scan_files`, `case_entry_qc_results`, `case_entry_qc_samplings`,
-`case_entry_qc_sample_items`.
+Hoặc trong psql: `select version_num from alembic_version` phải là `0021_remove_scan_stages`;
+`\dt` phải thấy `case_entry_qc_results` và KHÔNG còn `case_scan_packages`, `case_scan_files`,
+`case_paper_handoffs` (0021 đã xóa).
 
 ## 5. Khởi động
 
@@ -103,12 +103,13 @@ Không đóng cửa sổ host trong suốt thời gian làm việc.
 Dùng một **dự án thử** để không lẫn dữ liệu thật.
 
 1. Mở trang đăng nhập qua Caddy, đăng nhập Admin.
-2. Mở dự án thử → Quy trình số hóa: tab Tổng quan và Hồ sơ hiện đủ các bước đã bật.
-3. Một hộp thử đã qua Chỉnh lý: bấm **Nộp S**, chọn thư mục của hộp (nằm trong
-   `DOCUMENT_SOURCE_ROOT`), gửi. Gói phải chuyển từ "Đang xử lý" sang "Xong", có số trang
-   và quy đổi A4.
-4. Bấm **Xem so khớp** ở ô Check scan: thấy kết quả so khớp với mục lục.
-5. Đăng nhập một tài khoản CTV thử ở trình duyệt khác: vào được trang nhập liệu.
+2. Mở dự án thử → Quy trình số hóa: tab Tổng quan và Hồ sơ chỉ hiện 4 bước
+   Nhập liệu, Check nhập liệu, Chuẩn hóa, Bàn giao.
+3. Tải một thư mục PDF thử dạng `<Năm>\<Hộp>\<Hồ sơ>\*.pdf` vào dự án thử, giao hộp cho một
+   người nhập: hộp hiện ở tab "Hộp chờ giao nhập" với số PDF đúng.
+4. Đăng nhập tài khoản người nhập (hoặc CTV thử) ở trình duyệt khác: mở được PDF, lưu nháp,
+   nộp duyệt cả hồ sơ.
+5. Tab Thống kê (Admin) mở được, không lỗi.
 6. Xem cửa sổ host không có dòng lỗi đỏ.
 
 ## 7. Quay lại bản cũ khi lỗi

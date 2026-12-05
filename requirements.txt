@@ -12,6 +12,7 @@ packaging
 python-dotenv
 PyJWT
 pytest
+httpx
 pytest-mock
 cachetools
 redis

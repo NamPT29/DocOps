@@ -1,17 +1,28 @@
 # Hướng dẫn cho AI agent (Claude Code, Antigravity, ...)
 
 Dự án DocOps: hệ thống số hóa tài liệu lưu trữ (đồ án "Hệ thống số hóa tài liệu tích hợp AI"),
-chạy thật cho Duy Vũ ngày 10/10/2026. Quy trình: chỉnh lý → scan → check scan → nhập liệu →
-check nhập liệu → chuẩn hóa → bàn giao.
+chạy thật cho Duy Vũ ngày 10/10/2026. Từ 04/12/2026 (thu hẹp phạm vi) quy trình chỉ còn 4 bước:
+nhập liệu → check nhập liệu (một vòng) → chuẩn hóa → bàn giao. Chỉnh lý, Scan, Check scan, sổ giao nhận
+giấy, chi trả sản lượng đã xóa khỏi code; mục lục Excel chỉ còn là nguồn thông tin hồ sơ, không phải một bước.
 
 ## Đọc trước khi làm
-1. `docs/plans/2026-10-01-digitization-pipeline-design.md`: thiết kế, quyết định đã chốt, lộ trình, việc sau 10/10.
-2. `docs/standards/QC-01_quy_chuan_mac_dinh.md`: giá trị mặc định nghiệp vụ (mã QC-xx).
-3. `docs/plans/2026-10-04-sample-files-analysis.md`: phân tích công cụ và dữ liệu mẫu.
-4. `git log -8 --stat`: các nhiệm vụ gần nhất.
+1. `docs/plans/STATUS.md`: các lát đã làm và lát kế tiếp (đọc trước tiên).
+2. `docs/plans/2026-12-04-thu-hep-pham-vi.md`: phạm vi hiện tại (giữ gì, đã xóa gì).
+3. `docs/plans/2026-10-01-digitization-pipeline-design.md`: thiết kế, quyết định đã chốt, lộ trình.
+4. `docs/standards/QC-01_quy_chuan_mac_dinh.md`: giá trị mặc định nghiệp vụ (mã QC-xx).
+5. `docs/plans/runbook-trien-khai.md`: triển khai lên máy chủ thật.
+6. `git log -8 --stat`: các nhiệm vụ gần nhất.
+
+## Cài môi trường (máy mới)
+- Python 3.12 (bản đóng gói; 3.13 chạy được, preflight chỉ cảnh báo), Node 22.
+- `pip install -r requirements.txt` (đã gồm `httpx` cho TestClient); OCR thật cần thêm `pip install -r requirements-ocr.txt`.
+- `npm install` (pyright cho kiểm kiểu).
+- Không cần CSDL để chạy cổng: gate.py tự ép `DATABASE_URL=sqlite:///:memory:`.
+- Thử giao diện: `python scripts/demo_data.py seed <thư mục mới>` rồi `python scripts/demo_data.py serve <thư mục đó>`.
 
 ## Quy trình làm việc
-- Chỉ làm trên nhánh `claude/charming-planck-b2k42f`. Không tạo PR, không force push, không sửa lịch sử đã push.
+- Nhánh làm việc: `claude/nice-hamilton-7pg8bk` (chứa toàn bộ `claude/charming-planck-b2k42f` và `test_ocr`;
+  `main` đã cũ từ 19/09/2026). Không tạo PR, không force push, không sửa lịch sử đã push.
 - Mỗi nhiệm vụ chia thành các LÁT nhỏ ghi ở docs/plans/STATUS.md. Mỗi lát: sửa -> `python scripts/gate.py` phải in "KẾT QUẢ CỔNG: ĐẠT" -> commit -> push.
 - Phiên mới: git pull, đọc AGENTS.md và docs/plans/STATUS.md, làm lát kế tiếp; không đọc lại cả repo; chỉ sửa các file nêu trong lát; mở chat mới cho mỗi lát.
 - Báo cáo cuối lát: dán nguyên đầu ra của gate.py. Không ghi "pass"/"xong" nếu chưa có dòng "KẾT QUẢ CỔNG: ĐẠT".

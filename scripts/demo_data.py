@@ -19,6 +19,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 TEMPLATE_FILE = "Mau_Ho_So_Van_Ban.xlsx"
+# Mẫu biểu mẫu lấy từ docs/standards (có trong Git); templates/ bị .gitignore nên máy mới không có.
+TEMPLATE_SOURCE = REPO / "docs" / "standards" / TEMPLATE_FILE
 USERS = (
     ("admin", "Quản trị demo", "admin"),
     ("nva", "Nhân viên A", "user"),
@@ -151,7 +153,7 @@ def seed(root: Path, password: str) -> dict:
         db.add(user)
         users[username] = user
     template_dir = Path(os.environ["TEMPLATE_STORAGE_PATH"])
-    shutil.copy2(REPO / "templates" / TEMPLATE_FILE, template_dir / TEMPLATE_FILE)
+    shutil.copy2(TEMPLATE_SOURCE, template_dir / TEMPLATE_FILE)
     template = Template(name=TEMPLATE_FILE, filename=TEMPLATE_FILE, is_active=True)
     db.add(template)
     db.commit()

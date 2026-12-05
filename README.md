@@ -1,12 +1,31 @@
-1. Thông tin nhánh và Commits trên GitHub
-Tên nhánh: refactor/workspace-and-frontend-cleanup
-Trạng thái: Đã đẩy lên remote origin và đồng bộ hoàn toàn.
-Chuỗi commits chuyên nghiệp theo chuẩn Conventional Commits:
-f63e899 refactor(packaging): dọn dẹp các tệp cài đặt, chuyển setup.iss và PACKAGING.md vào thư mục packaging/, loại bỏ các file cấu hình thừa (components.json, jsconfig.json, download_pg.ps1).
-8cf3a85 refactor(frontend): quy hoạch toàn bộ file style vào thư mục frontend/css/ và đồng bộ chính sách CSP trong các file HTML / tests.
-a6a1f85 refactor(project-management): tách file nguyên khối 1.261 dòng project_management.js thành 3 module độc lập (project_upload.js, project_reports.js, project_management.js).
-eea6fa2 fix(auth): bổ sung fallback an toàn cho window.crypto.getRandomValues trong frontend/auth.js và frontend/login.js.
-2. Kết quả kiểm thử trước khi đẩy code
-✅ Frontend Self-checks: 55 / 55 passed (100%).
-✅ Backend Pytest: 422 / 422 passed (100%).
-🛡️ File báo cáo Word (BAO_CAO_CODE_REVIEW_VA_DANH_GIA_DU_AN.docx) đã được bảo vệ trong .gitignore và sao lưu an toàn tại docs/reports/.
+# DocOps – Hệ thống số hóa tài liệu lưu trữ
+
+Phần mềm hỗ trợ số hóa hồ sơ lưu trữ: tải PDF theo cấu trúc `<Năm>/<Hộp>/<Hồ sơ>/*.pdf`,
+nhập metadata văn bản theo biểu mẫu Excel (có OCR tiếng Việt gợi ý), kiểm tra chất lượng nhập liệu,
+chuẩn hóa mã hồ sơ và đóng gói bàn giao (SHA-256, metadata, biên bản).
+
+Quy trình (từ 04/12/2026): **Nhập liệu → Check nhập liệu → Chuẩn hóa → Bàn giao**.
+
+## Thành phần
+- `server/`: FastAPI + SQLAlchemy, chia router → service → repository.
+- `migrations/`: Alembic (schema 0001 đóng băng; revision mới nhất ở `server/migration_runner.py`).
+- `frontend/`: HTML/JS thuần, tuân thủ CSP (`admin.html`, `index.html` cho nhân viên, `login.html`).
+- `scripts/`: cổng kiểm tra `gate.py`, `preflight.py`, `migrate_database.py`, dữ liệu demo `demo_data.py`, đo OCR.
+- `docs/`: thiết kế, quy chuẩn QC-01, runbook triển khai, trạng thái công việc (`docs/plans/STATUS.md`).
+
+## Chạy nhanh (máy phát triển)
+```
+pip install -r requirements.txt
+npm install
+python scripts/gate.py                     # toàn bộ kiểm tra, dùng SQLite trong bộ nhớ
+python scripts/demo_data.py seed ../demo   # dữ liệu demo trong SQLite riêng
+python scripts/demo_data.py serve ../demo  # http://127.0.0.1:8000
+```
+OCR thật cần thêm `pip install -r requirements-ocr.txt` (Tesseract, dữ liệu `vie`).
+
+## Triển khai
+Máy chủ Windows + PostgreSQL + Caddy: xem `docs/plans/runbook-trien-khai.md`
+(sao lưu CSDL trước: máy chủ tự áp migration khi khởi động).
+
+## Cho người/AI tiếp nhận
+Đọc `AGENTS.md` trước tiên.

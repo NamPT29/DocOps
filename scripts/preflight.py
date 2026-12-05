@@ -126,7 +126,7 @@ def check_pypdf(root: Path) -> Check:
         return Check(
             FAIL,
             "pypdf",
-            "chưa cài; mọi gói Nộp S sẽ lỗi. Chạy: pip install -r requirements.txt",
+            "chưa cài; đóng gói bàn giao sẽ lỗi. Chạy: pip install -r requirements.txt",
         )
     installed = str(getattr(module, "__version__", "?"))
     pinned = _pinned_version("pypdf", root / "requirements-package.lock")
