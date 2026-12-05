@@ -76,7 +76,7 @@ def get_workflow_config(db, *, project_id):
     stages = []
     for stage in engine.STAGE_CATALOG:
         row = rows.get(stage.key)
-        # Nhập liệu/Check nhập lấy người từ "Quản lý nhân sự" của dự án; Chuẩn hóa, Bàn giao chỉ Admin (T8).
+        # Nhập liệu/Check nhập lấy người từ "Người tham gia" (trước U2: "Quản lý nhân sự") của dự án; Chuẩn hóa, Bàn giao chỉ Admin (T8).
         member_ids = (
             repository.legacy_member_ids(project_id, stage.member_role) if stage.member_role else []
         )

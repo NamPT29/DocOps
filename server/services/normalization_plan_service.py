@@ -32,7 +32,7 @@ STATUS_LABELS = {
     "pending_input_confirmation": "Chờ người nhập xác nhận",
     "completed": "Hoàn thành",
 }
-PROBLEM_NO_ORGAN = "Chưa có Mã cơ quan (Chính sách dự án)"
+PROBLEM_NO_ORGAN = "Chưa có Mã cơ quan (Thao tác → Cài đặt dự án)"
 PROBLEM_NOT_IN_DOSSIER = "File không nằm trong thư mục hồ sơ (<Hộp>/<Hồ sơ>/file.pdf)"
 PROBLEM_BAD_FOLDER = "Tên thư mục hồ sơ không đọc được số hồ sơ"
 PROBLEM_NOT_IN_CATALOG = "Thư mục hồ sơ không có trong mục lục"

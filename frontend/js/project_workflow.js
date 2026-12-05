@@ -72,7 +72,7 @@ function renderWorkflowConfig(config) {
         if (stage.members_from_project) {
             const note = document.createElement('div');
             note.className = 'small text-muted mt-1';
-            note.textContent = `Nhân sự lấy từ "Quản lý nhân sự" của dự án (${stage.member_user_ids.length} người). Trạng thái được tính từ dữ liệu nhập liệu.`;
+            note.textContent = `Nhân sự lấy từ "Người tham gia" của dự án (${stage.member_user_ids.length} người). Trạng thái được tính từ dữ liệu nhập liệu.`;
             card.appendChild(note);
         } else {
             // T8: Chuẩn hóa, Bàn giao chỉ Admin thực hiện, không chọn thành viên bước.

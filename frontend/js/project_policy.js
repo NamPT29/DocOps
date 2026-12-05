@@ -89,7 +89,7 @@ async function saveProjectPolicy() {
         });
         if (!response) return;
         fillProjectPolicyForm(response.data);
-        setProjectPolicyStatus('Đã lưu chính sách dự án.');
+        setProjectPolicyStatus('Đã lưu cài đặt dự án.');
     } finally {
         if (button) button.disabled = false;
     }
@@ -97,5 +97,5 @@ async function saveProjectPolicy() {
 
 function resetProjectPolicyDefaults() {
     projectPolicyFields().forEach(field => { field.value = ''; });
-    setProjectPolicyStatus('Đã xóa giá trị riêng. Bấm "Lưu chính sách" để áp dụng mặc định QC-01.');
+    setProjectPolicyStatus('Đã xóa giá trị riêng. Bấm "Lưu cài đặt" để áp dụng mặc định QC-01.');
 }

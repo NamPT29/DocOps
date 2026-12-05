@@ -251,64 +251,35 @@ async function loadProjectList() {
             'Thao tác',
             'fa-ellipsis',
             'btn-outline-primary',
+            // U2 (người dùng duyệt 05/12/2026): 17 mục -> 14 mục, xếp theo thứ tự công việc
+            // (chuẩn bị -> làm việc -> xuất, bàn giao -> cài đặt). Bỏ khỏi menu "Hộp cần xử lý" (đã có nút
+            // trên đầu trang Dự án) và "Bảng tiến độ" (gần trùng Quy trình số hóa -> Tổng quan, tab Thống kê);
+            // gộp "Hồ sơ hoàn chỉnh" + "Kiểm duyệt" thành "Xem hồ sơ đã nhập" (lọc trong hộp thoại).
             [
-                {
-                    label: 'Quản lý nhân sự',
-                    icon: 'fa-users',
-                    handler: () => openProjectMembers(project.id),
-                },
-                {
-                    label: 'Quy trình số hóa',
-                    icon: 'fa-diagram-project',
-                    handler: () => openProjectWorkflow(project.id),
-                },
-                {
-                    label: 'Bảng tiến độ',
-                    icon: 'fa-gauge-high',
-                    handler: () => openProjectDashboard(project),
-                },
-                {
-                    label: 'Chính sách dự án',
-                    icon: 'fa-sliders',
-                    handler: () => openProjectPolicy(project.id),
-                },
-                {
-                    label: 'Hộp cần xử lý',
-                    icon: 'fa-triangle-exclamation',
-                    handler: () => openActionNeededCases(project.id),
-                },
-                {
-                    label: 'Mục lục chỉnh lý',
-                    icon: 'fa-list-ol',
-                    handler: () => openArrangementCatalog(project.id),
-                },
-                {divider: true},
                 {
                     label: 'Thêm / cập nhật PDF',
                     icon: 'fa-sync-alt',
                     handler: () => prepareProjectFolderUpdate(project.id),
                 },
                 {
-                    label: 'Quản lý / xóa PDF',
-                    icon: 'fa-file-pdf',
-                    handler: () => openProjectAssets(project.id),
+                    label: 'Mục lục hồ sơ',
+                    icon: 'fa-list-ol',
+                    handler: () => openArrangementCatalog(project.id),
+                },
+                {
+                    label: 'Người tham gia',
+                    icon: 'fa-users',
+                    handler: () => openProjectMembers(project.id),
                 },
                 {divider: true},
                 {
-                    label: 'Xóa dự án',
-                    icon: 'fa-trash',
-                    handler: () => deleteProject(project),
-                    className: 'text-danger fw-bold',
-                },
-                {divider: true},
-                {
-                    label: 'Hồ sơ hoàn chỉnh',
-                    icon: 'fa-check-circle',
-                    handler: () => openProjectReports(project.id, 'completed'),
+                    label: 'Quy trình số hóa',
+                    icon: 'fa-diagram-project',
+                    handler: () => openProjectWorkflow(project.id),
                 },
                 {
-                    label: 'Kiểm duyệt',
-                    icon: 'fa-search',
+                    label: 'Xem hồ sơ đã nhập',
+                    icon: 'fa-folder-open',
                     handler: () => openProjectReports(project.id, 'review'),
                 },
                 {divider: true},
@@ -355,6 +326,24 @@ async function loadProjectList() {
                         icon: 'fa-lock',
                         handler: () => lockProjectHandover(project),
                     },
+                {divider: true},
+                {
+                    label: 'Cài đặt dự án',
+                    icon: 'fa-sliders',
+                    handler: () => openProjectPolicy(project.id),
+                },
+                {
+                    label: 'Quản lý / xóa PDF',
+                    icon: 'fa-file-pdf',
+                    handler: () => openProjectAssets(project.id),
+                },
+                {divider: true},
+                {
+                    label: 'Xóa dự án',
+                    icon: 'fa-trash',
+                    handler: () => deleteProject(project),
+                    className: 'text-danger fw-bold',
+                },
             ],
         );
         actionCell.append(projectActions);

@@ -18,7 +18,7 @@ assert.match(html, /src="js\/arrangement_catalog\.js\?v=[\d.]+"/);
 assert.match(html, /id="projectRootFolderInput"[^>]*data-admin-change="update-project-level-options"/);
 assert.match(adminPage, /'preview-arrangement-catalog': \(\) => previewArrangementCatalog\(\)/);
 assert.match(adminPage, /'import-arrangement-catalog': \(\) => importArrangementCatalog\(\)/);
-assert.match(management, /label: 'Mục lục chỉnh lý',[\s\S]*?openArrangementCatalog\(project\.id\)/);
+assert.match(management, /label: 'Mục lục hồ sơ',[\s\S]*?openArrangementCatalog\(project\.id\)/);
 
 // --- a tiny DOM -----------------------------------------------------------------
 function element(tag) {

@@ -21,12 +21,14 @@ assert(html.includes('id="projectReportsFolderTree"'));
 assert(html.includes('id="projectExportStatus"'));
 assert(html.includes('js/project_reports.js'));
 assert(source.includes("openProjectReports(project.id, 'review')"));
-assert(source.includes("openProjectReports(project.id, 'completed')"));
+// U2: không còn mục menu riêng cho hồ sơ hoàn chỉnh; chuyển bằng nút trong hộp thoại.
+assert(!source.includes("openProjectReports(project.id, 'completed')"));
+assert(html.includes('data-admin-action="project-reports-completed"'));
 assert(source.includes("'Chỉ xuất hồ sơ đã kiểm duyệt'"));
 assert(source.includes("'Xuất toàn bộ'"));
 assert(source.includes("'Thêm / cập nhật PDF'"));
 assert(source.includes("'Quản lý / xóa PDF'"));
-assert(source.includes("'Hồ sơ hoàn chỉnh'"));
+assert(source.includes("'Xem hồ sơ đã nhập'"));
 assert(!source.includes("Hồ sơ / Xuất"));
 assert(reportsSource.includes('/submission-folders?${params.toString()}'));
 assert(reportsSource.includes('/submissions?${params.toString()}'));

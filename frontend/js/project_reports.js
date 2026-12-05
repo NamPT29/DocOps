@@ -196,6 +196,25 @@ async function selectProjectReportsFolder(folderPath, page = 1) {
     updateProjectReportsUrl();
 }
 
+// U2: "Hồ sơ hoàn chỉnh" và "Kiểm duyệt" gộp thành một mục menu "Xem hồ sơ đã nhập";
+// hai nút trong hộp thoại chuyển giữa hồ sơ chờ kiểm duyệt và hồ sơ đã hoàn chỉnh.
+function syncProjectReportsViewButtons() {
+    [['projectReportsViewReview', 'review'], ['projectReportsViewCompleted', 'completed']].forEach(([id, view]) => {
+        const button = document.getElementById(id);
+        if (!button) return;
+        const active = activeProjectReportsView === view;
+        button.classList.toggle('active', active);
+        button.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+}
+
+function switchProjectReportsView(view) {
+    if (!activeProjectReportsProjectId) return undefined;
+    const target = view === 'completed' ? 'completed' : 'review';
+    if (target === activeProjectReportsView) return undefined;
+    return openProjectReports(activeProjectReportsProjectId, target);
+}
+
 async function openProjectReports(projectId, view, preferredFolderPath = '') {
     const projectsList = typeof projectManagementProjects !== 'undefined' ? projectManagementProjects : [];
     const project = projectsList.find(item => Number(item.id) === Number(projectId));
@@ -205,9 +224,8 @@ async function openProjectReports(projectId, view, preferredFolderPath = '') {
     activeProjectReportsFolderPath = preferredFolderPath || '';
     activeProjectReportsPage = 1;
     document.getElementById('projectReportsProjectTitle').textContent = project.name;
-    document.getElementById('projectReportsViewTitle').textContent = activeProjectReportsView === 'review'
-        ? 'Kiểm duyệt hồ sơ'
-        : 'Hồ sơ hoàn chỉnh';
+    document.getElementById('projectReportsViewTitle').textContent = 'Xem hồ sơ đã nhập';
+    syncProjectReportsViewButtons();
     const tree = document.getElementById('projectReportsFolderTree');
     tree.innerHTML = '<div class="text-center text-muted p-3">Đang tải folder...</div>';
     setProjectReportsTableMessage('Chọn một folder để xem hồ sơ.');
@@ -230,7 +248,7 @@ async function openProjectReports(projectId, view, preferredFolderPath = '') {
         const empty = document.createElement('div');
         empty.className = 'text-center text-muted p-3';
         empty.textContent = activeProjectReportsView === 'review'
-            ? 'Dự án không có hồ sơ chờ kiểm duyệt.'
+            ? 'Dự án không có hồ sơ chờ kiểm duyệt. Bấm “Đã hoàn chỉnh” để xem hồ sơ đã duyệt.'
             : 'Dự án chưa có hồ sơ hoàn chỉnh.';
         tree.appendChild(empty);
         setProjectReportsTableMessage(empty.textContent);

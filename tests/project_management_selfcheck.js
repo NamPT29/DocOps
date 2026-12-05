@@ -35,8 +35,9 @@ assert(source.includes('`Tổng ${Number(stats.total_reports || 0)}`'));
 assert(source.includes('Đã lưu và phân chia lại'));
 assert(source.includes("'Thêm / cập nhật PDF'"));
 assert(source.includes("'Quản lý / xóa PDF'"));
-assert(source.includes("'Kiểm duyệt'"));
-assert(source.includes("'Hồ sơ hoàn chỉnh'"));
+// U2: "Kiểm duyệt" + "Hồ sơ hoàn chỉnh" gộp thành "Xem hồ sơ đã nhập".
+assert(source.includes("'Xem hồ sơ đã nhập'"));
+assert(!source.includes("label: 'Kiểm duyệt'") && !source.includes("label: 'Hồ sơ hoàn chỉnh'"));
 assert(source.includes("'Chỉ xuất hồ sơ đã kiểm duyệt'"));
 assert(source.includes("'Xuất toàn bộ'"));
 assert(source.includes('/api/projects/${project.id}/assets'));

@@ -17,7 +17,11 @@ assert.doesNotMatch(source, /innerHTML|insertAdjacentHTML|document\.write/, 'Ren
 assert.match(html, /id="projectPolicyModal"/);
 assert.match(html, /src="js\/project_policy\.js\?v=[\d.]+"/);
 assert.deepEqual(Array.from(html.matchAll(/data-policy-key="([^"]+)"/g), match => match[1]), KEYS);
-assert.match(html, /Ngưỡng lỗi của hộp \(BR-07\)/);
+// U2: nhãn không còn mã QC/BR (mã chuyển xuống dòng chú thích), tiêu đề "Cài đặt dự án".
+assert.match(html, /for="policy-error_threshold_percent">Ngưỡng lỗi của hộp<\/label>/);
+assert.match(html, /trả lại cả hộp\. Khác "tỷ lệ lỗi tối đa của biểu mẫu"\. \(QC-08, BR-07\)/);
+assert.doesNotMatch(html, /<h6 class="text-primary">[^<]*\(QC-|<label[^>]*>[^<]*\((QC|BR)-/);
+assert.match(html, /Cài đặt dự án: <span id="projectPolicyModalTitle">/);
 // Check nhập vòng 2 đã bỏ (TG18): không còn ô tỷ lệ lấy mẫu và bật/tắt vòng 2.
 assert.doesNotMatch(html, /sample_rate_percent|entry_qc_round2_enabled|vòng 2/i);
 assert.doesNotMatch(source, /policyType === 'bool'/);
@@ -27,7 +31,7 @@ assert.match(html, /data-admin-action="save-project-policy"/);
 assert.match(html, /data-admin-action="reset-project-policy"/);
 assert.match(adminPage, /'save-project-policy': \(\) => saveProjectPolicy\(\)/);
 assert.match(adminPage, /'reset-project-policy': \(\) => resetProjectPolicyDefaults\(\)/);
-assert.match(management, /label: 'Chính sách dự án',[\s\S]*?openProjectPolicy\(project\.id\)/);
+assert.match(management, /label: 'Cài đặt dự án',[\s\S]*?openProjectPolicy\(project\.id\)/);
 
 function field(key) {
     const isSelect = key === 'export_profile';
@@ -118,7 +122,7 @@ vm.runInContext(source, sandbox);
 
     sandbox.resetProjectPolicyDefaults();
     assert.ok(fields.every(item => item.value === ''));
-    assert.match(elements.projectPolicyStatus.textContent, /Lưu chính sách/);
+    assert.match(elements.projectPolicyStatus.textContent, /Lưu cài đặt/);
 
     console.log('Project policy self-check: OK');
 })().catch(error => {

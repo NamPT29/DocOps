@@ -143,7 +143,8 @@ const DATA = {
     assert(admin.includes('data-admin-action="reload-project-dashboard"'));
     assert(fs.readFileSync('frontend/admin-page.js', 'utf8').includes("'reload-project-dashboard': () => loadProjectDashboard()"));
     const menu = fs.readFileSync('frontend/js/project_management.js', 'utf8');
-    assert.match(menu, /label: 'Bảng tiến độ',\s*icon: 'fa-gauge-high',\s*handler: \(\) => openProjectDashboard\(project\)/);
+    // U2: bỏ "Bảng tiến độ" khỏi menu Thao tác (gần trùng Quy trình số hóa → Tổng quan, tab Thống kê).
+    assert.doesNotMatch(menu, /label: 'Bảng tiến độ'|openProjectDashboard\(project\)/);
     console.log('project_dashboard self-check: OK');
 })().catch(error => {
     console.error(error);

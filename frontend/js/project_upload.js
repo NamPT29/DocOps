@@ -443,7 +443,7 @@ async function createProjectWithoutPdf(rootName) {
         document.getElementById('projectRootFolderInput').value = '';
         updateProjectLevelOptions();
         setProjectUploadStatus(
-            `Đã tạo dự án chưa có PDF. Import mục lục ở Thao tác → Mục lục chỉnh lý; khi có PDF, `
+            `Đã tạo dự án chưa có PDF. Import mục lục ở Thao tác → Mục lục hồ sơ; khi có PDF, `
             + `dùng "Thêm / cập nhật PDF" và chọn đúng folder “${rootName}”.`,
             'success',
         );

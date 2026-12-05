@@ -104,8 +104,8 @@ làm tài khoản bị giữ phiên tới 30 phút.
 | 1 | 2' | admin | Tab **Tổng quan**, tab **Dự án** | Danh sách dự án, tiến độ Nhập/Duyệt/PDF từng dự án. |
 | 2 | 2' | admin | **DEMO – Đã bàn giao** → Thao tác → **Tải biên bản bàn giao**; mở thư mục `D:\DocOpsDemo\csdl\ban_giao\CSDL_SOHOA_DEMO_Da_ban_giao` | Kết quả cuối: cây thư mục theo QC-04, `Metadata_NN-SIP.xlsx`, `SHA256SUMS.txt`, biên bản Word. Dự án đã khóa sửa. |
 | 3 | 2' | admin | **Thêm dự án** → chọn thư mục gốc (`csdl\bo_tai_len\PHONG_DEMO` hoặc thư mục bộ B) (hệ thống tự báo "4 PDF trong 2 hộp, 3 hồ sơ") → Biểu mẫu `Mau_Ho_So_Van_Ban.xlsx` → tick Người nhập **Nhân viên A**, Người kiểm tra **Nhân viên B** → **Tạo dự án và tải PDF** | Tải cả cây thư mục một lần; tải lại chỉ gửi file mới/đổi (đối chiếu SHA-256). |
-| 4 | 1' | admin | Dự án mới → Thao tác → **Chính sách dự án**: nhập **Mã cơ quan** (ví dụ `DEMO`) → **Lưu chính sách** | Mã cơ quan dùng ghép mã hồ sơ (QC-03); thiếu thì không chuẩn hóa được. |
-| 5 | 2' | admin | Thao tác → **Mục lục chỉnh lý** → chọn file mục lục (`bo_tai_len\muc_luc_PHONG_DEMO.xlsx` hoặc của bộ B) → **Xem trước** → **Xác nhận ghi** | Mục lục Excel là nguồn thông tin hồ sơ; hệ thống ghép với thư mục PDF theo Năm + Hộp + Hồ sơ, báo trước thêm/sửa/xóa. |
+| 4 | 1' | admin | Dự án mới → Thao tác → **Cài đặt dự án**: nhập **Mã cơ quan** (ví dụ `DEMO`) → **Lưu cài đặt** | Mã cơ quan dùng ghép mã hồ sơ (QC-03); thiếu thì không chuẩn hóa được. |
+| 5 | 2' | admin | Thao tác → **Mục lục hồ sơ** → chọn file mục lục (`bo_tai_len\muc_luc_PHONG_DEMO.xlsx` hoặc của bộ B) → **Xem trước** → **Xác nhận ghi** | Mục lục Excel là nguồn thông tin hồ sơ; hệ thống ghép với thư mục PDF theo Năm + Hộp + Hồ sơ, báo trước thêm/sửa/xóa. |
 | 6 | 1' | admin | Thao tác → **Quy trình số hóa** → tab **Cấu hình**: tick đủ 4 bước → **Lưu cấu hình quy trình**; tab **Hộp chờ giao nhập** → chọn Nhân viên A → **Giao hộp** (từng hộp) | Dự án mới chưa bật quy trình. Giao việc theo hộp. |
 | 7 | 4' | nva | Đăng nhập trình duyệt 2 → chọn dự án ở "Dự án đang nhập" → mở thư mục hồ sơ → bấm PDF → **Gợi ý thông tin văn bản** → sửa nếu cần, điền "Người ký" → **Lưu nháp**; lặp cho các file của hộp | OCR tiếng Việt chạy trên máy chủ (dưới 1 giây/văn bản trên bộ giả lập), gợi ý 5 trường; người nhập kiểm lại trước khi lưu. |
 | 8 | 1' | nva | Tab **Hồ sơ đã nhập** → tick ô từng thư mục hồ sơ → **Nộp duyệt** → **Thoát** | Chỉ nộp được cả hồ sơ; máy chủ chặn nộp lẻ khi hồ sơ còn bản nháp. |
@@ -126,7 +126,7 @@ Nếu còn thời gian, cho xem tải bổ sung PDF: dòng **DEMO – Phần lõ
 
 Đã sửa ngày 05/12/2026 (lát F1, F3, F-DEMO): Kiểm duyệt không còn cần chép biểu mẫu vào `D:\DocOps\templates\`;
 "Thêm / cập nhật PDF" tự hỏi xác nhận rồi tải lên ngay sau khi chọn thư mục; dữ liệu dựng sẵn đánh số hồ sơ liên tục. Lát U1: Thêm dự án tự nhận cấp Hộp
-(không còn phải chọn "Cấp 2"); U4: nhân viên chỉ thấy dự án còn nhập được; U3: bỏ cột "Trả lại", "Làm lại".
+(không còn phải chọn "Cấp 2"); U4: nhân viên chỉ thấy dự án còn nhập được; U3: bỏ cột "Trả lại", "Làm lại"; U2: menu Thao tác còn 14 mục xếp theo thứ tự công việc ("Mục lục chỉnh lý" đổi thành "Mục lục hồ sơ", "Chính sách dự án" thành "Cài đặt dự án", "Quản lý nhân sự" thành "Người tham gia", "Hồ sơ hoàn chỉnh" + "Kiểm duyệt" gộp thành "Xem hồ sơ đã nhập").
 
 Còn lại:
 

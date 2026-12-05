@@ -171,7 +171,7 @@ def write_upload_kit(root: Path) -> dict:
     (kit / f"muc_luc_{KIT_ROOT}.xlsx").write_bytes(catalog_bytes(sheets, "Phông demo", year=KIT_YEAR))
     (kit / "HUONG_DAN.txt").write_text(
         "Bộ file tải lên khi demo (dữ liệu giả lập).\n"
-        f"1. Tạo dự án mới: Dự án > Thêm dự án > chọn thư mục {KIT_ROOT}; sau đó Thao tác > Mục lục chỉnh lý > "
+        f"1. Tạo dự án mới: Dự án > Thêm dự án > chọn thư mục {KIT_ROOT}; sau đó Thao tác > Mục lục hồ sơ > "
         f"chọn muc_luc_{KIT_ROOT}.xlsx.\n"
         "2. Cập nhật PDF cho dự án có sẵn: dòng \"DEMO – Phần lõi\" > Thao tác > Thêm / cập nhật PDF > chọn thư mục DEMO_LOI.\n",
         encoding="utf-8",
