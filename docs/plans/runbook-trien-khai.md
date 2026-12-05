@@ -129,6 +129,16 @@ khôi phục cả CSDL lẫn mã.
 
 ## Đã kiểm trên PostgreSQL thật
 
+05/12/2026, PostgreSQL 16, mã tại commit `c06037c` (head `0021_remove_scan_stages`), CSDL thử có dữ liệu
+giả lập (không phải dữ liệu khách hàng):
+- Nâng `<none>` → `0020_arrangement_box_year`, ghi dữ liệu đủ 7 bước cũ (cấu hình, thành viên, trạng thái,
+  nhật ký), một gói scan, một file scan, một mốc sổ giao nhận; nâng lên `0021`: ba bảng scan/sổ giao nhận đã
+  xóa, bốn bảng quy trình chỉ còn 4 bước giữ lại, dự án và hộp giữ nguyên.
+- Hạ về `0020`: ba bảng được tạo lại, rỗng. Nâng lại `head`: thành công.
+- Mọi bảng/cột trong model khớp CSDL sau khi nâng (0 khác biệt, không bảng thừa).
+Vẫn chưa kiểm: nâng một bản sao CSDL thật của khách hàng (làm theo bước 2 và 7 trên một CSDL tạm, cần người
+có quyền truy cập máy chủ thật).
+
 07/10/2026, PostgreSQL 16, mã tại commit `53ddb4f` (head `0015_entry_qc_round2`):
 - Hạ từ `0015_entry_qc_round2` về `0010_case_input_assignment` rồi nâng lại `head`: thành công.
 - Mọi bảng/cột trong model khớp CSDL sau khi nâng (0 khác biệt); có cột
