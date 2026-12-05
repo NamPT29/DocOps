@@ -317,7 +317,7 @@ QC-14 để dán vào "Kho Từ điển > Thêm hàng loạt": `docs/standards/T
   của người không phải Admin: mỗi thư mục hồ sơ (thư mục chứa PDF, trong cùng folder_group) có bản trong lô thì mọi
   bản nháp khác của chính người đó trong thư mục phải cùng lô, thiếu thì 409 `{code: submit_whole_dossier, message,
   items[{submission_id, file}]}`, không nộp bản nào; `PUT /api/submissions/{id}` với status pending_review cho bản
-  nháp: 409 cùng mã. Admin nộp lẻ được. Tệp chưa nhập không chặn (giao diện hỏi xác nhận).
+  nháp: cùng phép kiểm (hồ sơ chỉ có một bản nháp thì nộp được, còn bản nháp khác thì 409 cùng mã). Admin nộp lẻ được. Tệp chưa nhập không chặn (giao diện hỏi xác nhận).
 
 ## Chuẩn hóa: kế hoạch đổi tên (08/10, G1)
 

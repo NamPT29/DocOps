@@ -151,9 +151,10 @@ def test_admin_may_still_submit_a_single_record(world):
     assert statuses(world, [first, second]) == ["pending_review", "draft"]
 
 
-def test_single_record_update_cannot_submit_a_draft(world):
+def test_single_record_update_cannot_submit_part_of_a_dossier(world):
     nva = world["nva"]
     sub = entry(world, nva, "2020/003/0001/1.pdf")
+    sibling = entry(world, nva, "2020/003/0001/2.pdf")
     request = submissions.SubmitRequest(
         template_id=world["template"].id, data={"_pdf_relative_path": "2020/003/0001/1.pdf"},
         status="pending_review",
@@ -164,4 +165,5 @@ def test_single_record_update_cannot_submit_a_draft(world):
         )
     assert error.value.status_code == 409
     assert error.value.detail["code"] == "submit_whole_dossier"
-    assert statuses(world, [sub]) == ["draft"]
+    assert error.value.detail["items"] == [{"submission_id": sibling.id, "file": "2020/003/0001/2.pdf"}]
+    assert statuses(world, [sub, sibling]) == ["draft", "draft"]

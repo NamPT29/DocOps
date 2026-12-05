@@ -212,7 +212,8 @@ def test_bulk_submit_select_count_is_bounded():
     one = _bulk_submit_selects(1)
     ten = _bulk_submit_selects(10)
     assert ten <= one + 2
-    assert ten <= 15
+    # 15 -> 16 (R-API1): thêm đúng một truy vấn cố định lấy bản nháp cùng thư mục hồ sơ.
+    assert ten <= 16
 
 
 def test_bulk_delete_select_count_is_bounded():

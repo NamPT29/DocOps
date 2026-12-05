@@ -122,7 +122,12 @@ def dossier_dir_key(relative_path: object) -> str:
 class SubmissionService:
 
     @staticmethod
-    def ensure_whole_dossiers(db: Session, selected: list[Submission], user_id: int) -> None:
+    def ensure_whole_dossiers(
+        db: Session,
+        selected: list[Submission],
+        user_id: int,
+        metadata: dict[int, dict] | None = None,
+    ) -> None:
         """Người nhập chỉ nộp duyệt cả hồ sơ (TG15, chặn ở máy chủ từ R-API1).
 
         Mỗi thư mục hồ sơ có bản trong lô: mọi bản nháp khác của chính người nhập trong thư mục đó
@@ -131,26 +136,25 @@ class SubmissionService:
         document_repository = DocumentRepository(db)
         submission_repository = SubmissionRepository(db)
         selected_ids = {submission.id for submission in selected}
-        metadata = document_repository.metadata_map({
-            submission.assigned_document_id
-            for submission in selected
-            if submission.assigned_document_id is not None
-        })
+        if metadata is None:
+            metadata = document_repository.metadata_map({
+                submission.assigned_document_id
+                for submission in selected
+                if submission.assigned_document_id is not None
+            })
         dossiers = set()
         for submission in selected:
             meta = metadata.get(submission.assigned_document_id)
             if meta and meta.get("folder_path"):
                 dossiers.add((meta["folder_path"], dossier_dir_key(meta.get("relative_path"))))
-        candidate_paths: dict[int, str] = {}
-        for folder_group in sorted({folder for folder, _ in dossiers}):
-            for _document, relative_path, submission_id, status in document_repository.list_folder_files(folder_group):
-                if (
-                    submission_id is not None
-                    and status == "draft"
-                    and submission_id not in selected_ids
-                    and (folder_group, dossier_dir_key(relative_path)) in dossiers
-                ):
-                    candidate_paths[submission_id] = str(relative_path or "")
+        candidate_paths: dict[int, str] = {
+            submission_id: str(relative_path or "")
+            for folder_group, relative_path, submission_id in document_repository.draft_submissions_in_folders(
+                {folder for folder, _ in dossiers}
+            )
+            if submission_id not in selected_ids
+            and (folder_group, dossier_dir_key(relative_path)) in dossiers
+        }
         if not candidate_paths:
             return
         candidates = submission_repository.list_by_ids(sorted(candidate_paths))
@@ -385,8 +389,6 @@ class SubmissionService:
                     status_code=409,
                     detail="Chỉ hồ sơ lưu nháp mới có thể nộp duyệt",
                 )
-            if current_user["role"] != "admin":
-                SubmissionService.ensure_whole_dossiers(db, selected, current_user["id"])
 
             parsed_data: dict[int, dict] = {}
             for submission in selected:
@@ -459,6 +461,11 @@ class SubmissionService:
                 for document in resolved_documents.values()
                 if document is not None
             })
+            if current_user["role"] != "admin":
+                # TG15/R-API1: chỉ nộp cả hồ sơ; kiểm trước mọi thay đổi trên các bản trong lô.
+                SubmissionService.ensure_whole_dossiers(
+                    db, selected, current_user["id"], metadata=document_metadata
+                )
 
             prepared_data: dict[int, dict] = {}
             for submission in selected:

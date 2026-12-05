@@ -134,6 +134,25 @@ class DocumentRepository(BaseRepository[AssignedDocument]):
             AssignedDocument.id,
         ).all()
 
+    def draft_submissions_in_folders(self, folder_groups: set[str]) -> list[tuple]:
+        """(folder_group, relative_path, submission_id) của mọi bản nháp thuộc các folder_group, một truy vấn."""
+        if not folder_groups:
+            return []
+        return self.session.query(
+            AssignedDocumentFolder.folder_group,
+            AssignedDocumentPath.relative_path,
+            Submission.id,
+        ).join(
+            AssignedDocumentFolder,
+            AssignedDocumentFolder.document_id == Submission.assigned_document_id,
+        ).outerjoin(
+            AssignedDocumentPath,
+            AssignedDocumentPath.document_id == Submission.assigned_document_id,
+        ).filter(
+            AssignedDocumentFolder.folder_group.in_(folder_groups),
+            Submission.status == "draft",
+        ).all()
+
     def list_input_queue(self, user_id: int) -> list[tuple]:
         all_docs = self.session.query(
             AssignedDocument,
