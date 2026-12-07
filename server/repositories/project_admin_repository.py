@@ -22,7 +22,7 @@ from server.models import (
     SubmissionReviewAssignment,
     SubmissionReviewHistory,
 )
-from server.models_entry_qc import CaseEntryQcSampleItem, CaseEntryQcSampling, CaseEntryQcResult
+from server.models_entry_qc import CaseEntryQcResult
 
 
 class ProjectAdminRepository:
@@ -317,10 +317,6 @@ class ProjectAdminRepository:
             counts["submission_review_assignments"] = 0
 
         if document_ids:
-            counts["entry_qc_sample_items"] = self.session.query(CaseEntryQcSampleItem).filter(
-                CaseEntryQcSampleItem.submission_id.in_(submission_ids),
-            ).delete(synchronize_session=False) if submission_ids else 0
-            
             counts["submissions"] = self.session.query(Submission).filter(
                 Submission.assigned_document_id.in_(document_ids),
             ).delete(synchronize_session=False)
@@ -337,7 +333,6 @@ class ProjectAdminRepository:
             ).delete(synchronize_session=False)
         else:
             counts.update({
-                "entry_qc_sample_items": 0,
                 "submissions": 0,
                 "document_review_assignments": 0,
                 "document_paths": 0,
@@ -357,9 +352,6 @@ class ProjectAdminRepository:
             ProjectReportUnit.project_id == project_id,
         ).delete(synchronize_session=False)
         
-        counts["entry_qc_samplings"] = self.session.query(CaseEntryQcSampling).filter(
-            CaseEntryQcSampling.project_id == project_id,
-        ).delete(synchronize_session=False)
         counts["entry_qc_results"] = self.session.query(CaseEntryQcResult).filter(
             CaseEntryQcResult.project_id == project_id,
         ).delete(synchronize_session=False)

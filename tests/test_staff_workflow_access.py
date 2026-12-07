@@ -2,7 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from server.models import (
-    Project, ProjectMember, ProjectStage, ProjectStageMember, User, ProjectCase,
+    Project, ProjectMember, ProjectStage, User, ProjectCase,
     ArrangementDossier, Submission, Template
 )
 from server.models_workflow import CaseStageState
@@ -75,8 +75,6 @@ def setup_data(db_session):
     db_session.add(ProjectStage(project_id=pB.id, stage_key="scan", position=1, is_enabled=True))
     db_session.add(ProjectStage(project_id=pC.id, stage_key="scan", position=1, is_enabled=True))
     
-    db_session.add(ProjectStageMember(project_id=pA.id, stage_key="scan", user_id=staff.id, is_active=True))
-    db_session.add(ProjectStageMember(project_id=pA.id, stage_key="scan", user_id=ctv.id, is_active=True))
     
     db_session.add(ProjectMember(project_id=pB.id, user_id=staff.id, member_role="reviewer", is_active=True))
     db_session.add(ProjectMember(project_id=pD.id, user_id=staff.id, member_role="reviewer", is_active=True))
@@ -119,8 +117,8 @@ def test_a_staff_my_projects(client, db_session, setup_data):
     resp = get_as(client, staff, "/api/workflow/my-projects")
     assert resp.status_code == 200
     data = resp.json()["data"]
-    # T8: thành viên bước (dòng project_stage_members cũ ở dự án A) không còn cho quyền vào dự án;
-    # chỉ còn dự án có quy trình mà người dùng là người kiểm tra (B). D chưa bật quy trình.
+    # Chỉ dự án có quy trình mà người dùng là người kiểm tra (B); A không giao gì; D chưa bật quy trình.
+    # Thành viên bước đã bỏ (T8) và bảng project_stage_members đã xóa (X2).
     assert data == [{
         "project_id": setup_data["pB"].id, "name": "B", "stages": [], "is_reviewer": True,
     }]
@@ -128,16 +126,13 @@ def test_a_staff_my_projects(client, db_session, setup_data):
 def test_b_inactive_member(client, db_session, setup_data):
     staff = setup_data["staff"]
     
-    # Disable staff in pA
-    m = db_session.query(ProjectStageMember).filter_by(project_id=setup_data["pA"].id, user_id=staff.id).first()
+    # Người kiểm tra không còn hoạt động ở B thì B biến mất khỏi danh sách.
+    m = db_session.query(ProjectMember).filter_by(project_id=setup_data["pB"].id, user_id=staff.id).first()
     m.is_active = False
     db_session.commit()
-    
+
     resp = get_as(client, staff, "/api/workflow/my-projects")
-    data = resp.json()["data"]
-    # Only pB remains
-    assert len(data) == 1
-    assert data[0]["project_id"] == setup_data["pB"].id
+    assert resp.json()["data"] == []
 
 def test_c_ctv_access(client, db_session, setup_data):
     ctv = setup_data["ctv"]

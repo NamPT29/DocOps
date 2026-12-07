@@ -25,6 +25,13 @@ nó. Hạ về 0022 không khôi phục. Sau khi nâng: tải PDF của các h�
 Kiểm trước khi nâng xem có hộp nào như vậy không:
 `select project_id, case_key from project_cases where case_key like '::muc-luc/%';`
 
+**Migration 0024_remove_unused_tables (07/12/2026) XÓA DỮ LIỆU không lấy lại được** của các tính năng đã bỏ
+(lát X2): bảng chi trả (`project_work_rates`, `payroll_periods`, `payroll_lines`), check nhập vòng 2
+(`case_entry_qc_samplings`, `case_entry_qc_sample_items`), thông báo (`notifications`, `notification_recipients`),
+nhập thư mục máy chủ (`server_folder_import_jobs`, `server_folder_import_reviewers`), thành viên bước
+(`project_stage_members`), bảng cũ `tasks`, `user_capabilities`; 5 cột của `project_policies` (`sample_rate_percent`,
+`entry_qc_round2_enabled`, `bad_paper_factor`, `overtime_factor`, `sunday_factor`). Hạ về 0023 chỉ tạo lại bảng/cột rỗng.
+
 ## 1. Chuẩn bị máy
 
 1. Dừng bản đang chạy: đóng cửa sổ "SỐ HÓA • HOST SERVER" (hoặc Ctrl+C trong cửa sổ đó).
@@ -89,17 +96,18 @@ Chỉ đọc, không sửa gì, không in mật khẩu. Dòng cuối phải là 
 Hai cách, chọn một:
 
 - **Tự động:** khởi động ở bước 5; cửa sổ host in dòng
-  `Database migration: <cũ> -> 0023_remove_catalog_placeholder_boxes` (hoặc revision mới nhất của bản bàn giao).
+  `Database migration: <cũ> -> 0024_remove_unused_tables` (hoặc revision mới nhất của bản bàn giao).
 - **Chạy riêng để xem kết quả trước:** `python scripts/migrate_database.py`. In ra
   `Database upgraded: <cũ> -> <mới>`.
 
 Nếu thấy `KHÔNG THỂ MIGRATE DATABASE` thì dừng, không thử lại nhiều lần, chuyển sang bước 7.
 
 Kiểm sau khi nâng: chạy lại `python scripts/preflight.py`, dòng `Migration` phải là `[ĐẠT]`.
-Hoặc trong psql: `select version_num from alembic_version` phải là `0023_remove_catalog_placeholder_boxes`;
+Hoặc trong psql: `select version_num from alembic_version` phải là `0024_remove_unused_tables`;
 `\dt` phải thấy `case_entry_qc_results` và KHÔNG còn `case_scan_packages`, `case_scan_files`,
 `case_paper_handoffs` (0021 đã xóa); `\d project_policies` không còn cột `export_profile` (0022);
-`select count(*) from project_cases where case_key like '::muc-luc/%'` chỉ còn hộp đã có PDF (0023), thường là 0.
+`select count(*) from project_cases where case_key like '::muc-luc/%'` chỉ còn hộp đã có PDF (0023), thường là 0;
+`\dt` không còn `notifications`, `tasks`, `payroll_periods`, `project_stage_members` (0024).
 
 ## 5. Khởi động
 

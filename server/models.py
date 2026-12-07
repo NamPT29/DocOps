@@ -89,15 +89,6 @@ class UserLoginSession(Base):
     expires_at = Column(DateTime, nullable=False, index=True)
 
 
-class UserCapability(Base):
-    __tablename__ = "user_capabilities"
-
-    user_id = Column(Integer, ForeignKey("users.id"), primary_key=True)
-    can_input = Column(Boolean, nullable=False, default=True)
-    can_review = Column(Boolean, nullable=False, default=False)
-    updated_at = Column(DateTime, nullable=False, default=get_utc_now)
-
-
 class ApiRateLimitBucket(Base):
     """Shared fixed-window counters used by all API worker processes."""
 
@@ -108,23 +99,6 @@ class ApiRateLimitBucket(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, index=True)
 
 
-class Notification(Base):
-    __tablename__ = "notifications"
-
-    id = Column(Integer, primary_key=True)
-    title = Column(String(255), nullable=False)
-    message = Column(Text, nullable=False)
-    created_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
-    created_at = Column(DateTime, nullable=False, default=get_utc_now, index=True)
-
-
-class NotificationRecipient(Base):
-    __tablename__ = "notification_recipients"
-
-    notification_id = Column(Integer, ForeignKey("notifications.id", ondelete="CASCADE"), primary_key=True)
-    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True)
-    read_at = Column(DateTime, nullable=True)
-
 class Template(Base):
     __tablename__ = "templates"
     
@@ -134,18 +108,6 @@ class Template(Base):
     created_at = Column(DateTime, default=get_utc_now)
     is_active = Column(Boolean, default=True)
     config_json = Column(Text, nullable=True) # Lưu cấu hình JSON của biểu mẫu
-
-class Task(Base):
-    __tablename__ = "tasks"
-    
-    id = Column(Integer, primary_key=True)
-    user_id = Column(Integer, ForeignKey("users.id"))
-    template_id = Column(Integer, ForeignKey("templates.id"), nullable=True) # Which template this task is for
-    title = Column(String(255), nullable=False)
-    target_quantity = Column(Integer, nullable=False)
-    current_quantity = Column(Integer, default=0)
-    created_at = Column(DateTime, default=get_utc_now)
-    status = Column(String(255), default="in_progress") # in_progress, completed
 
 class Submission(Base):
     __tablename__ = "submissions"
@@ -388,41 +350,6 @@ class AssignedDocumentFolder(Base):
     folder_group = Column(String(1024), nullable=False)
     created_at = Column(DateTime, default=get_utc_now)
 
-class ServerFolderImportJob(Base):
-    __tablename__ = "server_folder_import_jobs"
-
-    id = Column(Integer, primary_key=True)
-    created_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
-    template_id = Column(Integer, ForeignKey("templates.id"), nullable=False)
-    source_relative_path = Column(String(1024), nullable=False, default="")
-    grouping_level = Column(Integer, nullable=False)
-    user_ids_json = Column(Text, nullable=False)
-    status = Column(String(50), nullable=False, default="queued")
-    total_files = Column(Integer, nullable=False, default=0)
-    processed_files = Column(Integer, nullable=False, default=0)
-    imported_files = Column(Integer, nullable=False, default=0)
-    skipped_files = Column(Integer, nullable=False, default=0)
-    failed_files = Column(Integer, nullable=False, default=0)
-    current_path = Column("current_path", String(1024), nullable=True, quote=True)
-    error_message = Column(String(1000), nullable=True)
-    created_at = Column(DateTime, default=get_utc_now)
-    completed_at = Column(DateTime, nullable=True)
-
-
-class ServerFolderImportReviewer(Base):
-    __tablename__ = "server_folder_import_reviewers"
-
-    job_id = Column(
-        Integer,
-        ForeignKey("server_folder_import_jobs.id"),
-        primary_key=True,
-    )
-    reviewer_user_id = Column(
-        Integer,
-        ForeignKey("users.id"),
-        primary_key=True,
-    )
-
 from sqlalchemy.orm import relationship
 from sqlalchemy import BigInteger, CheckConstraint
 
@@ -612,18 +539,8 @@ class ProjectPolicy(Base):
             name="ck_project_policies_error_threshold",
         ),
         CheckConstraint(
-            "sample_rate_percent >= 0 AND sample_rate_percent <= 100",
-            name="ck_project_policies_sample_rate",
-        ),
-        CheckConstraint(
             "box_deadline_days >= 1 AND box_deadline_days <= 365",
             name="ck_project_policies_box_deadline",
-        ),
-        CheckConstraint(
-            "bad_paper_factor > 0 AND bad_paper_factor <= 10 "
-            "AND overtime_factor > 0 AND overtime_factor <= 10 "
-            "AND sunday_factor > 0 AND sunday_factor <= 10",
-            name="ck_project_policies_factors",
         ),
         {"info": PROJECT_POLICY_REVISION},
     )
@@ -635,16 +552,10 @@ class ProjectPolicy(Base):
     )
     # QC-08
     error_threshold_percent = Column(Numeric(5, 2), nullable=True)
-    sample_rate_percent = Column(Numeric(5, 2), nullable=True)
     box_deadline_days = Column(Integer, nullable=True)
-    entry_qc_round2_enabled = Column(Boolean, nullable=True, info={"revision": "0015_entry_qc_round2"})
     # QC-02/03
     organ_code = Column(String(50), nullable=True)
     file_notation = Column(String(20), nullable=True)
-    # QC-07/09
-    bad_paper_factor = Column(Numeric(4, 2), nullable=True)
-    overtime_factor = Column(Numeric(4, 2), nullable=True)
-    sunday_factor = Column(Numeric(4, 2), nullable=True)
     updated_at = Column(DateTime, nullable=False, default=get_utc_now, onupdate=get_utc_now)
     updated_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)
 
@@ -933,15 +844,9 @@ from server.models_workflow import (  # noqa: E402,F401
     CaseStageEvent,
     CaseStageState,
     ProjectStage,
-    ProjectStageMember,
 )
 
 from server.models_entry_qc import (  # noqa: E402,F401
     CaseEntryQcResult,
 )
 
-from server.models_payroll import (  # noqa: E402,F401
-    PayrollLine,
-    PayrollPeriod,
-    ProjectWorkRate,
-)

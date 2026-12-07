@@ -815,14 +815,6 @@ class SubmissionService:
             if not is_active_input:
                 raise HTTPException(status_code=403, detail="Bạn không có quyền xóa hồ sơ này")
 
-        # Check nhập vòng 2 đã bỏ (TG18) nhưng bảng mẫu cũ vẫn còn và tham chiếu tới phiếu:
-        # giữ chặn này để không xóa phiếu có dữ liệu mẫu cũ (PostgreSQL sẽ báo lỗi khóa ngoại).
-        if submission_repository.is_entry_qc_sampled(sub_id):
-            raise HTTPException(
-                status_code=409, 
-                detail={"code": "entry_qc_sampled", "message": "Phiếu đã được lấy mẫu Check nhập vòng 2, không xóa được."}
-            )
-
         doc_id = sub.assigned_document_id
         ReviewRepository(db).delete_for_submissions([sub_id])
         submission_repository.delete(sub)

@@ -9,7 +9,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from server.database import Base
-from server.models import Project, ProjectMember, ProjectStageMember, Template, User
+from server.models import Project, ProjectMember, Template, User
 from server.routers import auth
 from server.services import account_policy_service as account_policy
 from server.services.auth_session_service import active_session_counts
@@ -153,13 +153,10 @@ def test_switch_to_ctv_is_refused_while_holding_non_ctv_assignments(db):
     reviewer = ProjectMember(
         project_id=project.id, user_id=staff["id"], member_role="reviewer", is_active=True,
     )
-    scan = ProjectStageMember(
-        project_id=project.id, user_id=staff["id"], stage_key="normalization", is_active=True,
-    )
     entry = ProjectMember(
         project_id=project.id, user_id=staff["id"], member_role="input", is_active=True,
     )
-    db.add_all([reviewer, scan, entry])
+    db.add_all([reviewer, entry])
     db.commit()
 
     code, detail = _status(
@@ -167,11 +164,10 @@ def test_switch_to_ctv_is_refused_while_holding_non_ctv_assignments(db):
     )
     assert code == 409
     assert "Người kiểm tra – dự án Dự án A" in detail
-    assert "Bước Chuẩn hóa – dự án Dự án A" in detail
+    assert "Bước" not in detail, "thành viên bước đã bỏ (T8, X2)"
     assert db.get(User, staff["id"]).account_type == "staff"  # nothing removed automatically
 
     reviewer.is_active = False
-    scan.is_active = False
     db.commit()
     # Input (nhập liệu) is allowed for CTV, so it does not block the switch.
     assert _patch(db, staff["id"], account_type="ctv", expires_on=TODAY)["account_type"] == "ctv"
@@ -198,4 +194,3 @@ def test_expiry_rule_is_inclusive_and_fails_closed():
     assert account_policy.is_expired(SimpleNamespace(role="user", account_type="ctv", expires_on=None)) is True
     assert account_policy.is_expired(SimpleNamespace(role="user", account_type="staff", expires_on=None)) is False
     assert account_policy.is_expired(SimpleNamespace(role="admin", account_type="ctv", expires_on=None)) is False
-    assert account_policy.CTV_STAGE_KEYS == ("data_entry",)

@@ -8,16 +8,12 @@ from server.models import (
     ProjectCase,
     Submission,
 )
-from server.models_entry_qc import (
-    CaseEntryQcSampleItem,
-    CaseEntryQcSampling,
-    CaseEntryQcResult,
-)
+from server.models_entry_qc import CaseEntryQcResult
 from server.repositories.project_admin_repository import ProjectAdminRepository
 
 
-# Check nhập vòng 2 đã bỏ (TG18) nhưng bảng mẫu cũ vẫn còn: các test dưới tạo dữ liệu mẫu cũ trực tiếp
-# để kiểm xóa dự án/phiếu vẫn đúng khi bật khóa ngoại.
+# Xóa dự án/phiếu có kết quả Check nhập phải đúng khi bật khóa ngoại (SQLite mặc định không kiểm).
+# Bảng mẫu Check nhập vòng 2 (bỏ ở TG18) đã xóa ở migration 0024 (lát X2).
 def setup_headers(app_overrides, user):
     from fastapi import HTTPException
     from server.routers.auth import get_admin_user, get_current_user
@@ -58,15 +54,6 @@ def make_submissions(test_db, project_id, case_id, user_id, count, status="compl
     test_db.commit()
     return subs
 
-
-def add_legacy_sample(test_db, project_id, case_id, submission_id, admin_id):
-    sampling = CaseEntryQcSampling(project_id=project_id, case_id=case_id, round=2, population_count=1,
-                                   sample_size=1, sample_rate_percent=100.0, seed=123, created_by_user_id=admin_id)
-    test_db.add(sampling)
-    test_db.flush()
-    test_db.add(CaseEntryQcSampleItem(sampling_id=sampling.id, submission_id=submission_id,
-                                      baseline_data_json="{}", final_data_json="{}"))
-    test_db.commit()
 
 @pytest.fixture(scope="function")
 def engine_with_fks(tmp_path):
@@ -114,7 +101,7 @@ def fk_client(fk_db, client):
         for dependency in (get_db, get_current_user, get_admin_user):
             client.app.dependency_overrides.pop(dependency, None)
 
-def test_delete_project_with_legacy_round2_sample(fk_client, fk_db):
+def test_delete_project_with_entry_qc_result(fk_client, fk_db):
     from server.models import User, Template
     admin = User(username="admin", full_name="Admin", role="admin", password="")
     t1 = Template(name="T1", filename="t1")
@@ -132,20 +119,15 @@ def test_delete_project_with_legacy_round2_sample(fk_client, fk_db):
     make_submissions(fk_db, p1.id, c1.id, admin.id, 1)
     fk_db.add(CaseEntryQcResult(project_id=p1.id, case_id=c1.id, round=1, reports_total=1, reports_assessed=1, error_reports=0, total_fields=1, error_fields=0, rate_percent=0, threshold_percent=5, passed=True, created_by_user_id=admin.id))
     fk_db.commit()
-    
-    sub_id = fk_db.query(Submission).first().id
-    add_legacy_sample(fk_db, p1.id, c1.id, sub_id, admin.id)
 
-    # Delete project
     res = fk_client.delete(f"/api/projects/{p1.id}")
     assert res.status_code == 200
-
-    assert fk_db.query(CaseEntryQcSampleItem).count() == 0
-    assert fk_db.query(CaseEntryQcSampling).count() == 0
+    assert "entry_qc_samplings" not in json.dumps(res.json())
     assert fk_db.query(CaseEntryQcResult).count() == 0
+    assert fk_db.query(Submission).count() == 0
 
 
-def test_delete_submission_with_legacy_round2_sample(fk_client, fk_db):
+def test_delete_submission_of_a_box_with_entry_qc_result(fk_client, fk_db):
     from server.models import User, Template
     admin = User(username="admin", full_name="Admin", role="admin", password="")
     t1 = Template(name="T1", filename="t1")
@@ -163,15 +145,12 @@ def test_delete_submission_with_legacy_round2_sample(fk_client, fk_db):
     make_submissions(fk_db, p1.id, c1.id, admin.id, 1)
     fk_db.add(CaseEntryQcResult(project_id=p1.id, case_id=c1.id, round=1, reports_total=1, reports_assessed=1, error_reports=0, total_fields=1, error_fields=0, rate_percent=0, threshold_percent=5, passed=True, created_by_user_id=admin.id))
     fk_db.commit()
-    
     sub_id = fk_db.query(Submission).first().id
-    add_legacy_sample(fk_db, p1.id, c1.id, sub_id, admin.id)
 
     res = fk_client.delete(f"/api/submissions/{sub_id}")
-    assert res.status_code == 409
-    assert res.json()["detail"]["code"] == "entry_qc_sampled"
+    assert res.status_code == 200, "không còn chặn 409 entry_qc_sampled (bảng mẫu vòng 2 đã xóa)"
+    assert fk_db.get(Submission, sub_id) is None
 
-    assert fk_db.get(Submission, sub_id) is not None
 
 def test_delete_submission_without_round2_sample(fk_client, fk_db):
     from server.models import User, Template
@@ -210,31 +189,14 @@ def test_pragma_foreign_keys_on(fk_db):
     c1 = ProjectCase(project_id=p1.id, case_key="Case1", display_name="Case 1")
     fk_db.add(c1)
     fk_db.commit()
-    make_submissions(fk_db, p1.id, c1.id, admin.id, 1)
-    sub_id = fk_db.query(Submission).first().id
-
-    fk_db.add(CaseEntryQcSampling(
-        project_id=p1.id, 
-        case_id=c1.id, 
-        round=2, 
-        population_count=1, 
-        sample_size=1, 
-        sample_rate_percent=100.0, 
-        seed=123, 
-        created_by_user_id=admin.id
-    ))
-    fk_db.commit()
-
-    sampling = fk_db.query(CaseEntryQcSampling).first()
-
-    fk_db.add(CaseEntryQcSampleItem(sampling_id=sampling.id, submission_id=sub_id, baseline_data_json="{}"))
-    fk_db.commit()
-
+    from sqlalchemy import inspect, text
+    tables = set(inspect(fk_db.get_bind()).get_table_names())
+    assert not tables & {"case_entry_qc_samplings", "case_entry_qc_sample_items"}
     with pytest.raises(IntegrityError):
-        from sqlalchemy import text
-        fk_db.execute(text(f"DELETE FROM submissions WHERE id = {sub_id}"))
+        fk_db.execute(text(f"DELETE FROM users WHERE id = {admin.id}"))
 
-def test_delete_submission_with_legacy_round2_sample_non_admin(fk_client, fk_db):
+
+def test_delete_submission_by_another_input_user_is_forbidden(fk_client, fk_db):
     from server.models import User, Template
     admin = User(username="admin", full_name="Admin", role="admin", password="")
     user1 = User(username="user1", full_name="User 1", role="user", account_type="staff", password="")
@@ -248,7 +210,7 @@ def test_delete_submission_with_legacy_round2_sample_non_admin(fk_client, fk_db)
     c1 = ProjectCase(project_id=p1.id, case_key="Case1", display_name="Case 1")
     fk_db.add(c1)
     fk_db.commit()
-    
+
     # User 1 makes the submission
     make_submissions(fk_db, p1.id, c1.id, user1.id, 1)
     fk_db.add(CaseEntryQcResult(project_id=p1.id, case_id=c1.id, round=1, reports_total=1, reports_assessed=1, error_reports=0, total_fields=1, error_fields=0, rate_percent=0, threshold_percent=5, passed=True, created_by_user_id=admin.id))
@@ -256,7 +218,6 @@ def test_delete_submission_with_legacy_round2_sample_non_admin(fk_client, fk_db)
     
     setup_headers(fk_client.app.dependency_overrides, {"id": admin.id, "username": admin.username, "role": admin.role})
     sub_id = fk_db.query(Submission).first().id
-    add_legacy_sample(fk_db, p1.id, c1.id, sub_id, admin.id)
     # Give user2 a dummy assigned document so they have can_input=True
     from server.models import AssignedDocument
     fk_db.add(AssignedDocument(original_filename="user2_dummy", uuid_filename="user2_dummy", assigned_to_user_id=user2.id))

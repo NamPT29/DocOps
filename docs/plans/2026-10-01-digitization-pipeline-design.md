@@ -34,8 +34,8 @@ nghiệp vụ lấy theo BA (mã FR/BR/NFR ghi trong ngoặc).
 Bảng mới (revision `0005_workflow_stages`, chỉ thêm, không sửa bảng cũ):
 
 - `project_stages` – bước nào được bật cho dự án. Dự án không có dòng nào chạy ở chế độ cũ.
-- `project_stage_members` – người được làm các bước không có pool riêng. Nhập liệu/check nhập liệu
-  vẫn dùng `project_members` (`input`/`reviewer`).
+- [ĐÃ XÓA] `project_stage_members` – người được làm các bước không có pool riêng (bỏ ở T8, bảng xóa ở
+  revision `0024_remove_unused_tables`, lát X2). Nhập liệu/check nhập liệu dùng `project_members` (`input`/`reviewer`).
 - `case_stage_states` – trạng thái từng hộp ở từng bước: `pending | in_progress | done | rejected`.
 - `case_stage_events` – nhật ký chuyển trạng thái, chỉ ghi thêm.
 
@@ -101,9 +101,9 @@ Giao diện: Tab **Dự án → Thao tác → Quy trình số hóa** (`frontend/
 - Bảng `project_policies` (một dòng mỗi dự án, mọi cột cho phép NULL): QC-08 (ngưỡng lỗi của hộp
   BR-07, hạn xử lý hộp), QC-02/03 (mã cơ quan, ký hiệu hồ sơ). Cột chuẩn xuất QC-01
   (`export_profile`) đã xóa ở revision `0022_remove_export_profile` (05/12/2026): bỏ khối Đảng
-  `DANG-HD40`, mọi dự án xuất theo khối Nhà nước `NN-SIP`. Ba cột hệ số QC-07/09 (giấy xấu, ngoài giờ, Chủ nhật) vẫn còn
-  trong bảng nhưng từ QC-01 v0.3.1 không đọc, không ghi, không hiện trên màn Chính sách dự án: chi trả
-  tính ngoài phần mềm (phần Chi trả sản lượng đã gỡ).
+  `DANG-HD40`, mọi dự án xuất theo khối Nhà nước `NN-SIP`. Ba cột hệ số QC-07/09 (giấy xấu, ngoài giờ, Chủ nhật)
+  và hai cột check vòng 2 (`sample_rate_percent`, `entry_qc_round2_enabled`) đã xóa ở revision
+  `0024_remove_unused_tables` (07/12/2026, lát X2): chi trả tính ngoài phần mềm, check nhập chỉ một vòng.
 - NULL = theo QC-01 hiện hành (`project_policy_service.QC01_DEFAULTS`, `QC_VERSION`). Các bước sau
   đọc giá trị áp dụng bằng `get_effective_policy(db, project_id=...)`.
 - Giới hạn (cả API lẫn CHECK ở DB): tỷ lệ 0–100, tối đa 2 chữ số thập phân; hạn 1–365 ngày; (CHECK ở DB
@@ -262,10 +262,9 @@ migration `0011_scan_packages`), giao diện `frontend/js/project_scan_submit.js
   + **Chỉ một vòng** (02/12, PM: check vòng 2 "không cần thiết"): người kiểm bấm "Chốt kết quả"; đạt ngưỡng thì hộp đi
     tiếp, không đạt thì trả lại hoặc Admin duyệt kèm lý do. Đã bỏ lấy mẫu và check chéo vòng 2: API
     `/entry-qc/round2/*`, hàm lấy mẫu, tham số chính sách "tỷ lệ lấy mẫu" và "bật check vòng 2", giao diện vòng 2.
-  + Giữ lại trong CSDL vì schema đóng băng (không còn dùng): bảng `case_entry_qc_samplings`,
-    `case_entry_qc_sample_items`, cột `project_policies.sample_rate_percent`, `entry_qc_round2_enabled`, migration
-    `0015_entry_qc_round2`. Kết quả vòng 2 cũ (nếu có) không hiện; phiếu đã nằm trong mẫu cũ vẫn không xóa được
-    (409 `entry_qc_sampled`, giữ khóa ngoại).
+  + Bảng `case_entry_qc_samplings`, `case_entry_qc_sample_items`, cột `project_policies.sample_rate_percent`,
+    `entry_qc_round2_enabled` đã xóa ở revision `0024_remove_unused_tables` (07/12/2026, lát X2); không còn chặn
+    xóa phiếu 409 `entry_qc_sampled`. Kết quả vòng 2 cũ trong `case_entry_qc_results` (nếu có) không hiện.
 
 ## Sheet "Chấm công theo ngày" trong file Excel xuất (07/10, T1, WorkLog/KPI)
 
@@ -456,7 +455,7 @@ Excel 5 sheet: "Tổng hợp" (mỗi mã: số dòng theo từng kết quả) v�
   `formatApiErrorDetail` (auth.js, dùng chung) hiện `detail.message` của lỗi dạng `{code, message}` thay vì chuỗi JSON,
   nên trang nhập liệu nhận 423 hiện "Dự án đã bàn giao...".
 
-## [ĐÃ XÓA] Chi trả theo sản lượng (P1, revision 0018_project_work_rates)
+## [ĐÃ XÓA] Chi trả theo sản lượng (P1, revision 0018_project_work_rates; bảng xóa ở 0024, lát X2)
 
 Theo QC-07, QC-10; phần còn lại là giả định reviewer, chờ BA.
 - Đơn giá: bảng `project_work_rates`, Admin nhập theo dự án cho mã loại 1 (NL-1, CN-1, SC-A4-1, VNĐ/đơn vị);
@@ -474,7 +473,7 @@ Theo QC-07, QC-10; phần còn lại là giả định reviewer, chờ BA.
   ngày 1 tháng này tới hôm nay, giờ Việt Nam), "Xem tạm tính" (bảng theo người + chi tiết, tiền dạng 1.234.567, cảnh
   báo thiếu đơn giá), "Tải Excel". Lỗi hiện trong hộp thoại.
 
-## [ĐÃ XÓA] Chi trả – chốt kỳ (P2, revision 0019_payroll_periods)
+## [ĐÃ XÓA] Chi trả – chốt kỳ (P2, revision 0019_payroll_periods; bảng xóa ở 0024, lát X2)
 
 QC-01: kết quả đã tính lưu kèm giá trị tham số tại thời điểm tính.
 - Bảng `payroll_periods` (từ ngày, đến ngày, `params_json` = đơn giá, hệ số giấy xấu, phiên bản QC; tổng tiền; người

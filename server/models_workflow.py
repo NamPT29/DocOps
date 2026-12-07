@@ -42,30 +42,6 @@ class ProjectStage(Base):
     __table_args__ = (_TABLE_INFO,)
 
 
-class ProjectStageMember(Base):
-    """Workers for the stages that have no input/reviewer pool of their own."""
-
-    __tablename__ = "project_stage_members"
-
-    project_id = Column(
-        Integer,
-        ForeignKey("projects.id", ondelete="CASCADE"),
-        primary_key=True,
-    )
-    user_id = Column(
-        Integer,
-        ForeignKey("users.id", ondelete="CASCADE"),
-        primary_key=True,
-        index=True,
-    )
-    stage_key = Column(String(32), primary_key=True)
-    is_active = Column(Boolean, nullable=False, default=True)
-    created_at = Column(DateTime, nullable=False, default=get_utc_now)
-    updated_at = Column(DateTime, nullable=False, default=get_utc_now, onupdate=get_utc_now)
-
-    __table_args__ = (_TABLE_INFO,)
-
-
 class CaseStageState(Base):
     """Progress of one case (hồ sơ) in one stage; a missing row is ``pending``."""
 

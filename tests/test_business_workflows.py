@@ -5,20 +5,14 @@ from fastapi import HTTPException
 from server.models import (
     AssignedDocument,
     AssignedDocumentReviewAssignment,
-    Notification,
-    NotificationRecipient,
     Project,
     ProjectCase,
     ProjectMember,
-    ServerFolderImportJob,
-    ServerFolderImportReviewer,
     Submission,
     SubmissionReviewAssignment,
     SubmissionViewPresence,
-    Task,
     Template,
     User,
-    UserCapability,
 )
 from server.routers import auth, templates
 
@@ -77,35 +71,13 @@ def test_deleting_user_detaches_references_but_preserves_business_records(db):
         created_by_user_id=target.id,
         status="pending_review",
     )
-    task = Task(
-        user_id=target.id,
-        template_id=template.id,
-        title="Công việc phải giữ",
-        target_quantity=10,
-    )
-    import_job = ServerFolderImportJob(
-        created_by_user_id=admin.id,
-        template_id=template.id,
-        source_relative_path="00000000",
-        grouping_level=2,
-        user_ids_json=f"[{other_user.id}]",
-    )
-    db.add_all([submission, task, import_job])
+    db.add(submission)
     db.flush()
     db.add_all(
         [
             SubmissionReviewAssignment(
                 submission_id=submission.id,
                 reviewer_user_id=target.id,
-            ),
-            ServerFolderImportReviewer(
-                job_id=import_job.id,
-                reviewer_user_id=target.id,
-            ),
-            UserCapability(
-                user_id=target.id,
-                can_input=True,
-                can_review=True,
             ),
         ]
     )
@@ -115,8 +87,6 @@ def test_deleting_user_detaches_references_but_preserves_business_records(db):
     input_document_id = input_document.id
     reviewed_document_id = reviewed_document.id
     submission_id = submission.id
-    task_id = task.id
-    import_job_id = import_job.id
 
     result = auth.api_delete_user(
         target_id,
@@ -131,14 +101,11 @@ def test_deleting_user_detaches_references_but_preserves_business_records(db):
     preserved_input = db.get(AssignedDocument, input_document_id)
     preserved_reviewed = db.get(AssignedDocument, reviewed_document_id)
     preserved_submission = db.get(Submission, submission_id)
-    preserved_task = db.get(Task, task_id)
 
     assert preserved_input.assigned_to_user_id is None
     assert preserved_reviewed.assigned_to_user_id == other_user.id
     assert preserved_submission.created_by_user_id is None
     assert preserved_submission.data_json == '{"field": "must survive"}'
-    assert preserved_task.user_id is None
-    assert db.get(ServerFolderImportJob, import_job_id) is not None
 
     assert db.query(AssignedDocumentReviewAssignment).filter_by(
         document_id=input_document_id
@@ -149,10 +116,6 @@ def test_deleting_user_detaches_references_but_preserves_business_records(db):
     assert db.query(SubmissionReviewAssignment).filter_by(
         submission_id=submission_id
     ).first() is None
-    assert db.query(ServerFolderImportReviewer).filter_by(
-        job_id=import_job_id
-    ).first() is None
-    assert db.get(UserCapability, target_id) is None
 
 
 def test_deleting_user_detaches_transient_project_and_presence_references(db):
@@ -177,12 +140,7 @@ def test_deleting_user_detaches_transient_project_and_presence_references(db):
         created_by_user_id=admin.id,
         status="draft",
     )
-    notification = Notification(
-        title="Thông báo giữ lại",
-        message="Nội dung giữ lại",
-        created_by_user_id=admin.id,
-    )
-    db.add_all([project, submission, notification])
+    db.add_all([project, submission])
     db.flush()
     project_case = ProjectCase(
         project_id=project.id,
@@ -196,7 +154,6 @@ def test_deleting_user_detaches_transient_project_and_presence_references(db):
             ProjectMember(project_id=project.id, user_id=target.id, member_role="input"),
             ProjectMember(project_id=project.id, user_id=target.id, member_role="reviewer"),
             project_case,
-            NotificationRecipient(notification_id=notification.id, user_id=target.id),
             SubmissionViewPresence(submission_id=submission.id, viewer_user_id=target.id),
         ]
     )
@@ -219,7 +176,6 @@ def test_deleting_user_detaches_transient_project_and_presence_references(db):
     assert preserved_case.assigned_input_user_id is None
     assert preserved_case.assigned_reviewer_user_id is None
     assert db.query(ProjectMember).filter_by(user_id=target_id).count() == 0
-    assert db.query(NotificationRecipient).filter_by(user_id=target_id).count() == 0
     assert db.query(SubmissionViewPresence).filter_by(viewer_user_id=target_id).count() == 0
 
 
@@ -349,4 +305,3 @@ def test_template_schema_returns_not_found_for_unknown_template(db):
 
     assert error.value.status_code == 404
     assert error.value.detail == "Template not found"
-    assert db.query(Task).count() == 0

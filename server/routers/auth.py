@@ -548,7 +548,7 @@ def _validated_account_change(repository, user, req: UpdateUserProfileRequest):
 
     if new_type == account_policy.CTV and current_type != account_policy.CTV:
         conflicts = account_policy.describe_ctv_conflicts(
-            repository.ctv_conflict_assignments(user.id, account_policy.CTV_STAGE_KEYS)
+            repository.reviewer_project_names(user.id)
         )
         if conflicts:
             raise HTTPException(

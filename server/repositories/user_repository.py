@@ -4,26 +4,19 @@ from sqlalchemy.orm import aliased
 from server.models import (
     AssignedDocument,
     AssignedDocumentReviewAssignment,
-    Notification,
-    NotificationRecipient,
     Project,
     ProjectAssignmentHistory,
     ProjectCase,
     ProjectMember,
     ProjectPdfDeletionAudit,
-    ProjectStageMember,
     ProjectUploadSession,
-    ServerFolderImportJob,
-    ServerFolderImportReviewer,
     Submission,
     SubmissionQualityAssessment,
     SubmissionReviewAssignment,
     SubmissionReviewHistory,
     SubmissionReviewSeen,
     SubmissionViewPresence,
-    Task,
     User,
-    UserCapability,
     UserLockEvent,
     UserLoginSession,
 )
@@ -75,29 +68,16 @@ class UserRepository(BaseRepository[User]):
             UserLockEvent.user_id == user_id
         ).order_by(UserLockEvent.created_at.desc(), UserLockEvent.id.desc()).all()
 
-    def ctv_conflict_assignments(
-        self,
-        user_id: int,
-        ctv_stage_keys: tuple[str, ...],
-    ) -> list[tuple[str, str, str | None]]:
-        """Active assignments a CTV may not hold: (project name, kind, stage key)."""
-        reviewer_rows = self.session.query(Project.name).join(
+    def reviewer_project_names(self, user_id: int) -> list[str]:
+        """Projects where the user is an active reviewer (a CTV may not review)."""
+        rows = self.session.query(Project.name).join(
             ProjectMember, ProjectMember.project_id == Project.id
         ).filter(
             ProjectMember.user_id == user_id,
             ProjectMember.member_role == "reviewer",
             ProjectMember.is_active.is_(True),
         ).order_by(Project.name).all()
-        stage_rows = self.session.query(Project.name, ProjectStageMember.stage_key).join(
-            ProjectStageMember, ProjectStageMember.project_id == Project.id
-        ).filter(
-            ProjectStageMember.user_id == user_id,
-            ProjectStageMember.is_active.is_(True),
-            ProjectStageMember.stage_key.not_in(ctv_stage_keys),
-        ).order_by(Project.name, ProjectStageMember.stage_key).all()
-        return [(name, "reviewer", None) for name, in reviewer_rows] + [
-            (name, "stage", stage_key) for name, stage_key in stage_rows
-        ]
+        return [name for name, in rows]
 
     def capability_flags(self, user_id: int) -> tuple[bool, bool]:
         can_input = bool(
@@ -167,7 +147,6 @@ class UserRepository(BaseRepository[User]):
     def deletion_blockers(self, user_id: int) -> list[str]:
         """Return historical records whose attribution must not be erased."""
         checks = (
-            ("thông báo đã tạo", Notification.id, Notification.created_by_user_id == user_id),
             (
                 "kết quả đánh giá chất lượng",
                 SubmissionQualityAssessment.submission_id,
@@ -183,11 +162,6 @@ class UserRepository(BaseRepository[User]):
                     SubmissionReviewHistory.input_user_id == user_id,
                     SubmissionReviewHistory.reviewer_user_id == user_id,
                 ),
-            ),
-            (
-                "lịch sử nhập thư mục",
-                ServerFolderImportJob.id,
-                ServerFolderImportJob.created_by_user_id == user_id,
             ),
             ("dự án đã tạo", Project.id, Project.created_by_user_id == user_id),
             (
@@ -229,9 +203,6 @@ class UserRepository(BaseRepository[User]):
         self.session.query(UserLoginSession).filter(
             UserLoginSession.user_id == user_id
         ).delete(synchronize_session=False)
-        self.session.query(NotificationRecipient).filter(
-            NotificationRecipient.user_id == user_id
-        ).delete(synchronize_session=False)
         self.session.query(SubmissionReviewSeen).filter(
             SubmissionReviewSeen.user_id == user_id
         ).delete(synchronize_session=False)
@@ -243,12 +214,6 @@ class UserRepository(BaseRepository[User]):
         ).delete(synchronize_session=False)
         self.session.query(AssignedDocumentReviewAssignment).filter(
             AssignedDocumentReviewAssignment.reviewer_user_id == user_id
-        ).delete(synchronize_session=False)
-        self.session.query(ServerFolderImportReviewer).filter(
-            ServerFolderImportReviewer.reviewer_user_id == user_id
-        ).delete(synchronize_session=False)
-        self.session.query(UserCapability).filter(
-            UserCapability.user_id == user_id
         ).delete(synchronize_session=False)
         self.session.query(ProjectMember).filter(
             ProjectMember.user_id == user_id
@@ -263,10 +228,6 @@ class UserRepository(BaseRepository[User]):
             Submission.created_by_user_id == user_id
         ).update(
             {Submission.created_by_user_id: None},
-            synchronize_session=False,
-        )
-        self.session.query(Task).filter(Task.user_id == user_id).update(
-            {Task.user_id: None},
             synchronize_session=False,
         )
         self.session.query(ProjectCase).filter(

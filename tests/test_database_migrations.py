@@ -24,12 +24,26 @@ from server.migration_runner import (
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_frozen_baseline_snapshot_is_reproducible():
-    current = build_snapshot()
-    canonical = json.dumps(current, ensure_ascii=False, sort_keys=True)
+def _removed_baseline_tables() -> set[str]:
+    """Baseline (0001) tables a later revision dropped (0024, lát X2); 0001 itself stays frozen."""
+    path = ROOT / "migrations" / "versions" / "0024_remove_unused_tables.py"
+    spec = importlib.util.spec_from_file_location("_docops_test_0024", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return set(module.BASELINE_TABLES)
 
-    assert current == SCHEMA
+
+def test_frozen_baseline_snapshot_is_reproducible():
+    canonical = json.dumps(SCHEMA, ensure_ascii=False, sort_keys=True)
     assert hashlib.sha256(canonical.encode("utf-8")).hexdigest() == SCHEMA_SHA256
+
+    # Models still describe every baseline table, except those a later revision dropped.
+    removed = _removed_baseline_tables()
+    assert removed == {"notifications", "notification_recipients", "server_folder_import_jobs",
+                       "server_folder_import_reviewers", "tasks", "user_capabilities"}
+    assert removed <= {table["name"] for table in SCHEMA["tables"]}
+    expected = {"tables": [table for table in SCHEMA["tables"] if table["name"] not in removed]}
+    assert build_snapshot() == expected
 
 
 def test_server_import_path_contains_no_schema_mutation():
@@ -76,7 +90,10 @@ def test_fresh_database_upgrades_to_versioned_baseline():
     assert result.adopted_existing is False
     assert result.current == HEAD_REVISION
     with engine.connect() as connection:
-        assert validate_existing_database(connection) == []
+        # Head lacks only the baseline tables 0024 dropped; everything else still matches 0001.
+        assert sorted(validate_existing_database(connection)) == sorted(
+            f"missing table: {name}" for name in _removed_baseline_tables()
+        )
     assert "submissions" in inspect(engine).get_table_names()
 
 
@@ -1121,3 +1138,90 @@ def test_remove_catalog_placeholder_boxes_deletes_boxes_awaiting_pdf_and_their_r
         command.downgrade(config, "0022_remove_export_profile")
         assert current_database_revision(connection) == "0022_remove_export_profile"
         assert sorted(row[0] for row in connection.execute(text("SELECT id FROM project_cases"))) == [1, 4]
+
+
+def test_remove_unused_tables_drops_features_no_longer_in_the_product():
+    """0024 (lát X2): xóa bảng/cột của tính năng đã bỏ; dữ liệu đang dùng giữ nguyên; xuống tạo lại rỗng."""
+    pytest.importorskip("alembic")
+    from alembic import command
+    from sqlalchemy.exc import IntegrityError
+
+    from server.migration_runner import _alembic_config
+
+    source = (ROOT / "migrations" / "versions" / "0024_remove_unused_tables.py").read_text(encoding="utf-8")
+    assert "from server" not in source and "import server" not in source
+    dropped = {
+        "case_entry_qc_sample_items", "case_entry_qc_samplings", "payroll_lines", "payroll_periods",
+        "project_work_rates", "notification_recipients", "notifications", "server_folder_import_reviewers",
+        "server_folder_import_jobs", "project_stage_members", "tasks", "user_capabilities",
+    }
+    old_columns = {"sample_rate_percent", "entry_qc_round2_enabled", "bad_paper_factor", "overtime_factor",
+                   "sunday_factor"}
+
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    config = _alembic_config(ROOT)
+    with engine.begin() as connection:
+        connection.execute(text("PRAGMA foreign_keys=ON"))
+        config.attributes["connection"] = connection
+        command.upgrade(config, "0023_remove_catalog_placeholder_boxes")
+        assert dropped <= set(inspect(connection).get_table_names())
+        connection.execute(text(
+            "INSERT INTO users (id, username, password, full_name, role, max_concurrent_sessions) "
+            "VALUES (1, 'pm', 'x', 'PM', 'admin', 1)"
+        ))
+        connection.execute(text("INSERT INTO templates (id, name, filename) VALUES (1, 't', 't.xlsx')"))
+        connection.execute(text(
+            "INSERT INTO projects (id, name, root_folder_name, template_id, "
+            "template_name_snapshot, template_filename_snapshot, case_level, report_mode, "
+            "status, created_by_user_id, created_at, updated_at) "
+            "VALUES (1, 'P', 'p', 1, 't', 't.xlsx', 2, 'pdf', 'new', 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        ))
+        connection.execute(text(
+            "INSERT INTO project_policies (project_id, error_threshold_percent, sample_rate_percent, "
+            "box_deadline_days, entry_qc_round2_enabled, organ_code, file_notation, bad_paper_factor, "
+            "overtime_factor, sunday_factor, updated_at, updated_by_user_id) "
+            "VALUES (1, 4.5, 30, 3, 1, 'H99.12', 'HC', 1.2, 1.5, 2, CURRENT_TIMESTAMP, 1)"
+        ))
+        connection.execute(text(
+            "INSERT INTO notifications (id, title, message, created_by_user_id, created_at) "
+            "VALUES (1, 'a', 'b', 1, CURRENT_TIMESTAMP)"
+        ))
+        connection.execute(text("INSERT INTO notification_recipients (notification_id, user_id) VALUES (1, 1)"))
+        connection.execute(text(
+            "INSERT INTO project_stage_members (project_id, user_id, stage_key, is_active, created_at, updated_at) "
+            "VALUES (1, 1, 'handover', 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        ))
+        connection.execute(text(
+            "INSERT INTO user_capabilities (user_id, can_input, can_review, updated_at) "
+            "VALUES (1, 1, 0, CURRENT_TIMESTAMP)"
+        ))
+
+        command.upgrade(config, "0024_remove_unused_tables")
+        assert current_database_revision(connection) == "0024_remove_unused_tables"
+        inspector = inspect(connection)
+        assert not dropped & set(inspector.get_table_names())
+        assert not old_columns & {c["name"] for c in inspector.get_columns("project_policies")}
+        checks = {c["name"] for c in inspector.get_check_constraints("project_policies")}
+        assert checks == {"ck_project_policies_error_threshold", "ck_project_policies_box_deadline"}
+        row = connection.execute(text(
+            "SELECT error_threshold_percent, box_deadline_days, organ_code, file_notation, updated_by_user_id "
+            "FROM project_policies"
+        )).one()
+        assert tuple(row) == (4.5, 3, "H99.12", "HC", 1), "cài đặt đang dùng giữ nguyên"
+        assert connection.execute(text("PRAGMA foreign_key_check")).fetchall() == []
+        # Ràng buộc còn lại của chính sách dự án vẫn chặn giá trị sai.
+        with pytest.raises(IntegrityError), connection.begin_nested():
+            connection.execute(text("UPDATE project_policies SET box_deadline_days = 0"))
+
+        command.downgrade(config, "0023_remove_catalog_placeholder_boxes")
+        inspector = inspect(connection)
+        assert dropped <= set(inspector.get_table_names())
+        assert old_columns <= {c["name"] for c in inspector.get_columns("project_policies")}
+        assert {"ck_project_policies_sample_rate", "ck_project_policies_factors"} <= {
+            c["name"] for c in inspector.get_check_constraints("project_policies")
+        }
+        for table in dropped:
+            assert connection.execute(text(f"SELECT COUNT(*) FROM {table}")).scalar() == 0, table
+        assert connection.execute(text("PRAGMA foreign_key_check")).fetchall() == []
+        command.upgrade(config, "head")
+        assert current_database_revision(connection) == HEAD_REVISION

@@ -45,10 +45,9 @@ def test_box_passing_the_single_round_moves_on(db, box):
     db.commit()
     # Trước đây: chặn "entry_qc_round2_required" khi dự án bật vòng 2 (mặc định).
     assert entry_qc_service.check_entry_qc_gate(db, project.id, case.id) == {"blocked": False, "code": None, "message": None}
-    # Cột vòng 2 cũ trong chính sách dự án (còn trong CSDL) không còn tác dụng.
-    db.add(ProjectPolicy(project_id=project.id, entry_qc_round2_enabled=True))
-    db.commit()
-    assert entry_qc_service.check_entry_qc_gate(db, project.id, case.id)["blocked"] is False
+    # Cột vòng 2 cũ trong chính sách dự án đã xóa (migration 0024, lát X2).
+    assert "entry_qc_round2_enabled" not in ProjectPolicy.__table__.columns
+    assert "sample_rate_percent" not in ProjectPolicy.__table__.columns
 
 
 def test_failed_single_round_still_needs_admin_approval(db, box):

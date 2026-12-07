@@ -141,8 +141,9 @@ def test_config_requires_admin_and_validates(world):
 
 
 def test_config_ignores_legacy_members_field(world):
-    """JS cũ còn gửi "members": máy chủ bỏ qua, không ghi thành viên bước nào (T8)."""
-    from server.models import ProjectStageMember
+    """JS cũ còn gửi "members": máy chủ bỏ qua (T8); bảng thành viên bước đã xóa (X2)."""
+    from server.database import Base
+    from sqlalchemy import inspect
     response = world["client"].put(
         f"/api/projects/{world['project'].id}/workflow",
         json={"enabled_stages": ["normalization", "handover"],
@@ -150,7 +151,8 @@ def test_config_ignores_legacy_members_field(world):
         headers=world["headers"](world["admin"]),
     )
     assert response.status_code == 200
-    assert world["db"].query(ProjectStageMember).count() == 0
+    assert "project_stage_members" not in Base.metadata.tables
+    assert "project_stage_members" not in inspect(world["db"].get_bind()).get_table_names()
 
 
 def test_manual_stages_cycle_is_admin_only_and_audited(world):

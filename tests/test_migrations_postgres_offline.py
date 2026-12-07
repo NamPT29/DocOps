@@ -76,6 +76,17 @@ def test_upgrade_to_head_generates_postgres_sql(offline_sql):
     placeholder = "WHERE case_key LIKE '::muc-luc/%'"
     assert sql.index(f"DELETE FROM arrangement_dossiers WHERE case_id IN (SELECT id FROM project_cases {placeholder}") \
         < sql.index("DELETE FROM project_cases WHERE id IN")
+    # 0024 (lát X2): xóa bảng tính năng đã bỏ (bảng con trước bảng cha) và cột cũ của chính sách dự án.
+    for table in ("case_entry_qc_sample_items", "payroll_lines", "project_work_rates", "notification_recipients",
+                  "server_folder_import_reviewers", "project_stage_members", "tasks", "user_capabilities"):
+        assert f"DROP TABLE {table}" in sql, table
+    assert sql.rindex("DROP TABLE case_entry_qc_sample_items") < sql.rindex("DROP TABLE case_entry_qc_samplings")
+    assert sql.rindex("DROP TABLE notification_recipients") < sql.rindex("DROP TABLE notifications")
+    assert sql.rindex("DROP TABLE payroll_lines") < sql.rindex("DROP TABLE payroll_periods")
+    assert "ALTER TABLE project_policies DROP CONSTRAINT ck_project_policies_factors" in sql
+    for column in ("sample_rate_percent", "entry_qc_round2_enabled", "bad_paper_factor", "overtime_factor",
+                   "sunday_factor"):
+        assert f"ALTER TABLE project_policies DROP COLUMN {column}" in sql, column
     # Dialect PostgreSQL thật, không phải SQLite.
     assert "TIMESTAMP WITHOUT TIME ZONE" in sql
     assert f"version_num='{HEAD_REVISION}'" in sql
@@ -91,6 +102,9 @@ def test_upgrade_sql_has_no_sqlite_only_syntax(offline_sql):
 def test_downgrade_from_head_generates_postgres_sql(offline_sql):
     sql = offline_sql("downgrade", f"head:{OFFLINE_BASE}")
 
+    # 0024 xuống tạo lại bảng gốc 0001 và bảng thành viên bước, rỗng.
+    assert "CREATE TABLE notifications" in sql and "CREATE TABLE user_capabilities" in sql
+    assert "CREATE TABLE project_stage_members" in sql
     # 0022 xuống tạo lại cột và ràng buộc chuẩn xuất như ở 0008.
     assert "ALTER TABLE project_policies ADD COLUMN export_profile VARCHAR(16)" in sql
     assert "ADD CONSTRAINT ck_project_policies_export_profile CHECK" in sql

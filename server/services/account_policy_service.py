@@ -7,7 +7,6 @@ Pure functions: no database access. ``users.role`` stays the authorization flag
 
 from datetime import date, datetime, timedelta, timezone
 
-from server.services import workflow_engine as engine
 
 ADMIN = "admin"
 STAFF = "staff"
@@ -16,11 +15,6 @@ ACCOUNT_TYPE_LABELS = {ADMIN: "Admin", STAFF: "Hành chính", CTV: "CTV"}
 
 # Vietnam has no daylight saving time, so a fixed offset needs no tz database.
 VIETNAM_TZ = timezone(timedelta(hours=7))
-
-# Pipeline stages a CTV may be assigned to (BA 3.3).
-CTV_STAGE_KEYS = tuple(
-    stage.key for stage in engine.STAGE_CATALOG if CTV in stage.allowed_roles
-)
 
 CTV_REVIEWER_ERROR = "CTV không được làm người kiểm tra (chỉ Admin và Hành chính)."
 
@@ -90,13 +84,6 @@ def ctv_user_ids(users) -> list[int]:
     return sorted(user.id for user in users if account_type_of(user) == CTV)
 
 
-def describe_ctv_conflicts(rows) -> list[str]:
-    """Format ``(project_name, kind, stage_key)`` rows from the repository."""
-    descriptions = []
-    for project_name, kind, stage_key in rows:
-        if kind == "reviewer":
-            descriptions.append(f"Người kiểm tra – dự án {project_name}")
-        else:
-            label = engine.STAGES_BY_KEY[stage_key].label if stage_key in engine.STAGES_BY_KEY else stage_key
-            descriptions.append(f"Bước {label} – dự án {project_name}")
-    return descriptions
+def describe_ctv_conflicts(reviewer_project_names) -> list[str]:
+    """Assignments a CTV may not hold: reviewer in a project (thành viên bước đã bỏ ở T8, X2)."""
+    return [f"Người kiểm tra – dự án {name}" for name in reviewer_project_names]
