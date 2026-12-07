@@ -260,7 +260,7 @@ Toàn bộ chức năng mục 2.2. Lát mới nhất: X0 (`6490c57`), X1 (`a7392
 | 6 | CI không chạy test; 3 file test cần tkinter (`test_export_process_safety`, `test_packaging_runtime`, `test_server_runtime`) chỉ chạy trên Windows, gate trên Linux bỏ qua | TB | [XN] |
 | 7 | Báo cáo đồ án (Google Docs của người dùng, **không nằm trong repo**) còn số liệu cũ: "~115 API", 47 bảng, 21 migration; vài hình chụp trước khi thu hẹp phạm vi | TB | [XN phiên trước; số mới ở mục 7] |
 | 8 | Tài liệu thiết kế mục "Việc sau 10/10" còn câu về "luồng cũ (giao tài liệu lẻ, nhập thư mục máy chủ)" dù R1 đã xóa module này | Thấp | [XN đọc file] |
-| 9 | `docs/handover/` có 6 file nháp (PROJECT_OVERVIEW…) viết theo commit `4ca98fd`, **đã lỗi thời**, chưa commit (thư mục `docs/` bị ignore). Không dùng làm căn cứ | Thấp | [XN] |
+| 9 | `docs/handover/` (6 file nháp viết theo commit `4ca98fd`, chưa từng commit) đã xóa theo yêu cầu người dùng 07/12/2026 | – | [XN] |
 | 10 | Đóng gói Windows (PyInstaller/Inno Setup), host console, Caddy chưa chạy thử trong các phiên gần đây | [?] | |
 | 11 | Hộp đã tải nhưng bị xóa hết PDF vẫn được **tự giao** ở dự án chưa bật quy trình (hành vi cũ, X1 giữ nguyên, chưa ai yêu cầu đổi) | Thấp | [XN] |
 
@@ -367,7 +367,7 @@ Phiên trước còn ghi thêm (chưa kiểm lại trong phiên này): `HANDOVER
 - Push lên nhánh khác `main`, tạo PR, force push, sửa lịch sử (kể cả để xóa `UBND.xlsx` khỏi lịch sử).
 - Xóa/đổi dữ liệu hoặc bảng (migration xóa dữ liệu), đổi kiến trúc, đổi quy tắc nghiệp vụ, thêm/bỏ chức năng.
 - Gửi dữ liệu dự án ra dịch vụ ngoài; sửa báo cáo Google Docs của người dùng.
-- Xóa file người dùng tạo (ví dụ `docs/handover/` nháp, `thesis/`).
+- Xóa file người dùng tạo (ví dụ `thesis/`).
 
 ---
 
@@ -393,8 +393,7 @@ Phiên trước còn ghi thêm (chưa kiểm lại trong phiên này): `HANDOVER
 1. Nội dung lát **NN3** (và có duyệt **N4** không).
 2. Thời điểm và cách cập nhật máy chủ thật (đã sao lưu chưa; chấp nhận mất dữ liệu 0023/0024).
 3. Có xóa `UBND.xlsx` khỏi lịch sử Git không (phải sửa lịch sử đã push).
-4. Có cần commit `HANDOVER.md` này (và xử lý `docs/handover/` nháp lỗi thời) không.
-5. Có cập nhật báo cáo đồ án/slide theo số liệu mới không.
+4. Có cập nhật báo cáo đồ án/slide theo số liệu mới không.
 
 ---
 
@@ -428,4 +427,4 @@ Phiên trước còn ghi thêm (chưa kiểm lại trong phiên này): `HANDOVER
 7. **Không** commit dữ liệu thật, không PR, không force push, không sửa lịch sử; nghiệp vụ chưa rõ thì **hỏi**.
 8. Việc treo: **NN3 chưa rõ nội dung**, N4 chưa duyệt, chưa thử 0022–0024 trên PostgreSQL thật, chưa chạy gate trên Windows sau X1/X2, báo cáo đồ án còn số cũ.
 9. Số liệu hiện tại: 35 bảng, 24 migration, 102 API, 728 pytest + 82 selfcheck (gate ĐẠT 07/12/2026).
-10. `docs/handover/` là nháp lỗi thời; nhánh `claude/nice-hamilton-7pg8bk` chỉ là lịch sử.
+10. Nhánh `claude/nice-hamilton-7pg8bk` chỉ là lịch sử; `HANDOVER.md` này đã commit trên `main`.
