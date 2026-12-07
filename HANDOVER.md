@@ -144,6 +144,10 @@ File: kho PDF, thư mục biểu mẫu (TEMPLATE_STORAGE_PATH), thư mục bàn 
   mà chưa xong (người nhập: chưa nộp đủ PDF văn bản; người kiểm: bộ chưa có kết quả trong `dossier_entry_qc_results`, mà
   kết quả này XH5 mới ghi, nên trước XH5 mọi bộ quá hạn của người kiểm đều hiện). Cột hộp `assigned_*_user_id` và bảng
   `case_input_assignments` không còn được ghi (giữ lại làm lịch sử, D8). [XN XH3: test + mutation + chạy demo]
+- **Từ XH4 (07/12/2026)**: người nhập tự **Xin hồ sơ mới** ở trang nhập (`GET/POST /api/projects/{id}/dossiers/request-input`):
+  nhận 1 bộ nguyên vẹn theo Năm → Hộp → Hồ sơ (sắp xếp tự nhiên), chỉ khi mọi bộ đang giữ trong dự án đã nộp xong (mọi PDF
+  văn bản có bản mới nhất Chờ duyệt / Đã duyệt). Bỏ qua bộ đã có người nhập, bộ đã nộp xong, bộ người xin đang kiểm (BR-04).
+  [XN XH4: test + mutation + chạy demo]
 
 ### 2.4 Luồng chính [XN]
 1. Admin tạo dự án (biểu mẫu, người nhập, người kiểm) và tải thư mục PDF `<Năm>/<Hộp>/<Hồ sơ>/*.pdf`.

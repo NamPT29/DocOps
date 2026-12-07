@@ -29,8 +29,10 @@ from server.services.export_job_service import (
 )
 from server.services.dossier_assignment_service import (
     assign_dossier,
+    input_request_status,
     list_action_needed_dossiers,
     list_project_dossiers,
+    request_input_dossier,
     revoke_dossier,
 )
 from server.services.api_rate_limit_service import enforce_heavy_api_rate_limit
@@ -141,6 +143,24 @@ def api_list_project_dossiers(
     db: Session = Depends(get_db),
 ):
     return {"status": "ok", "data": list_project_dossiers(db, project_id=project_id)}
+
+
+@router.get("/{project_id}/dossiers/request-input")
+def api_input_request_status(
+    project_id: int,
+    current_user: dict = Depends(get_project_input_member),
+    db: Session = Depends(get_db),
+):
+    return {"status": "ok", "data": input_request_status(db, project_id=project_id, user_id=current_user["id"])}
+
+
+@router.post("/{project_id}/dossiers/request-input")
+def api_request_input_dossier(
+    project_id: int,
+    current_user: dict = Depends(get_project_input_member),
+    db: Session = Depends(get_db),
+):
+    return request_input_dossier(db, project_id=project_id, user_id=current_user["id"])
 
 
 @router.post("/{project_id}/dossiers/assign")

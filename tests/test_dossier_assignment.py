@@ -1,9 +1,10 @@
-"""XH2–XH3: giao việc theo bộ hồ sơ (dossier_assignments).
+"""XH2–XH4: giao việc theo bộ hồ sơ (dossier_assignments).
 
 XH2: quyền nhập / kiểm của mỗi PDF theo bộ chứa PDF. Hộp giao trước XH2 (chỉ có cột của hộp) không mang sang (D8).
 XH3 (người dùng chọn 07/12/2026): Admin giao / thu hồi / chuyển giao từng bộ cho CẢ người nhập lẫn người kiểm
 (BR-04 theo bộ); không tự chia (D6); hạn riêng từng bộ áp cho cả người kiểm (trước XH5 "kiểm xong" = bộ đã có kết
 quả trong dossier_entry_qc_results).
+XH4: người nhập tự xin 1 bộ (Q2–Q6): nộp xong mọi bộ đang giữ trong dự án mới xin tiếp; bộ theo Năm → Hộp → Hồ sơ.
 """
 
 import json
@@ -38,18 +39,23 @@ from server.routers.projects import (
     DossierAssignRequest,
     DossierRevokeRequest,
     api_assign_dossier,
+    api_input_request_status,
     api_list_action_needed_dossiers,
     api_list_project_dossiers,
+    api_request_input_dossier,
     api_revoke_dossier,
 )
 from server.services.dossier_assignment_service import (
     assign_dossier,
+    input_request_status,
     list_action_needed_dossiers,
+    project_dossiers,
+    request_input_dossier,
     revoke_dossier,
 )
 from server.services.project_admin_service import update_project_members
 from server.services.project_workspace_service import sync_project_assets_to_documents
-from server.utils.dossier_utils import dossier_folder_key
+from server.utils.dossier_utils import dossier_folder_key, natural_key
 
 
 @pytest.mark.parametrize(("relative_path", "case_key", "expected"), [
@@ -500,3 +506,173 @@ def test_action_needed_lists_overdue_unfinished_dossiers_of_both_roles(db, seede
     assert [(item["issues"], item["assignee_locked"], item["is_overdue"]) for item in locked] == [
         (["user_locked"], True, False),
     ]
+
+
+# --- XH4: người nhập tự xin bộ hồ sơ ------------------------------------------------------------------------------
+
+
+def _as_user(user):
+    return {"id": user.id, "username": user.username, "full_name": user.username, "role": user.role,
+            "session_id": "test-session"}
+
+
+def _request(db, seeded, user):
+    return request_input_dossier(db, project_id=seeded["project"].id, user_id=user.id)
+
+
+def _status(db, seeded, user):
+    return input_request_status(db, project_id=seeded["project"].id, user_id=user.id)
+
+
+def _submit_all(db, seeded, names, user, status="pending_review"):
+    for name in names:
+        _submission(db, seeded, name, status=status, created_by=user)
+    db.commit()
+
+
+def test_natural_order_of_boxes_and_dossiers():
+    assert sorted(["2020/10", "2020/9", "2019/100", "2020/009a"], key=natural_key) == [
+        "2019/100", "2020/9", "2020/009a", "2020/10",
+    ]
+
+    class Row:
+        def __init__(self, **values):
+            self.__dict__.update(values)
+
+    boxes = {key: Row(id=index, case_key=key, display_name=key) for index, key in enumerate(["2020/10", "2020/9"])}
+    rows = [
+        (Row(relative_path="2020/10/1/a.pdf", assigned_document_id=1, original_filename="a.pdf"), boxes["2020/10"]),
+        (Row(relative_path="2020/9/12/a.pdf", assigned_document_id=2, original_filename="a.pdf"), boxes["2020/9"]),
+        (Row(relative_path="2020/9/2/a.pdf", assigned_document_id=3, original_filename="a.pdf"), boxes["2020/9"]),
+    ]
+    assert [key for _case, key in project_dossiers(rows)] == ["2020/9/2", "2020/9/12", "2020/10/1"]
+
+
+def test_request_input_gives_one_whole_dossier_in_order_then_waits_for_submission(db, seeded):
+    project, box3 = seeded["project"], seeded["box3"]
+    input1 = seeded["input1"]
+    db.add(ProjectPolicy(project_id=project.id, box_deadline_days=4))
+    db.commit()
+
+    status = api_input_request_status(project.id, current_user=_as_user(input1), db=db)["data"]
+    assert (status["held"], status["can_request"], status["blocked_reason"], status["available_count"]) == (
+        [], True, None, 3,
+    )
+
+    result = api_request_input_dossier(project.id, current_user=_as_user(input1), db=db)
+    assert (result["case_id"], result["folder_key"], result["label"], result["pdf_count"]) == (
+        box3.id, D7, "2020 / Hộp 3 / Hồ sơ 0007", 2,
+    )
+    row = db.query(DossierAssignment).filter_by(ended_at=None).one()
+    assert (row.folder_key, row.role, row.user_id, row.assigned_by_user_id, row.deadline_days) == (
+        D7, "input", input1.id, input1.id, 4,
+    )
+    assert row.due_at - row.assigned_at == timedelta(days=4)
+    history = db.query(ProjectAssignmentHistory).one()
+    assert (history.folder_key, history.assignment_role, history.to_user_id, history.reason) == (
+        D7, "input", input1.id, "self_request",
+    )
+    # Nhận nguyên bộ: mọi PDF của bộ 0007 về người xin, bộ 0008 cùng hộp chưa giao.
+    assert _owners(db, seeded) == {"a": input1.id, "b": input1.id, "c": None, "d": None}
+
+    # Q3: còn PDF chưa nộp (chưa nhập / nháp / bị trả lại) thì chưa xin được bộ mới.
+    status = _status(db, seeded, input1)
+    assert [(item["folder_key"], item["document_count"], item["submitted_count"], item["done"])
+            for item in status["held"]] == [(D7, 2, 0, False)]
+    assert status["can_request"] is False
+    assert status["blocked_reason"] == (
+        "Nộp duyệt xong 1 bộ hồ sơ đang giữ rồi mới xin bộ mới: 2020 / Hộp 3 / Hồ sơ 0007."
+    )
+    assert _http_error(lambda: _request(db, seeded, input1)) == (409, status["blocked_reason"])
+    _submit_all(db, seeded, ["a"], input1)
+    _submit_all(db, seeded, ["b"], input1, status="draft")
+    assert _http_error(lambda: _request(db, seeded, input1))[0] == 409
+    _submit_all(db, seeded, ["b"], input1, status="rejected")
+    assert _http_error(lambda: _request(db, seeded, input1))[0] == 409
+
+    # Mọi PDF văn bản có bản mới nhất Chờ duyệt / Đã duyệt: xin tiếp được, nhận bộ kế tiếp; bộ cũ vẫn ghi là đang giữ.
+    _submit_all(db, seeded, ["b"], input1, status="completed")
+    assert _status(db, seeded, input1)["can_request"] is True
+    assert _request(db, seeded, input1)["folder_key"] == D8
+    held = _status(db, seeded, input1)["held"]
+    assert [(item["folder_key"], item["done"]) for item in held] == [(D8, False), (D7, True)]
+
+
+def test_request_input_skips_taken_finished_and_own_review_dossiers(db, seeded):
+    project = seeded["project"]
+    input1, input2 = seeded["input1"], seeded["input2"]
+    db.add(ProjectMember(project_id=project.id, user_id=input1.id, member_role="reviewer"))
+    db.commit()
+    _assign(db, seeded, D7, "input", input2)            # bộ 0007 đã có người nhập
+    _assign(db, seeded, D8, "reviewer", input1)         # bộ 0008: input1 là người kiểm (BR-04)
+    _submission(db, seeded, "d", status="pending_review", created_by=input2)  # bộ hộp 4 đã nộp xong (chờ kiểm)
+    db.commit()
+
+    assert _status(db, seeded, input1)["available_count"] == 0
+    assert _http_error(lambda: _request(db, seeded, input1)) == (409, "Dự án hết bộ hồ sơ chờ nhập.")
+
+    # Người khác xin được bộ 0008 (nhập dở, có nháp của người cũ: nhận luôn các bản nháp, D8).
+    _submission(db, seeded, "c", status="draft", created_by=input1)
+    db.commit()
+    assert _request(db, seeded, _member(db, seeded, "nhap-3"))["folder_key"] == D8
+    assert _document(db, seeded["assets"]["c"]).assigned_to_user_id == _user_id(db, "nhap-3")
+
+
+def _member(db, seeded, username):
+    user = _user(db, username)
+    db.add(ProjectMember(project_id=seeded["project"].id, user_id=user.id, member_role="input"))
+    db.commit()
+    return user
+
+
+def _user_id(db, username):
+    return db.query(User).filter_by(username=username).one().id
+
+
+def test_request_input_blocked_cases(db, seeded):
+    project, input1 = seeded["project"], seeded["input1"]
+
+    # Chỉ thành viên nhóm nhập liệu (Admin không thuộc nhóm cũng không tự xin).
+    status = _status(db, seeded, seeded["reviewer"])
+    assert (status["can_request"], status["blocked_reason"]) == (False, "Bạn không thuộc nhóm nhập liệu của dự án.")
+    assert _http_error(lambda: _request(db, seeded, seeded["admin"]))[0] == 409
+
+    # D10: CTV còn hạn xin được việc nhập; CTV hết hạn thì không.
+    ctv = _member(db, seeded, "ctv-nhap")
+    ctv.account_type = "ctv"
+    ctv.expires_on = date.today() - timedelta(days=1)
+    db.commit()
+    assert _http_error(lambda: _request(db, seeded, ctv)) == (409, "Tài khoản của bạn đang bị khóa hoặc đã hết hạn.")
+    ctv.expires_on = date.today() + timedelta(days=10)
+    db.commit()
+    assert _request(db, seeded, ctv)["folder_key"] == D7
+
+    # Q6: bộ chưa nộp xong ở dự án khác không chặn việc xin ở dự án này.
+    other = Project(
+        name="Dự án khác", root_folder_name="khac", template_id=project.template_id,
+        template_name_snapshot="t", template_filename_snapshot="t.xlsx", case_level=2, report_mode="pdf",
+        created_by_user_id=seeded["admin"].id,
+    )
+    db.add(other)
+    db.flush()
+    other_box = ProjectCase(project_id=other.id, case_key="2020/001", display_name="Hộp 1")
+    db.add(other_box)
+    db.flush()
+    db.add(ProjectMember(project_id=other.id, user_id=input1.id, member_role="input"))
+    _add_pdf(db, other, other_box, "2020/001/0001/x.pdf")
+    db.add(DossierAssignment(project_id=other.id, case_id=other_box.id, folder_key="2020/001/0001", role="input",
+                             user_id=input1.id))
+    db.commit()
+    assert _request(db, seeded, input1)["folder_key"] == D8
+
+    # Q5: Admin vẫn giao tay thêm cho người đang giữ bộ chưa nộp xong.
+    _assign(db, seeded, "2020/004", "input", input1, box="box4")
+    assert set(_active(db, seeded["box4"]).values()) == {input1.id}
+
+    # D9: dự án đã khóa bàn giao thì không xin được.
+    project.handover_locked_at = get_utc_now()
+    db.commit()
+    assert _status(db, seeded, input2 := seeded["input2"])["blocked_reason"] == (
+        "Dự án đã khóa bàn giao, không nhận thêm hồ sơ."
+    )
+    assert _http_error(lambda: _request(db, seeded, input2))[0] == 423

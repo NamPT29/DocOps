@@ -146,8 +146,8 @@ Dùng một **dự án thử** để không lẫn dữ liệu thật.
 3. Tải một thư mục PDF thử dạng `<Năm>\<Hộp>\<Hồ sơ>\*.pdf` vào dự án thử. Quy trình số hóa → tab
    "Hồ sơ chờ giao": mỗi thư mục hồ sơ là một dòng với số PDF đúng; giao một bộ cho người nhập và
    người kiểm thử (hệ thống không tự chia việc).
-4. Đăng nhập tài khoản người nhập (hoặc CTV thử) ở trình duyệt khác: mở được PDF, lưu nháp,
-   nộp duyệt cả hồ sơ.
+4. Đăng nhập tài khoản người nhập (hoặc CTV thử) ở trình duyệt khác: bấm "Xin hồ sơ mới" (nếu chưa
+   được giao) nhận 1 bộ, mở được PDF, lưu nháp, nộp duyệt cả hồ sơ.
 5. Tab Thống kê (Admin) mở được, không lỗi.
 6. Xem cửa sổ host không có dòng lỗi đỏ.
 

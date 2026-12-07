@@ -99,6 +99,17 @@
                                 </div>
                             </div>
                         </div>
+                        <!-- XH4: bộ hồ sơ đang giữ, tự xin bộ mới (Q2–Q6) -->
+                        <div id="employeeDossierPanel" class="border-top mt-2 pt-2 d-none">
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <span class="fw-bold text-primary small"><i class="fas fa-box-archive"></i> Bộ hồ sơ đang giữ</span>
+                                <span id="employeeDossierStatus" class="small text-muted" role="status"></span>
+                                <button type="button" class="btn btn-sm btn-primary ms-auto" id="requestDossierButton" data-action="requestInputDossier">
+                                    <i class="fas fa-plus"></i> Xin hồ sơ mới
+                                </button>
+                            </div>
+                            <ul id="employeeDossierList" class="list-unstyled small mb-0 mt-1"></ul>
+                        </div>
                     </div>
                 </div>
                 <div id="loading">Đang tải cấu trúc biểu mẫu, vui lòng đợi...</div>
@@ -305,14 +316,14 @@
 
     <!-- Bootstrap JS Bundle -->
     <script src="vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
-    <script src="index-page.js?v=1.05"></script>
+    <script src="index-page.js?v=1.06"></script>
     <script src="auth.js?v=102.11"></script>
     <script src="js/tab_history.js?v=1.00"></script>
     <script src="js/pdf_link_state.js?v=1.00"></script>
     <script src="js/pdf_handler.js?v=101.09"></script>
     <script src="js/form_renderer.js?v=101.07"></script>
     <script src="js/submission.js?v=100.11"></script>
-    <script src="js/project_workspace.js?v=1.03"></script>
+    <script src="js/project_workspace.js?v=1.04"></script>
     <script src="js/admin_panel.js?v=203.14"></script>
     <script src="js/ocr_image.js?v=2"></script>
     <script src="vendor/tesseract/tesseract.min.js?v=1"></script>

@@ -4,6 +4,7 @@ Bộ hồ sơ = thư mục ngay dưới thư mục hộp chứa PDF; khóa ``fol
 (``2020/003/0007``). PDF nằm thẳng trong thư mục hộp thì cả hộp là một bộ (``folder_key`` = khóa hộp).
 """
 
+import re
 import unicodedata
 
 
@@ -24,3 +25,11 @@ def dossier_label(case_display_name, case_key, folder_key) -> str:
     if folder_key and folder_key != case_key and "/" in folder_key:
         return f"{box} / Hồ sơ {folder_key.rsplit('/', 1)[1]}"
     return box
+
+
+def natural_key(text) -> tuple:
+    """Khóa sắp xếp tự nhiên (Năm → Hộp → Hồ sơ): ``2020/9`` đứng trước ``2020/10``, không phân biệt hoa thường."""
+    return tuple(
+        (0, int(part), "") if part.isdigit() else (1, 0, part)
+        for part in re.split(r"(\d+)", str(text or "").casefold()) if part
+    )

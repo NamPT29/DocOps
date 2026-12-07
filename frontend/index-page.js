@@ -37,6 +37,7 @@
         fetchSubmissions: () => fetchSubmissions(),
         fetchReviewSubmissions: () => fetchReviewSubmissions(),
         refreshEmployeeProjectQueue: () => refreshEmployeeProjectQueue(),
+        requestInputDossier: () => requestInputDossier(),
         openQueueFolder: () => openQueueFolder(null),
         togglePdfLink: () => togglePdfLink(),
         toggleEntryFocus: () => toggleEntryFocus(),

@@ -17,7 +17,7 @@ from server.services import account_policy_service as account_policy
 from server.services.handover_lock_service import ensure_project_editable
 from server.services.normalization_plan_service import is_cover_file
 from server.services.project_policy_service import get_effective_policy
-from server.utils.dossier_utils import dossier_folder_key, dossier_label
+from server.utils.dossier_utils import dossier_folder_key, dossier_label, natural_key
 
 ROLES = ("input", "reviewer")
 ROLE_LABELS = {"input": "người nhập", "reviewer": "người kiểm tra"}
@@ -77,7 +77,7 @@ def project_dossiers(asset_rows) -> dict[tuple[int, str], dict]:
             item["document_ids"].append(asset.assigned_document_id)
     return dict(sorted(
         dossiers.items(),
-        key=lambda pair: (str(pair[1]["case_key"]).casefold(), pair[0][1], pair[0][0]),
+        key=lambda pair: (natural_key(pair[1]["case_key"]), natural_key(pair[0][1]), pair[0][0]),
     ))
 
 
@@ -364,3 +364,94 @@ def list_action_needed_dossiers(db, *, project_id=None) -> list[dict]:
             "overdue_hours": int((now - row.due_at).total_seconds() // 3600) if is_overdue else 0,
         })
     return result
+
+
+# --- XH4: người nhập tự xin bộ hồ sơ (Q3–Q6, D8–D10) -------------------------------------------------------------
+
+
+def _input_request_state(db, repository, *, project, user_id) -> dict:
+    """Bộ người nhập đang giữ trong dự án, bộ còn chưa nộp xong, bộ có thể nhận và lý do không xin được (nếu có)."""
+    dossiers = project_dossiers(repository.active_assets(project.id))
+    rows = {(row.case_id, row.folder_key, row.role): row for row in repository.active_for_project(project.id)}
+    latest = repository.latest_statuses_by_document(
+        document_id for dossier in dossiers.values() for document_id in dossier["document_ids"]
+    )
+    now = get_utc_now()
+    held, pending, candidates = [], [], []
+    for (case_id, folder_key), dossier in dossiers.items():
+        input_row = rows.get((case_id, folder_key, "input"))
+        reviewer_row = rows.get((case_id, folder_key, "reviewer"))
+        done = input_done(dossier, latest)
+        if input_row is not None and input_row.user_id == user_id:
+            submitted = sum(1 for document_id in dossier["document_ids"] if latest.get(document_id) in INPUT_DONE_STATUSES)
+            item = {
+                "case_id": case_id,
+                "folder_key": folder_key,
+                "label": dossier["label"],
+                "pdf_count": dossier["pdf_count"],
+                "document_count": len(dossier["document_ids"]),
+                "submitted_count": submitted,
+                "done": done,
+                "assigned_at": _iso(input_row.assigned_at),
+                "due_at": _iso(input_row.due_at),
+                "is_overdue": bool(not done and input_row.due_at is not None and input_row.due_at < now),
+            }
+            held.append(item)
+            if not done:
+                pending.append(item)
+        elif input_row is None and not done and not (reviewer_row is not None and reviewer_row.user_id == user_id):
+            # D8: bộ nhập dở (có nháp của người khác) vẫn nhận được; bộ đã nộp xong chờ người kiểm tra (XH7).
+            candidates.append(dossier)
+
+    reason = None
+    user = repository.users_by_ids([user_id]).get(user_id)
+    if project.handover_locked_at is not None:
+        reason = "Dự án đã khóa bàn giao, không nhận thêm hồ sơ."
+    elif user is None or user_id not in {member.id for member in repository.active_members(project.id, "input")}:
+        reason = "Bạn không thuộc nhóm nhập liệu của dự án."
+    elif account_policy.is_locked(user) or account_policy.is_expired(user):
+        reason = "Tài khoản của bạn đang bị khóa hoặc đã hết hạn."
+    elif pending:
+        names = ", ".join(item["label"] for item in pending[:3]) + (" …" if len(pending) > 3 else "")
+        reason = f"Nộp duyệt xong {len(pending)} bộ hồ sơ đang giữ rồi mới xin bộ mới: {names}."
+    elif not candidates:
+        reason = "Dự án hết bộ hồ sơ chờ nhập."
+    return {"held": held, "pending": pending, "candidates": candidates, "reason": reason}
+
+
+def input_request_status(db, *, project_id, user_id) -> dict:
+    """Màn hình nhập: bộ hồ sơ đang giữ và có xin được bộ mới không."""
+    repository = DossierAssignmentRepository(db)
+    project = repository.get_project(project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Không tìm thấy dự án")
+    state = _input_request_state(db, repository, project=project, user_id=user_id)
+    return {
+        "project_id": project.id,
+        "held": sorted(state["held"], key=lambda item: item["done"]),  # bộ đang nhập lên trước
+        "can_request": state["reason"] is None,
+        "blocked_reason": state["reason"],
+        "available_count": len(state["candidates"]),
+    }
+
+
+def request_input_dossier(db, *, project_id, user_id) -> dict:
+    """Q2, Q4: nhận 1 bộ hồ sơ nguyên vẹn, theo thứ tự Năm → Hộp → Hồ sơ, hạn tính từ lúc nhận (Q10)."""
+    repository = DossierAssignmentRepository(db)
+    project = _lock_project(repository, db, project_id)  # khóa dòng dự án: hai người bấm cùng lúc không nhận trùng
+    state = _input_request_state(db, repository, project=project, user_id=user_id)
+    if state["reason"] is not None:
+        raise HTTPException(status_code=409, detail=state["reason"])
+    dossier = state["candidates"][0]
+    row = _new_assignment(db, repository, project_id=project.id, case_id=dossier["case_id"],
+                          folder_key=dossier["folder_key"], role="input", user_id=user_id, actor_user_id=user_id,
+                          now=get_utc_now())
+    repository.add_history(project_id=project.id, case_id=dossier["case_id"], folder_key=dossier["folder_key"],
+                           role="input", from_user_id=None, to_user_id=user_id, changed_by_user_id=user_id,
+                           reason="self_request")
+    db.flush()
+    _sync(db, project.id)
+    db.commit()
+    user = repository.users_by_ids([user_id]).get(user_id)
+    return {"status": "ok", "label": dossier["label"], "case_id": dossier["case_id"],
+            "folder_key": dossier["folder_key"], "pdf_count": dossier["pdf_count"], **_assignment_dict(row, user)}

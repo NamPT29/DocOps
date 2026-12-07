@@ -15,7 +15,7 @@ function setEmployeeProjectSummary(message, tone = 'muted') {
     summary.textContent = message;
 }
 
-function clearEmployeeProjectQueue(message = 'Dự án chưa có tài liệu được giao cho bạn.') {
+function clearEmployeeProjectQueue(message = 'Bạn chưa giữ bộ hồ sơ nào trong dự án này. Bấm "Xin hồ sơ mới" để nhận việc.') {
     uploadedFilesQueue = [];
     iframeCurrentIndex = -1;
     activeQueueFolderKey = null;
@@ -24,6 +24,8 @@ function clearEmployeeProjectQueue(message = 'Dự án chưa có tài liệu đ�
     saveQueueState();
     renderFileQueue();
     showEmptyPdfQueueState(message);
+    const dossierPanel = document.getElementById('employeeDossierPanel');
+    if (dossierPanel) dossierPanel.classList.add('d-none');
 }
 
 function applyEmployeeProjectQueue(workspace) {
@@ -59,7 +61,7 @@ function applyEmployeeProjectQueue(workspace) {
     if (uploadedFilesQueue.length) {
         selectFileFromQueue(0, { allowSubmissionNavigation: false });
     } else {
-        showEmptyPdfQueueState('Dự án chưa có tài liệu được giao cho bạn.');
+        showEmptyPdfQueueState('Bạn chưa giữ bộ hồ sơ nào trong dự án này. Bấm "Xin hồ sơ mới" để nhận việc.');
     }
 }
 
@@ -91,7 +93,83 @@ async function loadEmployeeProjectWorkspace(projectId) {
         `${response.data.project.template_name} · ${response.data.files.length} PDF được giao`,
         'success',
     );
+    await loadEmployeeDossiers(safeProjectId);
     return true;
+}
+
+function formatDossierDue(value) {
+    if (!value) return '';
+    if (typeof formatVietnamDateTime === 'function') return formatVietnamDateTime(value);
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return String(value);
+    const parts = {};
+    new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
+        hourCycle: 'h23',
+    }).formatToParts(date).forEach(part => { parts[part.type] = part.value; });
+    return `${parts.day}/${parts.month} ${parts.hour}:${parts.minute}`;
+}
+
+// XH4: bộ hồ sơ đang giữ trong dự án và nút Xin hồ sơ mới (nộp duyệt xong các bộ đang giữ mới xin được).
+function renderEmployeeDossiers(data) {
+    const panel = document.getElementById('employeeDossierPanel');
+    const list = document.getElementById('employeeDossierList');
+    const status = document.getElementById('employeeDossierStatus');
+    const button = document.getElementById('requestDossierButton');
+    if (!panel || !list) return;
+    panel.classList.remove('d-none');
+    list.replaceChildren();
+    const held = Array.isArray(data.held) ? data.held : [];
+    held.forEach(item => {
+        const li = document.createElement('li');
+        const name = document.createElement('strong');
+        name.textContent = item.label || item.folder_key || '';
+        const detail = document.createElement('span');
+        detail.className = item.done ? 'text-success ms-2' : (item.is_overdue ? 'text-danger ms-2' : 'text-muted ms-2');
+        const progress = `đã nộp ${Number(item.submitted_count || 0)}/${Number(item.document_count || 0)} PDF`;
+        detail.textContent = item.done
+            ? `Đã nộp xong (${progress})`
+            : `${progress}${item.due_at ? ` · hạn ${formatDossierDue(item.due_at)}` : ''}${item.is_overdue ? ' · quá hạn' : ''}`;
+        li.appendChild(name);
+        li.appendChild(detail);
+        list.appendChild(li);
+    });
+    if (status) {
+        if (data.blocked_reason) {
+            status.textContent = data.blocked_reason;
+        } else {
+            status.textContent = held.length
+                ? `Còn ${Number(data.available_count || 0)} bộ hồ sơ chờ nhập.`
+                : `Bạn chưa giữ bộ hồ sơ nào. Còn ${Number(data.available_count || 0)} bộ chờ nhập: bấm "Xin hồ sơ mới".`;
+        }
+    }
+    if (button) {
+        button.disabled = !data.can_request;
+        button.title = data.blocked_reason || 'Nhận 1 bộ hồ sơ kế tiếp (theo Năm → Hộp → Hồ sơ)';
+    }
+}
+
+async function loadEmployeeDossiers(projectId) {
+    const response = await apiCall(`/api/projects/${Number(projectId)}/dossiers/request-input`, { cache: 'no-store' });
+    if (!response || !response.data) return false;
+    renderEmployeeDossiers(response.data);
+    return true;
+}
+
+async function requestInputDossier() {
+    const projectId = Number(window.activeProjectId);
+    if (!projectId) return;
+    const button = document.getElementById('requestDossierButton');
+    if (button) button.disabled = true;
+    const response = await apiCall(`/api/projects/${projectId}/dossiers/request-input`, { method: 'POST' });
+    // Thành công: tải lại tài liệu được giao; bị từ chối: máy chủ đã báo lý do, vẽ lại trạng thái nút.
+    const refreshed = response
+        ? await loadEmployeeProjectWorkspace(projectId)
+        : await loadEmployeeDossiers(projectId);
+    if (!refreshed && button) button.disabled = false;
+    if (response && typeof showSuccessToast === 'function') {
+        showSuccessToast(`Đã nhận ${response.label || 'bộ hồ sơ mới'} (${Number(response.pdf_count || 0)} PDF).`);
+    }
 }
 
 async function onEmployeeProjectSelected() {
