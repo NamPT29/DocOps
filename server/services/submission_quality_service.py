@@ -166,6 +166,14 @@ def _comparable(value: Any) -> Any:
     return value
 
 
+def _json_loads(text: str | None) -> Any:
+    """Giá trị ô đã lưu dạng JSON; hỏng thì trả nguyên chuỗi (không làm hỏng màn hình người nhập)."""
+    try:
+        return json.loads(text) if text is not None else ""
+    except (TypeError, ValueError):
+        return text
+
+
 def _json_value(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
@@ -191,11 +199,17 @@ class SubmissionQualityService:
 
         history_repository = SubmissionReviewHistoryRepository(db)
         review_history = history_repository.latest_confirmed_review(submission.id)
-        reviewed_changes = (
-            history_repository.field_names_for_event(review_history.id)
+        # XH6d (D14): kèm giá trị người nhập đã nhập và giá trị người kiểm sửa để hiện gạch ngang / tô sáng.
+        field_values = (
+            history_repository.field_values_for_event(review_history.id)
             if review_history is not None
             else []
         )
+        reviewed_changes = [name for name, _entered, _reviewed in field_values]
+        reviewed_values = [
+            {"field": name, "entered": _json_loads(entered), "reviewed": _json_loads(reviewed)}
+            for name, entered, reviewed in field_values
+        ]
         corrected_fields = (
             history_repository.corrected_field_names(review_history.id)
             if review_history is not None
@@ -211,6 +225,7 @@ class SubmissionQualityService:
             "visible_field_count": int(assessment.visible_field_count or 0),
             "is_error_report": bool(assessment.is_error_report),
             "reviewed_changes": reviewed_changes,
+            "reviewed_values": reviewed_values,
             "corrected_fields": corrected_fields,
             "is_unread": is_unread,
         }

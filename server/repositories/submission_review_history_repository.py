@@ -55,14 +55,19 @@ class SubmissionReviewHistoryRepository(BaseRepository[SubmissionReviewHistory])
         self.session.add(field)
         return field
 
-    def field_names_for_event(self, event_id: int) -> list[str]:
-        rows = (
-            self.session.query(SubmissionReviewFieldHistory.field_name)
+    def field_values_for_event(self, event_id: int) -> list[tuple[str, str, str]]:
+        """XH6d (D14): (tên ô, giá trị người nhập JSON, giá trị người kiểm sửa JSON) của một lần duyệt."""
+        return [
+            (field_name, baseline_json, reviewer_json)
+            for field_name, baseline_json, reviewer_json in self.session.query(
+                SubmissionReviewFieldHistory.field_name,
+                SubmissionReviewFieldHistory.baseline_value_json,
+                SubmissionReviewFieldHistory.reviewer_value_json,
+            )
             .filter(SubmissionReviewFieldHistory.event_id == event_id)
             .order_by(SubmissionReviewFieldHistory.id)
             .all()
-        )
-        return [field_name for (field_name,) in rows]
+        ]
 
     def corrected_field_names(self, review_event_id: int) -> list[str]:
         rows = (

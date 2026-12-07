@@ -248,6 +248,11 @@ def test_input_user_detail_history_and_unread_badge_are_seen_on_open(quality_cas
         db=db,
     )
     assert detail["quality"]["reviewed_changes"] == ["col_0", "col_1"]
+    # XH6d (D14): giá trị người nhập đã nhập và giá trị người kiểm sửa, để gạch ngang / tô sáng dưới ô.
+    assert detail["quality"]["reviewed_values"] == [
+        {"field": "col_0", "entered": "value-0", "reviewed": "reviewer value"},
+        {"field": "col_1", "entered": "value-1", "reviewed": "other change"},
+    ]
     assert detail["quality"]["corrected_fields"] == []
     assert detail["quality"]["is_unread"] is True
 
@@ -541,3 +546,24 @@ def test_reopened_submission_can_be_confirmed_once_in_each_review_cycle(quality_
     assert confirmations[0].review_event_id != confirmations[1].review_event_id
     assert {row.confirmed_by_user_id for row in confirmations} == {input_user.id}
     assert submission.status == "completed"
+
+
+def test_reviewed_values_keep_empty_and_structured_values(quality_case):
+    """XH6d: ô người nhập để trống / người kiểm xóa trắng / giá trị dạng danh sách giữ đúng kiểu để hiện."""
+    db, submission, baseline, input_user, reviewer = quality_case
+    baseline_with_empty = {**baseline, "col_2": ""}
+    SubmissionQualityService.ensure_baseline(submission, baseline_with_empty, db)
+    reviewed = {**baseline_with_empty, "col_2": "filled", "col_3": "", "col_4": ["a", "b"]}
+    SubmissionQualityService.assess_confirmed_review(submission, reviewed, reviewer.id, db)
+    submission.data_json = json.dumps(reviewed)
+    submission.status = "pending_input_confirmation"
+    db.commit()
+    quality = SubmissionQualityService.detail_for_input_user(submission, input_user.id, db)
+    assert quality["reviewed_values"] == [
+        {"field": "col_2", "entered": "", "reviewed": "filled"},
+        {"field": "col_3", "entered": "value-3", "reviewed": ""},
+        {"field": "col_4", "entered": "value-4", "reviewed": ["a", "b"]},
+    ]
+    assert quality["reviewed_changes"] == ["col_2", "col_3", "col_4"]
+    # Người không phải người nhập đang giữ: không có chi tiết.
+    assert SubmissionQualityService.detail_for_input_user(submission, reviewer.id, db) is None

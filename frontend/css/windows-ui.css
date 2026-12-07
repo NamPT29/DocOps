@@ -704,6 +704,11 @@ body.login-shell {
     box-shadow: 0 0 0 0.18rem rgba(164, 60, 74, 0.12);
 }
 
+/* XH6d (D14): giá trị người nhập gạch ngang, giá trị người kiểm sửa tô sáng (dưới ô). */
+.review-history-diff { color: var(--app-danger-text); overflow-wrap: anywhere; }
+.review-history-diff .review-history-entered { text-decoration: line-through; text-decoration-thickness: 2px; }
+.review-history-diff .review-history-reviewed { background-color: #fff3a3; color: #3d3300; padding: 0 0.2rem; border-radius: 0.2rem; }
+
 .review-history-corrected-field .form-label { color: var(--app-complete-text); }
 .review-history-corrected-field .form-control {
     border-color: #9bc6ad !important;

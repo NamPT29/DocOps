@@ -983,6 +983,8 @@ function applySubmissionQualityFieldStyles(quality) {
         group.classList.add('review-history-corrected-field');
     });
 
+    renderReviewedValueDiffs(quality);
+
     const legend = document.getElementById('submissionQualityLegend');
     if (legend) {
         legend.classList.toggle(
@@ -990,6 +992,40 @@ function applySubmissionQualityFieldStyles(quality) {
             reviewedChanges.length === 0 && correctedFields.size === 0
         );
     }
+}
+
+// XH6d (D14): dưới mỗi ô người kiểm đã sửa: giá trị người nhập gạch ngang, giá trị người kiểm sửa tô sáng.
+function reviewDiffText(value) {
+    if (value === null || value === undefined || value === '') return '(trống)';
+    return typeof value === 'string' ? value : JSON.stringify(value);
+}
+
+function renderReviewedValueDiffs(quality) {
+    document.querySelectorAll('#form-container .review-history-diff').forEach(node => node.remove());
+    const values = Array.isArray(quality?.reviewed_values) ? quality.reviewed_values : [];
+    values.forEach(item => {
+        if (!item || typeof item.field !== 'string') return;
+        const input = document.getElementById(item.field);
+        const group = input?.closest?.('.position-relative');
+        if (!group) return;
+        const line = document.createElement('div');
+        line.className = 'review-history-diff small mt-1';
+        const enteredLabel = document.createElement('span');
+        enteredLabel.textContent = 'Bạn nhập: ';
+        const entered = document.createElement('del');
+        entered.className = 'review-history-entered';
+        entered.textContent = reviewDiffText(item.entered);
+        const reviewedLabel = document.createElement('span');
+        reviewedLabel.textContent = ' → Người kiểm sửa: ';
+        const reviewed = document.createElement('mark');
+        reviewed.className = 'review-history-reviewed';
+        reviewed.textContent = reviewDiffText(item.reviewed);
+        line.appendChild(enteredLabel);
+        line.appendChild(entered);
+        line.appendChild(reviewedLabel);
+        line.appendChild(reviewed);
+        group.appendChild(line);
+    });
 }
 
 let currentEditingId = null;
