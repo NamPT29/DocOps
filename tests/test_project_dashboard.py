@@ -11,6 +11,7 @@ from server.models import (
     ArrangementImport,
     AssignedDocument,
     CaseStageState,
+    ProjectStageState,
     Project,
     ProjectCase,
     ProjectDocumentAsset,
@@ -67,8 +68,10 @@ def world(db):
     def state(case_row, stage_key, status):
         db.add(CaseStageState(project_id=project.id, case_id=case_row.id, stage_key=stage_key, status=status))
 
+    # Trạng thái Chuẩn hóa theo hộp cũ (trước XH8): không còn tính; dự án đang Chuẩn hóa (XH8, D5).
     state(c1, "normalization", "done"); state(c2, "normalization", "done")
     state(c3, "normalization", "in_progress")
+    db.add(ProjectStageState(project_id=project.id, stage_key="normalization", status="in_progress"))
 
     later_import = ArrangementImport(project_id=project.id, file_name="m2.xlsx", file_sha256="1" * 64)
     db.add(later_import)
@@ -144,13 +147,22 @@ def test_stages_follow_catalog_and_count_box_states(db, world):
     assert [stage["key"] for stage in stages] == ["data_entry", "entry_qc", "normalization"]
     normalization = stages[-1]
     assert (normalization["boxes_total"], normalization["boxes_done"], normalization["boxes_in_progress"],
-            normalization["boxes_rejected"], normalization["boxes_pending"], normalization["percent_done"]) == (4, 2, 1, 0, 1, 50.0)
+            normalization["boxes_rejected"], normalization["boxes_pending"], normalization["percent_done"]) == (4, 0, 4, 0, 0, 0.0)
+    # XH8: Chuẩn hóa xong cho cả dự án thì mọi hộp xong.
+    db.query(ProjectStageState).filter_by(project_id=project.id).one().status = "done"
+    db.commit()
+    normalization = build_dashboard(db, project.id, NOW)["stages"][-1]
+    assert (normalization["boxes_done"], normalization["percent_done"]) == (4, 100.0)
 
 
 def test_volume_done_per_stage_unit(db, world):
     project, _users = world
     stages = {stage["key"]: stage for stage in build_dashboard(db, project.id, NOW)["stages"]}
-    assert (stages["normalization"]["unit"], stages["normalization"]["volume_done"]) == ("hồ sơ", 5), "3 + 2 hồ sơ, bỏ hồ sơ đã bị bỏ"
+    assert (stages["normalization"]["unit"], stages["normalization"]["volume_done"]) == ("hồ sơ", 0), "dự án đang Chuẩn hóa"
+    db.query(ProjectStageState).filter_by(project_id=project.id).one().status = "done"
+    db.commit()
+    stages = {stage["key"]: stage for stage in build_dashboard(db, project.id, NOW)["stages"]}
+    assert stages["normalization"]["volume_done"] == 10, "3 + 2 + 5 hồ sơ, bỏ hồ sơ đã bị bỏ"
     assert (stages["data_entry"]["unit"], stages["data_entry"]["volume_done"]) == ("văn bản", 3)
     assert stages["entry_qc"]["volume_done"] == 2
 

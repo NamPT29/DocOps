@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { withTimeout } = require('./js_helpers');
 
 const root = path.resolve(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'frontend', 'js', 'project_workflow.js'), 'utf8');
@@ -26,21 +27,11 @@ assert.doesNotMatch(source, /backfilled_states/, 'Không còn thông báo backfi
 
 const sandbox = { projectManagementUsers: [], projectManagementProjects: [], console };
 vm.createContext(sandbox);
-vm.runInContext(`${source}\nthis.__api = { workflowCellActions, workflowEnabledKeys };`, sandbox);
-const { workflowCellActions } = sandbox.__api;
+vm.runInContext(source, sandbox);
 
-const work = { kind: 'work', derived: false };
-const qc = { kind: 'qc', derived: false };
-const derived = { kind: 'work', derived: true };
-const labels = (stage, cell) => Array.from(workflowCellActions({}, stage, cell), ([action]) => action);
-
-assert.deepEqual(labels(work, { status: 'pending', available: true }), ['start']);
-assert.deepEqual(labels(work, { status: 'pending', available: false }), [], 'Blocked stages offer no action.');
-assert.deepEqual(labels(work, { status: 'rejected', available: true }), ['start']);
-assert.deepEqual(labels(work, { status: 'in_progress', available: true }), ['complete']);
-assert.deepEqual(labels(qc, { status: 'in_progress', available: true }), ['complete'], 'Reject was removed in T8.');
-assert.deepEqual(labels(work, { status: 'done', available: true }), ['reopen']);
-assert.deepEqual(labels(derived, { status: 'pending', available: true }), [], 'Derived stages are never moved by hand.');
+// XH8 (D5): Chuẩn hóa, Bàn giao theo cả dự án, không còn nút theo từng hộp.
+assert.doesNotMatch(source, /workflowCellActions/, 'Bảng theo hộp không còn nút chuyển bước');
+assert.match(html, /id="workflowProjectStages"/, 'Tab Tổng quan có khung bước cả dự án');
 
 // Test workflowTransition 409 flow
 let fetches = [];
@@ -63,7 +54,7 @@ sandbox.refreshProjectWorkflow = async () => { refreshed = true; };
 sandbox.workflowApiBase = () => '/api';
 sandbox.encodeURIComponent = encodeURIComponent;
 
-vm.runInContext('this.__testTransition = async (caseId, stageKey, action) => await workflowTransition(caseId, stageKey, action);', sandbox);
+vm.runInContext('this.__testTransition = async (caseId, stageKey, action) => await workflowTransition(stageKey, action);', sandbox);
 
 (async () => {
     // 1. Lỗi 409 bất kỳ (kể cả mã cũ của Check scan) -> báo message, không hỏi lý do, không gửi lại.
@@ -116,6 +107,60 @@ vm.runInContext('this.__testTransition = async (caseId, stageKey, action) => awa
     assert.deepEqual(cells(entryRow), ['Nhập liệu', '2', '2', '0', '1'], 'Không còn số Trả lại (7) và Làm lại (5)');
     assert.deepEqual(cells(offRow), ['Chuẩn hóa', 'Không áp dụng']);
     assert.equal(offRow.children[1].colSpan, 4, 'Ô "Không áp dụng" phủ đúng 4 cột số');
+
+    // 5. XH8: khung bước cả dự án.
+    const els = {};
+    const mk = tag => {
+        const el = node(tag);
+        el.listeners = {};
+        el.classList = { add() {}, remove() {}, toggle() {} };
+        el.addEventListener = (type, fn) => { el.listeners[type] = fn; };
+        return el;
+    };
+    els.workflowProjectStages = mk('div');
+    sandbox.document = { getElementById: id => els[id] || null, createElement: mk };
+    sandbox.renderWorkflowProjectStages({ stages: [
+        { key: 'normalization', label: 'Chuẩn hóa', enabled: true, status: 'pending', actions: [],
+            blocked_code: 'entry_qc_not_finalized', blocked_message: 'Còn 2/5 bộ hồ sơ của dự án chưa chốt.' },
+        { key: 'handover', label: 'Bàn giao', enabled: false, status: 'pending', actions: [] },
+    ] });
+    const texts = el => el.children.map(child => child.textContent);
+    let [normRow, handRow] = els.workflowProjectStages.children;
+    assert.ok(texts(normRow).includes('Còn 2/5 bộ hồ sơ của dự án chưa chốt.'), 'Hiện lý do bị chặn');
+    assert.equal(normRow.children.filter(c => c.tagName === 'button').length, 0, 'Bị chặn: không có nút');
+    assert.deepEqual(texts(handRow), ['Bàn giao', 'Không áp dụng']);
+
+    sandbox.renderWorkflowProjectStages({ stages: [
+        { key: 'normalization', label: 'Chuẩn hóa', enabled: true, status: 'done', actions: ['reopen'] },
+        { key: 'handover', label: 'Bàn giao', enabled: true, status: 'in_progress', actions: ['complete'] },
+    ] });
+    [normRow, handRow] = els.workflowProjectStages.children;
+    const buttons = row => row.children.filter(c => c.tagName === 'button');
+    assert.deepEqual(buttons(normRow).map(b => b.textContent), ['Mở lại']);
+    assert.deepEqual(buttons(handRow).map(b => b.textContent), ['Hoàn tất']);
+    fetches = [];
+    sandbox._mockCode = null;
+    await buttons(handRow)[0].listeners.click();
+    await withTimeout(new Promise(resolve => setImmediate(resolve)), 1000, 'click');
+    assert.equal(fetches.length, 1);
+    assert.equal(fetches[0].url, '/api/stages/handover/transition', 'Gọi API bước cả dự án');
+    assert.deepEqual(JSON.parse(fetches[0].options.body), { action: 'complete', reason: null });
+
+    // 6. XH8: bảng theo hộp không có cột Chuẩn hóa, Bàn giao.
+    els.workflowCasesHead = mk('thead');
+    els.workflowCasesBody = mk('tbody');
+    vm.runInContext(`projectWorkflowConfig = { stages: [
+        { key: 'data_entry', label: 'Nhập liệu' }, { key: 'entry_qc', label: 'Check nhập' },
+        { key: 'normalization', label: 'Chuẩn hóa', project_level: true },
+        { key: 'handover', label: 'Bàn giao', project_level: true } ] };`, sandbox);
+    sandbox.renderWorkflowCases({
+        enabled_stages: ['data_entry', 'entry_qc', 'normalization', 'handover'],
+        items: [{ display_name: 'Hộp 1', case_key: 'h1', stages: {
+            data_entry: { status: 'done' }, entry_qc: { status: 'pending' },
+            normalization: { status: 'pending' }, handover: { status: 'pending' } } }],
+    });
+    assert.deepEqual(texts(els.workflowCasesHead.children[0]), ['Hồ sơ', 'Nhập liệu', 'Check nhập']);
+    assert.equal(els.workflowCasesBody.children[0].children.length, 3);
 
     console.log('Project workflow self-check passed.');
 })().catch(e => { console.error(e); process.exitCode = 1; });

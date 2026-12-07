@@ -121,17 +121,46 @@ function renderWorkflowOverview(overview) {
     });
 }
 
-function workflowCellActions(item, stage, cell) {
-    const actions = [];
-    if (stage.derived) return actions;
-    if ((cell.status === 'pending' || cell.status === 'rejected') && cell.available) {
-        actions.push(['start', 'Bắt đầu']);
-    } else if (cell.status === 'in_progress') {
-        actions.push(['complete', 'Hoàn tất']);
-    } else if (cell.status === 'done') {
-        actions.push(['reopen', 'Mở lại']);
-    }
-    return actions;
+// XH8 (D5): Chuẩn hóa, Bàn giao theo cả dự án: một dòng mỗi bước, nút theo thao tác máy chủ cho phép,
+// chưa bắt đầu được thì ghi lý do (vd. bộ hồ sơ chưa qua Check nhập).
+const WORKFLOW_ACTION_LABELS = { start: 'Bắt đầu', complete: 'Hoàn tất', reopen: 'Mở lại' };
+
+function renderWorkflowProjectStages(data) {
+    const container = document.getElementById('workflowProjectStages');
+    if (!container) return;
+    container.replaceChildren();
+    (data.stages || []).forEach(stage => {
+        const row = document.createElement('div');
+        row.className = 'd-flex flex-wrap align-items-center gap-2 mb-1';
+        const name = document.createElement('span');
+        name.className = 'fw-bold';
+        name.textContent = stage.label;
+        row.appendChild(name);
+        if (!stage.enabled) {
+            const off = document.createElement('span');
+            off.className = 'text-muted small';
+            off.textContent = 'Không áp dụng';
+            row.appendChild(off);
+            container.appendChild(row);
+            return;
+        }
+        row.appendChild(workflowStatusBadge(stage.status));
+        (stage.actions || []).forEach(action => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'btn btn-sm btn-outline-primary py-0';
+            button.textContent = WORKFLOW_ACTION_LABELS[action] || action;
+            button.addEventListener('click', () => workflowTransition(stage.key, action, stage.label));
+            row.appendChild(button);
+        });
+        if (stage.blocked_message) {
+            const reason = document.createElement('span');
+            reason.className = 'small text-danger';
+            reason.textContent = stage.blocked_message;
+            row.appendChild(reason);
+        }
+        container.appendChild(row);
+    });
 }
 
 function renderWorkflowCases(data) {
@@ -140,8 +169,9 @@ function renderWorkflowCases(data) {
     if (!head || !body) return;
     head.replaceChildren();
     body.replaceChildren();
-    const enabled = data.enabled_stages || [];
     const stagesByKey = new Map(projectWorkflowConfig.stages.map(stage => [stage.key, stage]));
+    // XH8: bảng theo hộp chỉ còn Nhập liệu, Check nhập (Chuẩn hóa, Bàn giao ở khung cả dự án, tab Tổng quan).
+    const enabled = (data.enabled_stages || []).filter(key => !stagesByKey.get(key)?.project_level);
     const headRow = document.createElement('tr');
     const caseHeader = document.createElement('th');
     caseHeader.textContent = 'Hồ sơ';
@@ -165,7 +195,6 @@ function renderWorkflowCases(data) {
         const nameCell = workflowTextCell(row, item.display_name, 'fw-bold');
         nameCell.title = item.case_key;
         enabled.forEach(key => {
-            const stage = stagesByKey.get(key);
             const cellData = item.stages[key];
             const td = document.createElement('td');
             td.appendChild(workflowStatusBadge(cellData.status));
@@ -175,14 +204,6 @@ function renderWorkflowCases(data) {
                 rework.textContent = `↺${cellData.rework_count}`;
                 td.appendChild(rework);
             }
-            workflowCellActions(item, stage, cellData).forEach(([action, label]) => {
-                const button = document.createElement('button');
-                button.type = 'button';
-                button.className = 'btn btn-sm btn-outline-secondary ms-1 py-0';
-                button.textContent = label;
-                button.addEventListener('click', () => workflowTransition(item.case_id, key, action, stage.label, item.display_name));
-                td.appendChild(button);
-            });
             row.appendChild(td);
         });
         body.appendChild(row);
@@ -190,17 +211,19 @@ function renderWorkflowCases(data) {
 }
 
 async function refreshProjectWorkflow() {
-    const [config, overview, cases, dossiers] = await Promise.all([
+    const [config, overview, cases, dossiers, projectStages] = await Promise.all([
         apiCall(workflowApiBase(), { cache: 'no-store' }),
         apiCall(`${workflowApiBase()}/overview`, { cache: 'no-store' }),
         apiCall(`${workflowApiBase()}/cases?page_size=200`, { cache: 'no-store' }),
         apiCall(`/api/projects/${projectWorkflowProjectId}/dossiers`, { cache: 'no-store' }),
+        apiCall(`${workflowApiBase()}/stages`, { cache: 'no-store' }),
     ]);
     if (!config || !overview || !cases) return false;
     projectWorkflowConfig = config.data;
     renderWorkflowConfig(config.data);
     renderWorkflowOverview(overview.data);
     renderWorkflowCases(cases.data);
+    if (projectStages && projectStages.data) renderWorkflowProjectStages(projectStages.data);
     if (dossiers && dossiers.data) {
         renderWorkflowDossiers(dossiers.data);
     }
@@ -432,7 +455,7 @@ async function saveProjectWorkflow() {
 
 const WORKFLOW_TRANSITION_DONE = {start: 'Đã bắt đầu', complete: 'Đã hoàn tất', reopen: 'Đã mở lại'};
 
-async function workflowTransition(caseId, stageKey, action, stageLabel, caseName) {
+async function workflowTransition(stageKey, action, stageLabel) {
     let reason = null;
     if (action === 'reopen') {
         reason = (window.prompt('Nhập lý do:') || '').trim();
@@ -441,7 +464,7 @@ async function workflowTransition(caseId, stageKey, action, stageLabel, caseName
     
     // Use authFetch to manually handle 409 errors
     const res = await authFetch(
-        `${workflowApiBase()}/cases/${Number(caseId)}/stages/${encodeURIComponent(stageKey)}/transition`,
+        `${workflowApiBase()}/stages/${encodeURIComponent(stageKey)}/transition`,
         {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
@@ -453,8 +476,9 @@ async function workflowTransition(caseId, stageKey, action, stageLabel, caseName
     const data = await res.json().catch(() => ({}));
     if (res.ok && data.status === 'ok') {
         await refreshProjectWorkflow();
-        if (typeof showSuccessToast === 'function') showSuccessToast(`${WORKFLOW_TRANSITION_DONE[action] || 'Đã cập nhật'} bước ${stageLabel || stageKey}`
-            + (caseName ? ` của hộp ${caseName}.` : '.'));
+        if (typeof showSuccessToast === 'function') {
+            showSuccessToast(`${WORKFLOW_TRANSITION_DONE[action] || 'Đã cập nhật'} bước ${stageLabel || stageKey} của dự án.`);
+        }
         return;
     }
     

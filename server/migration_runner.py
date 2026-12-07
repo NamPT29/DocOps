@@ -21,7 +21,7 @@ from migrations.schema_0001 import SCHEMA
 
 
 BASELINE_REVISION = "0001_current_schema"
-HEAD_REVISION = "0025_dossier_assignments"
+HEAD_REVISION = "0026_project_stage_states"
 _POSTGRES_MIGRATION_LOCK_ID = 761_004_001
 
 

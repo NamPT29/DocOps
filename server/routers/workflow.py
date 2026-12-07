@@ -129,6 +129,34 @@ def api_workflow_case_events(
     }
 
 
+@router.get("/stages")
+def api_workflow_project_stages(
+    project_id: int,
+    current_user: dict = Depends(get_admin_user),
+    db: Session = Depends(get_db),
+):
+    """XH8 (D5): Chuẩn hóa, Bàn giao theo cả dự án."""
+    return {"status": "ok", "data": workflow_service.get_project_stages(db, project_id=project_id)}
+
+
+@router.post("/stages/{stage_key}/transition")
+def api_workflow_project_transition(
+    project_id: int,
+    stage_key: str,
+    request: TransitionRequest,
+    current_user: dict = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """XH8 (D5): Admin bắt đầu / hoàn tất / mở lại Chuẩn hóa, Bàn giao của cả dự án."""
+    return {
+        "status": "ok",
+        "data": workflow_service.transition_project_stage(
+            db, project_id=project_id, stage_key=stage_key, action=request.action, actor=current_user,
+            reason=request.reason,
+        ),
+    }
+
+
 @router.post("/cases/{case_id}/stages/{stage_key}/transition")
 def api_workflow_transition(
     project_id: int,

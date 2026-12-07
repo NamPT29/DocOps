@@ -108,3 +108,62 @@ class CaseStageEvent(Base):
     created_at = Column(DateTime, nullable=False, default=get_utc_now, index=True)
 
     __table_args__ = (_TABLE_INFO,)
+
+
+PROJECT_STAGE_REVISION = "0026_project_stage_states"
+_PROJECT_STAGE_INFO = {"info": {"revision": PROJECT_STAGE_REVISION}}
+
+
+class ProjectStageState(Base):
+    """XH8 (D5): Chuẩn hóa / Bàn giao theo cả dự án; dòng vắng = ``pending``."""
+
+    __tablename__ = "project_stage_states"
+
+    id = Column(Integer, primary_key=True)
+    project_id = Column(
+        Integer,
+        ForeignKey("projects.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    stage_key = Column(String(32), nullable=False)
+    status = Column(String(16), nullable=False, default="pending")
+    assigned_user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    rework_count = Column(Integer, nullable=False, default=0)
+    started_at = Column(DateTime, nullable=True)
+    completed_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, nullable=False, default=get_utc_now)
+    updated_at = Column(DateTime, nullable=False, default=get_utc_now, onupdate=get_utc_now)
+
+    __table_args__ = (
+        UniqueConstraint("project_id", "stage_key", name="uq_project_stage_states_project_stage"),
+        CheckConstraint(
+            "status IN ('pending', 'in_progress', 'done', 'rejected')",
+            name="ck_project_stage_states_status",
+        ),
+        CheckConstraint("rework_count >= 0", name="ck_project_stage_states_rework"),
+        _PROJECT_STAGE_INFO,
+    )
+
+
+class ProjectStageEvent(Base):
+    """XH8: nhật ký chuyển bước Chuẩn hóa / Bàn giao của dự án (chỉ ghi thêm)."""
+
+    __tablename__ = "project_stage_events"
+
+    id = Column(Integer, primary_key=True)
+    project_id = Column(
+        Integer,
+        ForeignKey("projects.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    stage_key = Column(String(32), nullable=False)
+    action = Column(String(24), nullable=False)
+    from_status = Column(String(16), nullable=True)
+    to_status = Column(String(16), nullable=False)
+    actor_user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    reason = Column(String(500), nullable=True)
+    created_at = Column(DateTime, nullable=False, default=get_utc_now, index=True)
+
+    __table_args__ = (_PROJECT_STAGE_INFO,)

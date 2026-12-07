@@ -109,7 +109,7 @@ giữ mọi bộ từng nhận. Người dùng trả lời "1. A, 2. lỗi dữ 
 | XH6d | Gạch ngang giá trị sai, tô sáng giá trị đã sửa ở ô người kiểm sửa (D14) | |
 | XH7a | Nhập liệu, Check nhập bắt buộc ở mọi dự án (D15) | trước XH7 |
 | XH7 | Người kiểm tra: nút **Xin hồ sơ để kiểm** (Q7, D7) | cần XH5 |
-| XH8 | Chuẩn hóa và Bàn giao theo dự án (D5): bỏ cột theo hộp, chỉ chạy khi mọi bộ đã qua Check nhập | |
+| XH8 | Chuẩn hóa và Bàn giao theo dự án (D5): bỏ cột theo hộp, chỉ chạy khi mọi bộ đã qua Check nhập. Trạng thái cũ theo hộp tính sang dự án (migration 0026, người dùng chọn 07/12/2026) | đã làm |
 | XH9 | Dọn: dữ liệu demo + kịch bản demo, thống kê/xuất Excel (người nhập theo bộ), tài liệu thiết kế, HANDOVER | |
 
 Ước lượng: 12 lát code (thêm XH6b, XH6c, XH6d), mỗi lát một phiên làm việc. Sau khi cập nhật máy chủ thật, phân công theo hộp cũ không còn

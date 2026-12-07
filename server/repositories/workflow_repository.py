@@ -9,6 +9,8 @@ from server.models import (
     ProjectMember,
     ProjectReportUnit,
     ProjectStage,
+    ProjectStageEvent,
+    ProjectStageState,
     Submission,
     User,
 )
@@ -119,6 +121,33 @@ class WorkflowRepository:
 
     def flush(self):
         self.session.flush()
+
+    # -- XH8: Chuẩn hóa, Bàn giao theo cả dự án ------------------------------------------------------------
+    def lock_project(self, project_id):
+        return self.session.query(Project).filter(Project.id == project_id).with_for_update().first()
+
+    def project_states(self, project_id) -> dict:
+        return {
+            row.stage_key: row
+            for row in self.session.query(ProjectStageState).filter(ProjectStageState.project_id == project_id).all()
+        }
+
+    def add_project_state(self, row):
+        self.session.add(row)
+        return row
+
+    def add_project_event(self, row):
+        self.session.add(row)
+        return row
+
+    def project_events(self, project_id, *, limit=50):
+        return (
+            self.session.query(ProjectStageEvent)
+            .filter(ProjectStageEvent.project_id == project_id)
+            .order_by(ProjectStageEvent.id.desc())
+            .limit(limit)
+            .all()
+        )
 
     # -- derived data-entry progress ---------------------------------------------
     def entry_progress_by_case(self, project_id, case_id=None):

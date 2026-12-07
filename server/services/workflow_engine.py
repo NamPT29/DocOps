@@ -57,6 +57,8 @@ STAGES_BY_KEY = {stage.key: stage for stage in STAGE_CATALOG}
 # XH7a (người dùng chọn 07/12/2026): mọi dự án bắt buộc có Nhập liệu và Check nhập liệu (luôn bật, không tắt được);
 # Chuẩn hóa, Bàn giao vẫn bật/tắt theo cấu hình. Dự án chưa cấu hình cũng coi như đã bật hai bước này.
 MANDATORY_STAGE_KEYS = ("data_entry", "entry_qc")
+# XH8 (D5): Chuẩn hóa, Bàn giao làm theo cả dự án (một trạng thái mỗi dự án), không theo từng hộp.
+PROJECT_STAGE_KEYS = ("normalization", "handover")
 STAGE_KEYS = tuple(stage.key for stage in STAGE_CATALOG)
 
 

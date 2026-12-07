@@ -94,35 +94,46 @@ def _labels(items, limit=3):
     return ", ".join(names) + ("…" if len(items) > limit else "")
 
 
-def check_entry_qc_gate(db, project_id, case_id):
-    """Hộp qua cổng Check nhập khi mọi bộ hồ sơ của hộp đã qua (đạt, hoặc không đạt đã được người nhập xác nhận)."""
-    dossiers = [
-        dossier for (dossier_case_id, _folder), dossier in
-        project_dossiers(DossierAssignmentRepository(db).active_assets(project_id)).items()
-        if dossier_case_id == case_id
-    ]
+def _entry_qc_gate(dossiers, results, scope, empty_message):
+    """Mọi bộ hồ sơ đã qua Check nhập (đạt, hoặc không đạt đã được người nhập xác nhận); scope: "của hộp" / "của dự án"."""
     if not dossiers:
-        return {"blocked": True, "code": "entry_qc_not_finalized",
-                "message": "Hộp chưa có bộ hồ sơ nào (chưa có PDF) để Check nhập liệu."}
-    results = EntryQcRepository(db).dossier_results(project_id)
-    pending = [d for d in dossiers if (case_id, d["folder_key"]) not in results]
+        return {"blocked": True, "code": "entry_qc_not_finalized", "message": empty_message}
+    pending = [d for d in dossiers if (d["case_id"], d["folder_key"]) not in results]
     if pending:
-        message = (f"Còn {len(pending)}/{len(dossiers)} bộ hồ sơ của hộp chưa chốt Check nhập liệu: "
+        message = (f"Còn {len(pending)}/{len(dossiers)} bộ hồ sơ {scope} chưa chốt Check nhập liệu: "
                    f"{_labels(pending)}.")
         cover_only = [d for d in pending if is_cover_only(d)]
         if cover_only:  # D12: bộ chỉ có bìa là bộ chưa xong, ghi rõ là lỗi dữ liệu
             message += (f" Trong đó {len(cover_only)} bộ chỉ có file bìa, chưa có PDF văn bản (lỗi dữ liệu: tải bổ "
                         f"sung hoặc xóa bìa): {_labels(cover_only)}.")
         return {"blocked": True, "code": "entry_qc_not_finalized", "message": message}
-    failed = [d for d in dossiers if not result_cleared(results[(case_id, d["folder_key"])])]
+    failed = [d for d in dossiers if not result_cleared(results[(d["case_id"], d["folder_key"])])]
     if failed:
-        row = results[(case_id, failed[0]["folder_key"])]
+        row = results[(failed[0]["case_id"], failed[0]["folder_key"])]
         return {"blocked": True, "code": "entry_qc_failed",
                 "message": f"{len(failed)} bộ hồ sơ không đạt ngưỡng lỗi, chờ người nhập xác nhận đã xem: "
                            f"{failed[0]['label']} {float(row.rate_percent)}% (cần dưới "
                            f"{float(row.threshold_percent)}%)"
                            + (f", {_labels(failed[1:])}" if len(failed) > 1 else "") + "."}
     return {"blocked": False, "code": None, "message": None}
+
+
+def check_entry_qc_gate(db, project_id, case_id):
+    """Hộp qua Check nhập khi mọi bộ hồ sơ của hộp đã qua (dùng để xem theo hộp; cổng Chuẩn hóa tính theo dự án, XH8)."""
+    dossiers = [
+        dossier for (dossier_case_id, _folder), dossier in
+        project_dossiers(DossierAssignmentRepository(db).active_assets(project_id)).items()
+        if dossier_case_id == case_id
+    ]
+    return _entry_qc_gate(dossiers, EntryQcRepository(db).dossier_results(project_id), "của hộp",
+                          "Hộp chưa có bộ hồ sơ nào (chưa có PDF) để Check nhập liệu.")
+
+
+def check_project_entry_qc_gate(db, project_id):
+    """XH8 (D5): Chuẩn hóa chạy được khi mọi bộ hồ sơ của dự án đã qua Check nhập (bộ chỉ có bìa là bộ chưa xong, D12)."""
+    dossiers = list(project_dossiers(DossierAssignmentRepository(db).active_assets(project_id)).values())
+    return _entry_qc_gate(dossiers, EntryQcRepository(db).dossier_results(project_id), "của dự án",
+                          "Dự án chưa có bộ hồ sơ nào (chưa có PDF) để Check nhập liệu.")
 
 
 def _dossier_or_404(repository, project_id, case_id, folder_key):

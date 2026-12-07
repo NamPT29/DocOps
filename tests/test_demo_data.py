@@ -40,10 +40,11 @@ def test_seed_builds_core_and_locked_handover_projects(tmp_path):
             (project_id, f"%{box:03d}")).fetchall()
         return row[0]
 
-    def stage(project_id, box, key):
+    def stage(project_id, key):
+        # XH8 (D5): Chuẩn hóa, Bàn giao theo cả dự án.
         row = db.execute(
-            "select status from case_stage_states where case_id = ? and stage_key = ?",
-            (case_id(project_id, box), key),
+            "select status from project_stage_states where project_id = ? and stage_key = ?",
+            (project_id, key),
         ).fetchone()
         return row[0] if row else "pending"
 
@@ -73,7 +74,7 @@ def test_seed_builds_core_and_locked_handover_projects(tmp_path):
     ]
 
     # Dự án bàn giao: đi hết các bước, đã đóng gói có mã băm và đã khóa.
-    assert stage(handover_id, 1, "handover") == "done"
+    assert stage(handover_id, "normalization") == "done" and stage(handover_id, "handover") == "done"
     assert db.execute("select handover_locked_at from projects where id = ?", (handover_id,)).fetchone()[0]
     manifest, = (root / "ban_giao").rglob("SHA256SUMS.txt")
     assert len(manifest.read_text(encoding="utf-8").splitlines()) == 2

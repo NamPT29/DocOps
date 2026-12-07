@@ -887,6 +887,8 @@ from server.models_workflow import (  # noqa: E402,F401
     CaseStageEvent,
     CaseStageState,
     ProjectStage,
+    ProjectStageEvent,
+    ProjectStageState,
 )
 
 from server.models_entry_qc import (  # noqa: E402,F401

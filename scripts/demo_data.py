@@ -424,9 +424,10 @@ def seed(root: Path, password: str) -> dict:
                 assign_dossier(db, project_id=project.id, case_id=dossier["case_id"],
                                folder_key=dossier["folder_key"], role=role, user_id=user.id, actor_user_id=admin.id)
 
-    def move(project, case, stage, action, who="admin"):
-        workflow.transition_case_stage(db, project_id=project.id, case_id=case.id,
-                                       stage_key=stage, action=action, actor=actor[who])
+    def move(project, stage, action, who="admin"):
+        # XH8 (D5): Chuẩn hóa, Bàn giao làm theo cả dự án.
+        workflow.transition_project_stage(db, project_id=project.id, stage_key=stage, action=action,
+                                          actor=actor[who])
 
     def upload_pdfs(project, year, box, dossiers):
         files = {path: document_pdf(document) for path, _content, document in box_documents(year, {box: dossiers})}
@@ -449,7 +450,7 @@ def seed(root: Path, password: str) -> dict:
     # Dự án 2: một hộp đi hết 4 bước, đã đóng gói và khóa bàn giao.
     done = new_project("DEMO – Đã bàn giao", "DEMO_BANGIAO")
     upload_pdfs(done, HANDOVER_YEAR, 1, HANDOVER_BOXES[1])
-    done_case = import_catalog(done, HANDOVER_BOXES, HANDOVER_YEAR)[1]
+    import_catalog(done, HANDOVER_BOXES, HANDOVER_YEAR)
     assign_all_dossiers(done)
     # Nhập đúng theo đáp án (theo nhãn ô của biểu mẫu) để metadata và biên bản bàn giao có nội dung như thật.
     schema = json.loads(done.form_schema_json_snapshot or "[]")
@@ -475,8 +476,8 @@ def seed(root: Path, password: str) -> dict:
         qc.finalize_dossier_entry_qc(db, project_id=done.id, case_id=dossier["case_id"],
                                      folder_key=dossier["folder_key"], actor=actor["nvb"])
     for stage in ("normalization", "handover"):
-        move(done, done_case, stage, "start")
-        move(done, done_case, stage, "complete")
+        move(done, stage, "start")
+        move(done, stage, "complete")
     package.start_package(db, project_id=done.id, current_user=actor["admin"],
                           session_factory=factory, runner=package.run_package)
     lock_project(db, project_id=done.id, note="Đã bàn giao (demo)", actor=actor["admin"])

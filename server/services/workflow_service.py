@@ -6,11 +6,13 @@ from server.models import (
     CaseStageEvent,
     CaseStageState,
     ProjectStage,
+    ProjectStageEvent,
+    ProjectStageState,
 )
 from server.repositories.workflow_repository import WorkflowRepository
 from server.services import account_policy_service as account_policy
 from server.services import workflow_engine as engine
-from server.services.entry_qc_service import check_entry_qc_gate, list_reviewer_dossiers
+from server.services.entry_qc_service import check_project_entry_qc_gate, list_reviewer_dossiers
 
 _CLIENT_ERROR_CODES = {"unknown_stage", "unknown_action", "reason_required"}
 
@@ -90,6 +92,7 @@ def get_workflow_config(db, *, project_id):
             "allowed_roles": list(stage.allowed_roles),
             "enabled": stage.key in engine.MANDATORY_STAGE_KEYS or bool(row and row.is_enabled),
             "mandatory": stage.key in engine.MANDATORY_STAGE_KEYS,
+            "project_level": stage.key in engine.PROJECT_STAGE_KEYS,
             "member_user_ids": member_ids,
             "members_from_project": stage.member_role is not None,
         })
@@ -149,7 +152,14 @@ def _status_matrix(repository, project_id, enabled, cases):
     """``{case_id: {stage_key: {status, assigned_user_id, rework_count}}}``."""
     stored = {}
     for state in repository.states_for_project(project_id):
+        if state.stage_key in engine.PROJECT_STAGE_KEYS:
+            continue  # XH8: trạng thái theo hộp cũ không dùng nữa (giữ để xem lại)
         stored.setdefault(state.case_id, {})[state.stage_key] = state
+    # XH8 (D5): Chuẩn hóa, Bàn giao theo cả dự án: mọi hộp mang trạng thái của dự án.
+    project_states = repository.project_states(project_id)
+    for case in cases:
+        for key, state in project_states.items():
+            stored.setdefault(case.id, {})[key] = state
     derived_keys = [key for key in enabled if engine.STAGES_BY_KEY[key].derived]
     progress = repository.entry_progress_by_case(project_id) if derived_keys else {}
 
@@ -358,11 +368,8 @@ def transition_case_stage(db, *, project_id, case_id, stage_key, action, actor, 
     try:
         _stage(stage_key)
         _require_admin(actor)
-
-        if action == engine.START and engine.previous_enabled(stage_key, enabled) == "entry_qc":
-            gate = check_entry_qc_gate(db, project_id, case_id)
-            if gate["blocked"]:
-                raise HTTPException(status_code=409, detail={"code": gate["code"], "message": gate["message"]})
+        if stage_key in engine.PROJECT_STAGE_KEYS:
+            raise HTTPException(status_code=409, detail={"code": "project_level_stage", "message": PROJECT_LEVEL_MESSAGE})
 
         # Lock the rows we may change so two actors cannot race on one case.
         for key in enabled:
@@ -417,6 +424,132 @@ def transition_case_stage(db, *, project_id, case_id, stage_key, action, actor, 
         "action": action,
         "statuses": {key: value for key, value in changes.items()},
     }
+
+
+# --------------------------------------------------------------------------- XH8: bước theo cả dự án
+PROJECT_LEVEL_MESSAGE = ("Chuẩn hóa, Bàn giao làm theo cả dự án: dùng khung \u201cChuẩn hóa, Bàn giao (cả dự án)\u201d "
+                         "ở tab Tổng quan của hộp thoại Quy trình.")
+
+
+def _iso_utc(value):
+    return value.replace(tzinfo=timezone.utc).isoformat() if value else None
+
+
+def _project_statuses(db, project_id, enabled, states):
+    """Trạng thái từng bước đang bật của dự án; Check nhập = Xong khi cổng dự án qua (D5), trả kèm cổng."""
+    gate = check_project_entry_qc_gate(db, project_id)
+    statuses = {}
+    for key in enabled:
+        if key in engine.PROJECT_STAGE_KEYS:
+            state = states.get(key)
+            statuses[key] = state.status if state else engine.PENDING
+        else:
+            statuses[key] = engine.DONE if not gate["blocked"] else engine.IN_PROGRESS
+    return statuses, gate
+
+
+def get_project_stages(db, *, project_id):
+    """Khung "Chuẩn hóa, Bàn giao (cả dự án)": trạng thái, thao tác làm được và lý do chưa bắt đầu được."""
+    repository = WorkflowRepository(db)
+    _project_or_404(repository, project_id)
+    enabled = engine.ordered_enabled(_enabled_keys(repository, project_id))
+    states = repository.project_states(project_id)
+    statuses, gate = _project_statuses(db, project_id, enabled, states)
+    items = []
+    for key in engine.PROJECT_STAGE_KEYS:
+        stage = engine.STAGES_BY_KEY[key]
+        state = states.get(key)
+        item = {
+            "key": key, "label": stage.label, "enabled": key in enabled,
+            "status": statuses.get(key, engine.PENDING),
+            "started_at": _iso_utc(state.started_at) if state else None,
+            "completed_at": _iso_utc(state.completed_at) if state else None,
+            "rework_count": state.rework_count if state else 0,
+            "actions": [], "blocked_code": None, "blocked_message": None,
+        }
+        if key in enabled:
+            status = item["status"]
+            if status in (engine.PENDING, engine.REJECTED):
+                previous = engine.previous_enabled(key, enabled)
+                if previous == "entry_qc" and gate["blocked"]:
+                    item["blocked_code"], item["blocked_message"] = gate["code"], gate["message"]
+                elif not engine.is_available(key, statuses, enabled):
+                    label = engine.STAGES_BY_KEY[previous].label if previous else ""
+                    item["blocked_code"], item["blocked_message"] = "stage_blocked", f"Bước {label} chưa hoàn tất."
+                else:
+                    item["actions"] = [engine.START]
+            elif status == engine.IN_PROGRESS:
+                item["actions"] = [engine.COMPLETE]
+            elif status == engine.DONE and not engine.later_started(key, statuses, enabled):
+                item["actions"] = [engine.REOPEN]
+        items.append(item)
+    return {
+        "project_id": project_id,
+        "stages": items,
+        "events": [
+            {"stage_key": event.stage_key, "action": event.action, "from_status": event.from_status,
+             "to_status": event.to_status, "actor_user_id": event.actor_user_id, "reason": event.reason,
+             "created_at": _iso_utc(event.created_at)}
+            for event in repository.project_events(project_id, limit=20)
+        ],
+    }
+
+
+def transition_project_stage(db, *, project_id, stage_key, action, actor, reason=None):
+    """XH8 (D5): Admin bắt đầu / hoàn tất / mở lại Chuẩn hóa, Bàn giao của cả dự án.
+
+    Bắt đầu Chuẩn hóa: mọi bộ hồ sơ của dự án đã qua Check nhập (đạt, hoặc không đạt đã xác nhận); Bàn giao: Chuẩn hóa xong.
+    """
+    repository = WorkflowRepository(db)
+    try:
+        _stage(stage_key)
+        _require_admin(actor)
+        if stage_key not in engine.PROJECT_STAGE_KEYS:
+            raise engine.WorkflowError(
+                "stage_derived", f"Bước '{engine.STAGES_BY_KEY[stage_key].label}' được tính từ dữ liệu nhập liệu, "
+                                 "không chuyển thủ công")
+        if repository.lock_project(project_id) is None:  # hai Admin bấm cùng lúc không chuyển hai lần
+            raise HTTPException(status_code=404, detail="Không tìm thấy dự án")
+        enabled = engine.ordered_enabled(_enabled_keys(repository, project_id))
+        states = repository.project_states(project_id)
+        statuses, gate = _project_statuses(db, project_id, enabled, states)
+        if (action == engine.START and stage_key in enabled
+                and engine.previous_enabled(stage_key, enabled) == "entry_qc" and gate["blocked"]):
+            raise HTTPException(status_code=409, detail={"code": gate["code"], "message": gate["message"]})
+        changes = engine.apply_action(stage_key, action, statuses, enabled, reason=reason)
+        now = get_utc_now()
+        for key, new_status in changes.items():
+            state = states.get(key)
+            old_status = state.status if state else engine.PENDING
+            if state is None:
+                state = repository.add_project_state(ProjectStageState(
+                    project_id=project_id, stage_key=key, status=old_status, rework_count=0))
+                states[key] = state
+            state.status = new_status
+            if new_status == engine.IN_PROGRESS:
+                state.started_at = state.started_at or now
+                state.completed_at = None
+                if key == stage_key and action == engine.START and state.assigned_user_id is None:
+                    state.assigned_user_id = actor["id"]
+            elif new_status == engine.DONE:
+                state.completed_at = now
+            repository.add_project_event(ProjectStageEvent(
+                project_id=project_id,
+                stage_key=key,
+                action=action,
+                from_status=old_status,
+                to_status=new_status,
+                actor_user_id=actor["id"],
+                reason=(str(reason).strip()[:500] if reason else None),
+            ))
+        db.commit()
+    except engine.WorkflowError as error:
+        db.rollback()
+        raise _http_error(error)
+    except Exception:
+        db.rollback()
+        raise
+    return {"project_id": project_id, "stage_key": stage_key, "action": action, "statuses": dict(changes)}
 
 
 def list_my_work(db, *, project_id, user):

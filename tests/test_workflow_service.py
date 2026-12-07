@@ -9,13 +9,13 @@ from sqlalchemy import create_engine, inspect
 from server.database import Base, get_db, get_utc_now
 from server.models import (
     AssignedDocument,
-    CaseStageState,
     Project,
     ProjectCase,
     ProjectDocumentAsset,
     ProjectMember,
     ProjectReportUnit,
     ProjectStage,
+    ProjectStageState,
     Submission,
     Template,
     User,
@@ -96,8 +96,9 @@ def _configure(world, enabled=None, user=None):
 
 
 def _transition(world, user, case, stage, action, reason=None):
+    # XH8 (D5): Chuẩn hóa, Bàn giao theo cả dự án; ``case`` giữ cho chữ ký cũ, không dùng.
     return world["client"].post(
-        f"/api/projects/{world['project'].id}/workflow/cases/{case.id}/stages/{stage}/transition",
+        f"/api/projects/{world['project'].id}/workflow/stages/{stage}/transition",
         json={"action": action, "reason": reason},
         headers=world["headers"](user),
     )
@@ -165,13 +166,12 @@ def test_config_ignores_legacy_members_field(world):
 
 @pytest.fixture()
 def entry_cleared(monkeypatch):
-    """XH7a: Nhập liệu, Check nhập luôn bật; các test chuyển bước thủ công giả lập hộp đã qua hai bước đó
-    (cổng Check nhập theo bộ kiểm riêng ở tests/test_dossier_entry_qc.py)."""
+    """XH7a: Nhập liệu, Check nhập luôn bật; các test chuyển bước thủ công giả lập dự án đã qua hai bước đó
+    (cổng Check nhập theo bộ của dự án kiểm riêng ở tests/test_project_stages.py)."""
     from server.services import workflow_service as service
 
-    monkeypatch.setattr(service, "check_entry_qc_gate", lambda *_args: {"blocked": False, "code": None, "message": None})
-    monkeypatch.setattr(service.engine, "derive_entry_statuses",
-                        lambda *_args, **_kwargs: {"data_entry": "done", "entry_qc": "done"})
+    monkeypatch.setattr(service, "check_project_entry_qc_gate",
+                        lambda *_args: {"blocked": False, "code": None, "message": None})
 
 
 def test_manual_stages_cycle_is_admin_only_and_audited(world, entry_cleared):
@@ -199,10 +199,13 @@ def test_manual_stages_cycle_is_admin_only_and_audited(world, entry_cleared):
     assert downstream.status_code == 409
     assert downstream.json()["detail"]["code"] == "downstream_started"
 
+    # XH8: nhật ký bước theo dự án (GET /workflow/stages, chỉ Admin).
+    assert world["client"].get(f"/api/projects/{world['project'].id}/workflow/stages",
+                               headers=world["headers"](staff)).status_code == 403
     events = world["client"].get(
-        f"/api/projects/{world['project'].id}/workflow/cases/{c1.id}/events",
+        f"/api/projects/{world['project'].id}/workflow/stages",
         headers=world["headers"](admin),
-    ).json()["data"]
+    ).json()["data"]["events"]
     assert [(e["stage_key"], e["action"]) for e in reversed(events)] == [
         ("normalization", "start"), ("normalization", "complete"), ("handover", "start"),
     ]
@@ -217,7 +220,8 @@ def test_admin_start_sets_assignee_and_reopen_keeps_it(world, entry_cleared):
     assert _transition(world, admin, c1, "normalization", "start").status_code == 200
     assert _transition(world, admin, c1, "normalization", "complete").status_code == 200
     assert _transition(world, admin, c1, "normalization", "reopen", "sửa mã").status_code == 200
-    state = world["db"].query(CaseStageState).filter_by(case_id=c1.id, stage_key="normalization").one()
+    state = world["db"].query(ProjectStageState).filter_by(
+        project_id=world["project"].id, stage_key="normalization").one()
     world["db"].refresh(state)
     assert state.status == "in_progress"
     assert state.assigned_user_id == admin.id

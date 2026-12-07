@@ -121,20 +121,21 @@ const lastToast = () => toasts[toasts.length - 1];
 
     // (3) Chuyển trạng thái bước
     fetchReply = reply(200, { status: 'ok' });
-    await run(ctx.workflowTransition(9, 'normalization', 'complete', 'Chuẩn hóa', '2020 / Hộp 001'), 'Hoàn tất bước');
-    assert.equal(lastToast(), 'Đã hoàn tất bước Chuẩn hóa của hộp 2020 / Hộp 001.');
-    await run(ctx.workflowTransition(9, 'handover', 'start', 'Bàn giao', ''), 'Bắt đầu bước');
-    assert.equal(lastToast(), 'Đã bắt đầu bước Bàn giao.');
+    // XH8: Chuẩn hóa, Bàn giao theo cả dự án (không còn hộp).
+    await run(ctx.workflowTransition('normalization', 'complete', 'Chuẩn hóa'), 'Hoàn tất bước');
+    assert.equal(lastToast(), 'Đã hoàn tất bước Chuẩn hóa của dự án.');
+    await run(ctx.workflowTransition('handover', 'start', 'Bàn giao'), 'Bắt đầu bước');
+    assert.equal(lastToast(), 'Đã bắt đầu bước Bàn giao của dự án.');
     promptAnswer = 'Sai tên file';
-    await run(ctx.workflowTransition(9, 'normalization', 'reopen', 'Chuẩn hóa', '2020 / Hộp 001'), 'Mở lại bước');
-    assert.equal(lastToast(), 'Đã mở lại bước Chuẩn hóa của hộp 2020 / Hộp 001.');
+    await run(ctx.workflowTransition('normalization', 'reopen', 'Chuẩn hóa'), 'Mở lại bước');
+    assert.equal(lastToast(), 'Đã mở lại bước Chuẩn hóa của dự án.');
     const beforeErrors = toasts.length;
     fetchReply = reply(409, { status: 'error', detail: { code: 'x', message: 'Bước trước chưa xong.' } });
-    await run(ctx.workflowTransition(9, 'handover', 'complete', 'Bàn giao', '2020 / Hộp 001'), 'Chuyển bước lỗi');
+    await run(ctx.workflowTransition('handover', 'complete', 'Bàn giao'), 'Chuyển bước lỗi');
     assert.equal(toasts.length, beforeErrors, 'Chuyển bước lỗi: không báo thành công');
     assert.ok(alerts.length >= 1, 'Lỗi vẫn báo như cũ');
     promptAnswer = '';
-    await run(ctx.workflowTransition(9, 'normalization', 'reopen', 'Chuẩn hóa', ''), 'Mở lại không lý do');
+    await run(ctx.workflowTransition('normalization', 'reopen', 'Chuẩn hóa'), 'Mở lại không lý do');
     assert.equal(toasts.length, beforeErrors, 'Bỏ nhập lý do: không gọi, không báo');
 
     // (5) Đổi trạng thái dự án

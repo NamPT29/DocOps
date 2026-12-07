@@ -302,15 +302,16 @@ def test_box_gate_needs_every_dossier_cleared(db, w):
 
 
 def test_normalization_transition_uses_dossier_gate(db, w):
+    """XH8 (D5): Chuẩn hóa theo cả dự án: cổng Check nhập theo bộ của mọi hộp (chi tiết: tests/test_project_stages.py)."""
     actor = _actor(w["admin"])
-    _submit(db, w, "d", total=10, errors=0)  # nhập, duyệt xong hộp 4: chỉ còn cổng Check nhập chặn
-    error = _error(lambda: workflow_service.transition_case_stage(
-        db, project_id=w["project"].id, case_id=w["box4"].id, stage_key="normalization", action="start", actor=actor))
+    error = _error(lambda: workflow_service.transition_project_stage(
+        db, project_id=w["project"].id, stage_key="normalization", action="start", actor=actor))
     assert error.status_code == 409 and error.detail["code"] == "entry_qc_not_finalized"
-    db.add(_result(w, BOX4, passed=True, box="box4"))
+    for key, box in ((D07, "box3"), (D08, "box3"), (BOX4, "box4")):
+        db.add(_result(w, key, passed=True, box=box))
     db.commit()
-    result = workflow_service.transition_case_stage(
-        db, project_id=w["project"].id, case_id=w["box4"].id, stage_key="normalization", action="start", actor=actor)
+    result = workflow_service.transition_project_stage(
+        db, project_id=w["project"].id, stage_key="normalization", action="start", actor=actor)
     assert result["statuses"]["normalization"] == "in_progress"
 
 

@@ -111,14 +111,14 @@ Chỉ đọc, không sửa gì, không in mật khẩu. Dòng cuối phải là 
 Hai cách, chọn một:
 
 - **Tự động:** khởi động ở bước 5; cửa sổ host in dòng
-  `Database migration: <cũ> -> 0025_dossier_assignments` (hoặc revision mới nhất của bản bàn giao).
+  `Database migration: <cũ> -> 0026_project_stage_states` (hoặc revision mới nhất của bản bàn giao).
 - **Chạy riêng để xem kết quả trước:** `python scripts/migrate_database.py`. In ra
   `Database upgraded: <cũ> -> <mới>`.
 
 Nếu thấy `KHÔNG THỂ MIGRATE DATABASE` thì dừng, không thử lại nhiều lần, chuyển sang bước 7.
 
 Kiểm sau khi nâng: chạy lại `python scripts/preflight.py`, dòng `Migration` phải là `[ĐẠT]`.
-Hoặc trong psql: `select version_num from alembic_version` phải là `0025_dossier_assignments`;
+Hoặc trong psql: `select version_num from alembic_version` phải là `0026_project_stage_states`;
 `\dt` phải thấy `case_entry_qc_results` và KHÔNG còn `case_scan_packages`, `case_scan_files`,
 `case_paper_handoffs` (0021 đã xóa); `\d project_policies` không còn cột `export_profile` (0022);
 `select count(*) from project_cases where case_key like '::muc-luc/%'` chỉ còn hộp đã có PDF (0023), thường là 0;
@@ -126,6 +126,9 @@ Hoặc trong psql: `select version_num from alembic_version` phải là `0025_do
 `\dt` có `dossier_assignments`, `dossier_entry_qc_results` (0025, rỗng: không chuyển phân công theo hộp cũ sang)
 và `\d project_assignment_history` có cột `folder_key` (trống ở các dòng cũ). 0025 chỉ thêm bảng/cột, không xóa
 hay sửa dữ liệu; hạ về 0024 thì mất dữ liệu trong hai bảng và cột này.
+`\dt` có `project_stage_states`, `project_stage_events` (0026): Chuẩn hóa / Bàn giao theo cả dự án, tính từ trạng thái
+các hộp cũ (mọi hộp Xong -> Xong; có hộp đang làm / xong -> Đang làm; còn lại Chờ). Dòng cũ trong `case_stage_states` giữ nguyên;
+hạ về 0025 thì mất hai bảng mới (trạng thái theo hộp cũ vẫn còn).
 
 ## 5. Khởi động
 
@@ -167,6 +170,11 @@ khôi phục cả CSDL lẫn mã.
 6. Ghi lại lỗi gặp phải (ảnh chụp cửa sổ host, thời điểm) gửi người phụ trách kỹ thuật.
 
 ## Đã kiểm trên PostgreSQL thật
+
+07/12/2026, PostgreSQL 16 (sandbox), mã lát XH8 (head `0026_project_stage_states`), dữ liệu giả lập: CSDL ở `0025` có
+4 dự án và trạng thái Chuẩn hóa / Bàn giao theo hộp; nâng lên `0026`: dự án mọi hộp xong -> Xong, dự án một hộp xong -> Đang làm,
+chỉ có dòng Chờ -> không ghi; 5 dòng theo hộp giữ nguyên; model khớp CSDL (0 khác biệt bảng/cột); trùng bước, trạng thái sai bị chặn;
+xóa dự án xóa theo trạng thái; hạ về `0025` rồi nâng lại thành công.
 
 07/12/2026, PostgreSQL 16.15 (sandbox), mã lát XH1 (head `0025_dossier_assignments`), dữ liệu giả lập:
 - CSDL trống: `scripts/migrate_database.py` lên `0025`; mọi bảng/cột trong model khớp CSDL (0 khác biệt);
