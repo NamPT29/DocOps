@@ -1,126 +1,366 @@
-"""Bộ hồ sơ và phân công theo bộ hồ sơ (kế hoạch docs/plans/2026-12-07-giao-viec-theo-bo-ho-so.md).
+"""Giao việc theo bộ hồ sơ (kế hoạch docs/plans/2026-12-07-giao-viec-theo-bo-ho-so.md).
 
-Bộ hồ sơ (D1) = thư mục ngay dưới thư mục hộp chứa PDF; khóa ``folder_key`` = đường dẫn thư mục đó trong dự án
-(``2020/003/0007``). PDF nằm thẳng trong thư mục hộp thì cả hộp là một bộ (``folder_key`` = khóa hộp).
-
-Từ XH2, đồng bộ văn bản lấy người nhập / người kiểm của mỗi PDF từ ``dossier_assignments`` theo bộ chứa PDF;
-cột ``project_cases.assigned_input_user_id`` / ``assigned_reviewer_user_id`` không còn quyết định quyền.
-
-CẦU NỐI TẠM (người dùng chọn 07/12/2026, bỏ ở XH3 khi có giao từng bộ): "Giao hộp = giao mọi bộ". Mọi chỗ còn
-giao / thu hồi / chuyển giao theo hộp gọi ``apply_box_assignment`` để ghi người đó vào mọi bộ của hộp. Hộp được
-giao trước XH2 (chưa có dòng nào theo bộ) không được mang sang (D8): bộ của hộp đó "chưa giao" tới khi giao lại.
+Ai nhập / ai kiểm một PDF lấy theo ``dossier_assignments`` của bộ hồ sơ chứa PDF (XH2); đồng bộ văn bản
+(``sync_project_assets_to_documents``) ghi kết quả vào văn bản của PDF. Từ XH3 Admin giao / thu hồi / chuyển giao
+từng bộ, cho cả người nhập lẫn người kiểm (người dùng chọn 07/12/2026); không còn tự chia (D6). Mỗi bộ có hạn riêng
+tính từ lúc nhận, cùng số ngày "Hạn giao" của dự án, áp cho cả người kiểm (người dùng chọn 07/12/2026).
 """
 
-import unicodedata
+from datetime import timedelta, timezone
+
+from fastapi import HTTPException
 
 from server.database import get_utc_now
 from server.models import DossierAssignment
 from server.repositories.dossier_assignment_repository import DossierAssignmentRepository
+from server.services import account_policy_service as account_policy
+from server.services.handover_lock_service import ensure_project_editable
+from server.services.normalization_plan_service import is_cover_file
+from server.services.project_policy_service import get_effective_policy
+from server.utils.dossier_utils import dossier_folder_key, dossier_label
 
 ROLES = ("input", "reviewer")
-_CASE_COLUMN = {"input": "assigned_input_user_id", "reviewer": "assigned_reviewer_user_id"}
+ROLE_LABELS = {"input": "người nhập", "reviewer": "người kiểm tra"}
+INPUT_DONE_STATUSES = {"pending_review", "completed"}
+
+VALID_REASONS = {
+    "overdue": "Quá hạn",
+    "ctv_expired": "CTV hết hạn",
+    "user_locked": "Tài khoản bị khóa",
+    "member_unavailable": "CTV nghỉ / bận / hết hạn",
+    "rejected_too_much": "Trả lại nhiều lần / vượt ngưỡng",
+    "other": "Khác",
+}
 
 
-def dossier_folder_key(relative_path, case_key) -> str:
-    """Khóa bộ hồ sơ chứa PDF: khóa hộp + thư mục kế tiếp; PDF thẳng trong hộp (hoặc lệch hộp) thì là khóa hộp."""
-    case_parts = [part for part in str(case_key or "").replace("\\", "/").split("/") if part]
-    path = unicodedata.normalize("NFC", str(relative_path or "")).replace("\\", "/")
-    folders = [part.casefold() for part in path.split("/")[:-1] if part not in ("", ".")]
-    depth = len(case_parts)
-    if len(folders) > depth and folders[:depth] == [part.casefold() for part in case_parts]:
-        return "/".join([*case_parts, folders[depth]])
-    return "/".join(case_parts)
+def _iso(value):
+    return value.replace(tzinfo=timezone.utc).isoformat() if value else None
 
 
-def apply_box_assignment(db, *, case_row, role, actor_user_id, end_reason, folder_keys=None, active_rows=None):
-    """Cầu nối tạm tới XH3: đưa người đang giữ hộp (theo vai trò) vào mọi bộ hồ sơ của hộp.
+def _user_dict(user):
+    return {
+        "id": user.id,
+        "username": user.username,
+        "full_name": user.full_name or user.username,
+        "role": user.role,
+        "account_type": user.account_type,
+    }
 
-    Phân công đang hiệu lực khác người (hoặc hộp không còn ai) thì kết thúc với ``end_reason``; bộ chưa có thì tạo.
-    Hạn của bộ nhập lấy theo phân công nhập của hộp (cùng người) nếu có. Trả số bộ được giao mới.
-    """
-    if role not in ROLES:
-        raise ValueError(f"Vai trò không hợp lệ: {role}")
+
+def active_dossier_users(db, *, project_id) -> dict[tuple[int, str, str], int]:
+    """{(case_id, folder_key, vai trò): user_id} của các phân công đang hiệu lực trong dự án."""
+    return {
+        (row.case_id, row.folder_key, row.role): row.user_id
+        for row in DossierAssignmentRepository(db).active_for_project(project_id)
+    }
+
+
+def project_dossiers(asset_rows) -> dict[tuple[int, str], dict]:
+    """Gom PDF đang dùng của dự án thành bộ hồ sơ, theo thứ tự Năm → Hộp → Hồ sơ (khóa hộp, khóa bộ)."""
+    dossiers = {}
+    for asset, case_row in asset_rows:
+        folder_key = dossier_folder_key(asset.relative_path, case_row.case_key)
+        item = dossiers.setdefault((case_row.id, folder_key), {
+            "case_id": case_row.id,
+            "case_key": case_row.case_key,
+            "case_name": case_row.display_name,
+            "folder_key": folder_key,
+            "label": dossier_label(case_row.display_name, case_row.case_key, folder_key),
+            "pdf_count": 0,
+            "document_ids": [],
+            "all_document_ids": [],
+        })
+        item["pdf_count"] += 1
+        if asset.assigned_document_id is not None:
+            item["all_document_ids"].append(asset.assigned_document_id)
+        if asset.assigned_document_id is not None and not is_cover_file(asset.original_filename or ""):
+            item["document_ids"].append(asset.assigned_document_id)
+    return dict(sorted(
+        dossiers.items(),
+        key=lambda pair: (str(pair[1]["case_key"]).casefold(), pair[0][1], pair[0][0]),
+    ))
+
+
+def input_done(dossier, latest_statuses) -> bool:
+    """Q3: nộp xong = mọi PDF văn bản (không tính bìa) có bản nhập mới nhất Chờ duyệt hoặc Đã duyệt."""
+    return all(latest_statuses.get(document_id) in INPUT_DONE_STATUSES for document_id in dossier["document_ids"])
+
+
+def _assignment_dict(row, user):
+    return {
+        "assignment_id": row.id,
+        "user_id": row.user_id,
+        "username": user.username if user else None,
+        "full_name": (user.full_name or user.username) if user else None,
+        "assigned_at": _iso(row.assigned_at),
+        "due_at": _iso(row.due_at),
+        "deadline_days": row.deadline_days,
+    }
+
+
+def _eligible(user, role) -> bool:
+    if account_policy.is_locked(user) or account_policy.is_expired(user):
+        return False
+    return not (role == "reviewer" and account_policy.ctv_user_ids([user]))
+
+
+def list_project_dossiers(db, *, project_id) -> dict:
+    """Tab "Hồ sơ chờ giao": mọi bộ hồ sơ có PDF, người nhập / người kiểm đang giữ và người có thể nhận."""
     repository = DossierAssignmentRepository(db)
-    target_user_id = getattr(case_row, _CASE_COLUMN[role])
-    if folder_keys is None:
-        folder_keys = {
-            dossier_folder_key(path, case_row.case_key)
-            for path in repository.active_asset_paths(case_row.id)
-        }
-    now = get_utc_now()
-    kept = set()
-    ended = False
-    if active_rows is None:
-        active_rows = repository.active_for_case(case_row.id, role)
-    for row in active_rows:
-        if target_user_id is not None and row.user_id == target_user_id:
-            kept.add(row.folder_key)
-            continue
-        row.ended_at = now
-        row.ended_by_user_id = actor_user_id
-        row.end_reason = end_reason
-        ended = True
-    if ended:
-        # Kết thúc dòng cũ trước khi thêm dòng mới: chỉ mục duy nhất cho dòng đang hiệu lực.
-        db.flush()
-    if target_user_id is None:
-        return 0
-
-    due_at = deadline_days = None
-    if role == "input":
-        box_assignment = repository.active_case_input_assignment(case_row.id)
-        if box_assignment is not None and box_assignment.user_id == target_user_id:
-            due_at, deadline_days = box_assignment.due_at, box_assignment.deadline_days
-    created = 0
-    for folder_key in sorted(set(folder_keys) - kept):
-        repository.add(DossierAssignment(
-            project_id=case_row.project_id,
-            case_id=case_row.id,
-            folder_key=folder_key,
-            role=role,
-            user_id=target_user_id,
-            assigned_by_user_id=actor_user_id,
-            assigned_at=now,
-            due_at=due_at,
-            deadline_days=deadline_days,
-        ))
-        created += 1
-    if created:
-        db.flush()
-    return created
-
-
-def dossier_users_for_sync(db, *, project_id, cases_by_id, folder_keys_by_case):
-    """{(case_id, folder_key, vai trò): user_id} đang hiệu lực, dùng cho đồng bộ văn bản (một lần đọc khi không đổi gì).
-
-    Cầu nối tạm tới XH3: hộp đã giao theo cầu nối (mọi bộ đang giữ cùng một người, trùng người của hộp) có thêm bộ
-    mới (tải thêm PDF) thì bộ mới theo người đó. Không kết thúc phân công nào; hộp chưa có dòng theo bộ (giao trước
-    XH2) không được mang sang (D8).
-    """
-    repository = DossierAssignmentRepository(db)
+    project = repository.get_project(project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Không tìm thấy dự án")
+    dossiers = project_dossiers(repository.active_assets(project_id))
     rows = repository.active_for_project(project_id)
-    by_case_role = {}
-    for row in rows:
-        by_case_role.setdefault((row.case_id, row.role), []).append(row)
-    changed = False
-    for (case_id, role), case_rows in sorted(by_case_role.items()):
-        case_row = cases_by_id.get(case_id)
-        if case_row is None:
-            continue
-        box_user_id = getattr(case_row, _CASE_COLUMN[role])
-        missing = folder_keys_by_case.get(case_id, set()) - {row.folder_key for row in case_rows}
-        if not missing or box_user_id is None or any(row.user_id != box_user_id for row in case_rows):
-            continue
-        apply_box_assignment(
-            db,
-            case_row=case_row,
-            role=role,
-            actor_user_id=None,
-            end_reason=None,
-            folder_keys=missing,
-            active_rows=case_rows,
+    users = repository.users_by_ids(row.user_id for row in rows)
+    by_key = {(row.case_id, row.folder_key, row.role): row for row in rows}
+    items = []
+    for (case_id, folder_key), dossier in dossiers.items():
+        item = {key: value for key, value in dossier.items() if key not in ("document_ids", "all_document_ids")}
+        for role in ROLES:
+            row = by_key.get((case_id, folder_key, role))
+            item[role] = _assignment_dict(row, users.get(row.user_id)) if row else None
+        items.append(item)
+    eligible = {
+        role: [_user_dict(user) for user in repository.active_members(project_id, role) if _eligible(user, role)]
+        for role in ROLES
+    }
+    return {
+        "project_id": project.id,
+        "project_name": project.name,
+        "handover_locked": project.handover_locked_at is not None,
+        "dossiers": items,
+        "eligible_users": eligible,
+    }
+
+
+def _lock_project(repository, db, project_id):
+    project = repository.lock_project(project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Không tìm thấy dự án")
+    ensure_project_editable(db, project_id)  # D9: dự án đã khóa bàn giao thì không giao được.
+    return project
+
+
+def _find_dossier(repository, project_id, case_id, folder_key):
+    dossier = project_dossiers(repository.active_assets(project_id)).get((case_id, folder_key))
+    if dossier is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy bộ hồ sơ (hoặc bộ chưa có PDF)")
+    return dossier
+
+
+def _check_role(role):
+    if role not in ROLES:
+        raise HTTPException(status_code=400, detail="Vai trò phải là người nhập hoặc người kiểm tra")
+
+
+def _check_assignee(repository, *, project_id, case_id, folder_key, role, user_id):
+    user = repository.users_by_ids([user_id]).get(user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="Không tìm thấy người dùng")
+    if user_id not in {member.id for member in repository.active_members(project_id, role)}:
+        group = "nhập liệu" if role == "input" else "kiểm tra"
+        raise HTTPException(status_code=409, detail=f"Người dùng không thuộc nhóm {group} của dự án")
+    if account_policy.is_locked(user):
+        raise HTTPException(status_code=409, detail="Tài khoản người nhận đang bị khóa")
+    if account_policy.is_expired(user):
+        raise HTTPException(status_code=409, detail="Tài khoản CTV của người nhận đã hết hạn")
+    if role == "reviewer" and account_policy.ctv_user_ids([user]):
+        raise HTTPException(status_code=409, detail=account_policy.CTV_REVIEWER_ERROR)
+    other = repository.active_row(case_id, folder_key, "reviewer" if role == "input" else "input")
+    if other is not None and other.user_id == user_id:
+        raise HTTPException(
+            status_code=409,
+            detail="Không được giao người nhập trùng với người kiểm tra của bộ hồ sơ (BR-04)",
         )
-        changed = True
-    if changed:
-        rows = repository.active_for_project(project_id)
-    return {(row.case_id, row.folder_key, row.role): row.user_id for row in rows}
+    return user
+
+
+def _new_assignment(db, repository, *, project_id, case_id, folder_key, role, user_id, actor_user_id, now):
+    deadline_days = get_effective_policy(db, project_id=project_id)["box_deadline_days"]
+    row = DossierAssignment(
+        project_id=project_id,
+        case_id=case_id,
+        folder_key=folder_key,
+        role=role,
+        user_id=user_id,
+        assigned_by_user_id=actor_user_id,
+        assigned_at=now,
+        due_at=now + timedelta(days=deadline_days),
+        deadline_days=deadline_days,
+    )
+    repository.add(row)
+    return row
+
+
+def _sync(db, project_id):
+    # Nhập muộn: project_workspace_service nhập module này (active_dossier_users).
+    from server.services.project_workspace_service import sync_project_assets_to_documents
+
+    sync_project_assets_to_documents(db, project_id=project_id)
+
+
+def assign_dossier(db, *, project_id, case_id, folder_key, role, user_id, actor_user_id) -> dict:
+    """Admin giao một bộ hồ sơ (Q5, Q9): không giới hạn số bộ một người đang giữ."""
+    _check_role(role)
+    repository = DossierAssignmentRepository(db)
+    _lock_project(repository, db, project_id)
+    dossier = _find_dossier(repository, project_id, case_id, folder_key)
+    if repository.active_row(case_id, folder_key, role) is not None:
+        raise HTTPException(status_code=409, detail=f"Bộ hồ sơ đã có {ROLE_LABELS[role]}")
+    user = _check_assignee(repository, project_id=project_id, case_id=case_id, folder_key=folder_key, role=role,
+                           user_id=user_id)
+    row = _new_assignment(db, repository, project_id=project_id, case_id=case_id, folder_key=folder_key, role=role,
+                          user_id=user_id, actor_user_id=actor_user_id, now=get_utc_now())
+    repository.add_history(project_id=project_id, case_id=case_id, folder_key=folder_key, role=role,
+                           from_user_id=None, to_user_id=user_id, changed_by_user_id=actor_user_id,
+                           reason="manual_assignment")
+    db.flush()
+    _sync(db, project_id)
+    if role == "reviewer":
+        repository.sync_submission_reviewer(dossier["all_document_ids"], user_id)
+    db.commit()
+    return {"status": "ok", "label": dossier["label"], "role": role, **_assignment_dict(row, user)}
+
+
+def revoke_dossier(db, *, project_id, case_id, folder_key, role, reason_code, note, new_user_id,
+                   actor_user_id) -> dict:
+    """Thu hồi (bộ về "chưa giao") hoặc chuyển giao một bộ hồ sơ cho người khác, ghi lý do."""
+    _check_role(role)
+    if reason_code not in VALID_REASONS:
+        raise HTTPException(status_code=400, detail="Lý do thu hồi không hợp lệ")
+    if reason_code == "other" and (not note or not note.strip()):
+        raise HTTPException(status_code=400, detail="Vui lòng nhập ghi chú khi chọn lý do khác")
+    reason = (VALID_REASONS[reason_code] + (f": {note.strip()}" if note and note.strip() else ""))[:255]
+
+    repository = DossierAssignmentRepository(db)
+    _lock_project(repository, db, project_id)
+    dossier = _find_dossier(repository, project_id, case_id, folder_key)
+    current = repository.active_row(case_id, folder_key, role)
+    if current is None:
+        raise HTTPException(status_code=409, detail=f"Bộ hồ sơ chưa giao {ROLE_LABELS[role]}")
+    if new_user_id is not None and new_user_id == current.user_id:
+        raise HTTPException(status_code=409, detail="Không cho giao lại cho chính người đang giữ bộ hồ sơ")
+    user = None
+    if new_user_id is not None:
+        user = _check_assignee(repository, project_id=project_id, case_id=case_id, folder_key=folder_key,
+                               role=role, user_id=new_user_id)
+
+    now = get_utc_now()
+    previous_user_id = current.user_id
+    current.ended_at = now
+    current.ended_by_user_id = actor_user_id
+    current.end_reason = reason
+    db.flush()  # kết thúc dòng cũ trước khi thêm dòng mới (chỉ mục duy nhất cho dòng đang hiệu lực)
+    row = None
+    if new_user_id is not None:
+        row = _new_assignment(db, repository, project_id=project_id, case_id=case_id, folder_key=folder_key,
+                              role=role, user_id=new_user_id, actor_user_id=actor_user_id, now=now)
+    repository.add_history(project_id=project_id, case_id=case_id, folder_key=folder_key, role=role,
+                           from_user_id=previous_user_id, to_user_id=new_user_id, changed_by_user_id=actor_user_id,
+                           reason=reason)
+    db.flush()
+    _sync(db, project_id)
+    if role == "reviewer":
+        # Phiếu chưa kiểm của bộ đi theo người kiểm mới (thu hồi: phiếu không còn người kiểm).
+        repository.sync_submission_reviewer(dossier["all_document_ids"], new_user_id)
+    db.commit()
+    result = {"status": "ok", "label": dossier["label"], "role": role, "assigned_user_id": new_user_id}
+    if row is not None:
+        result.update(_assignment_dict(row, user))
+    return result
+
+
+def release_assignments_of_removed_members(db, *, project_id, input_user_ids, reviewer_user_ids,
+                                           actor_user_id) -> dict:
+    """D6: người bị gỡ khỏi nhóm thì các bộ họ đang giữ (theo vai trò đó) trở về "chưa giao"."""
+    repository = DossierAssignmentRepository(db)
+    now = get_utc_now()
+    released = {}
+    released_reviewer_keys = set()
+    for role, keep in (("input", input_user_ids), ("reviewer", reviewer_user_ids)):
+        rows = repository.active_rows_of_users_outside(project_id, role, keep)
+        for row in rows:
+            if role == "reviewer":
+                released_reviewer_keys.add((row.case_id, row.folder_key))
+            row.ended_at = now
+            row.ended_by_user_id = actor_user_id
+            row.end_reason = "member_removed"
+            repository.add_history(project_id=project_id, case_id=row.case_id, folder_key=row.folder_key,
+                                   role=role, from_user_id=row.user_id, to_user_id=None,
+                                   changed_by_user_id=actor_user_id, reason="member_removed")
+        released[role] = len(rows)
+    db.flush()
+    if released_reviewer_keys:
+        dossiers = project_dossiers(repository.active_assets(project_id))
+        repository.sync_submission_reviewer(
+            [document_id for key in released_reviewer_keys for document_id in dossiers.get(key, {}).get(
+                "all_document_ids", [])],
+            None,
+        )
+    return {"input_dossiers_released": released["input"], "reviewer_dossiers_released": released["reviewer"]}
+
+
+def list_action_needed_dossiers(db, *, project_id=None) -> list[dict]:
+    """Bộ hồ sơ cần xử lý: người giữ bị khóa / CTV hết hạn, hoặc quá hạn mà chưa xong.
+
+    Người nhập xong = nộp xong (Q3). Người kiểm xong = bộ đã có kết quả Check nhập theo bộ (D2; XH5 mới ghi kết quả,
+    nên trước XH5 bộ quá hạn của người kiểm luôn hiện ở đây).
+    """
+    repository = DossierAssignmentRepository(db)
+    rows = repository.active_rows_with_context(project_id)
+    if not rows:
+        return []
+    now = get_utc_now()
+    overdue_rows = [(row, project, case_row) for row, project, case_row, _user in rows
+                    if row.due_at is not None and row.due_at < now]
+    dossiers = {}
+    for overdue_project_id in sorted({project.id for _row, project, _case in overdue_rows}):
+        dossiers.update(project_dossiers(repository.active_assets(overdue_project_id)))
+    latest = repository.latest_statuses_by_document(
+        document_id for dossier in dossiers.values() for document_id in dossier["document_ids"]
+    ) if overdue_rows else {}
+    reviewed = repository.qc_result_keys({case_row.id for _row, _project, case_row in overdue_rows})
+
+    result = []
+    for row, project, case_row, user in rows:
+        issues = []
+        if account_policy.is_locked(user):
+            issues.append("user_locked")
+        if account_policy.is_expired(user):
+            issues.append("ctv_expired")
+        is_overdue = False
+        if row.due_at is not None and row.due_at < now:
+            key = (row.case_id, row.folder_key)
+            if row.role == "input":
+                dossier = dossiers.get(key)
+                done = dossier is not None and input_done(dossier, latest)
+            else:
+                done = key in reviewed
+            if not done:
+                issues.append("overdue")
+                is_overdue = True
+        if not issues:
+            continue
+        result.append({
+            "project_id": project.id,
+            "project_name": project.name,
+            "case_id": case_row.id,
+            "case_key": case_row.case_key,
+            "folder_key": row.folder_key,
+            "label": dossier_label(case_row.display_name, case_row.case_key, row.folder_key),
+            "role": row.role,
+            "role_label": ROLE_LABELS[row.role],
+            "assignee_user_id": user.id,
+            "assignee_username": user.username,
+            "assignee_full_name": user.full_name or user.username,
+            "assignee_locked": account_policy.is_locked(user),
+            "assignee_expired": account_policy.is_expired(user),
+            "assigned_at": _iso(row.assigned_at),
+            "due_at": _iso(row.due_at),
+            "deadline_days": row.deadline_days,
+            "issues": issues,
+            "is_overdue": is_overdue,
+            "overdue_hours": int((now - row.due_at).total_seconds() // 3600) if is_overdue else 0,
+        })
+    return result

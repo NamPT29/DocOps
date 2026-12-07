@@ -14,6 +14,7 @@ from server.models import (
     AssignedDocumentFolder,
     AssignedDocumentPath,
     AssignedDocumentReviewAssignment,
+    DossierAssignment,
     Project,
     ProjectCase,
     ProjectDocumentAsset,
@@ -26,6 +27,7 @@ from server.models import (
 )
 from server.routers.project_uploads import router
 from server.repositories.project_upload_repository import ProjectUploadRepository
+from server.services.dossier_assignment_service import assign_dossier
 from server.services.project_upload_service import (
     cleanup_stale_project_uploads,
     create_or_resume_upload_session,
@@ -620,15 +622,25 @@ def test_finalize_materializes_project_assets_for_existing_employee_queue(databa
     asset = db.query(ProjectDocumentAsset).one()
     case_row = db.query(ProjectCase).one()
     document = db.get(AssignedDocument, asset.assigned_document_id)
-    assert result["workspace_counts"] == {
-        "created_documents": 1,
-        "updated_documents": 1,
-    }
-    assert document.assigned_to_user_id == case_row.assigned_input_user_id == input_user.id
+    assert result["workspace_counts"]["created_documents"] == 1
+    # D6 (XH3): tải PDF không tự chia việc; bộ hồ sơ mới ở trạng thái "chưa giao" chờ Admin giao.
+    assert "assignment_counts" not in result
+    assert db.query(DossierAssignment).count() == 0
+    assert document.assigned_to_user_id is None
+    assert case_row.assigned_input_user_id is None
     assert document.template_id == project.template_id
     assert document.uuid_filename == asset.storage_filename
     assert db.query(AssignedDocumentPath).filter_by(document_id=document.id).one().relative_path == "001/report.pdf"
     assert db.query(AssignedDocumentFolder).filter_by(document_id=document.id).one().folder_group == f"project/{project.id}/001"
+    assert db.query(AssignedDocumentReviewAssignment).filter_by(document_id=document.id).count() == 0
+
+    # Admin giao bộ hồ sơ thì PDF vào hàng chờ của người được giao.
+    assign_dossier(db, project_id=project.id, case_id=case_row.id, folder_key="001", role="input",
+                   user_id=input_user.id, actor_user_id=admin.id)
+    assign_dossier(db, project_id=project.id, case_id=case_row.id, folder_key="001", role="reviewer",
+                   user_id=reviewer.id, actor_user_id=admin.id)
+    db.refresh(document)
+    assert document.assigned_to_user_id == input_user.id
     assert db.query(AssignedDocumentReviewAssignment).filter_by(document_id=document.id).one().reviewer_user_id == reviewer.id
 
 

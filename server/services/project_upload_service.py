@@ -19,7 +19,6 @@ from server.models import (
 )
 from server.repositories.project_upload_repository import ProjectUploadRepository
 from server.services.arrangement_catalog_service import require_catalog_upload_structure
-from server.services.project_assignment_service import assign_unassigned_project_cases
 from server.services.project_workspace_service import sync_project_assets_to_documents
 from server.services.project_manifest_service import (
     ProjectManifestError,
@@ -528,7 +527,6 @@ def finalize_upload_session(db, *, session_id):
     moved_files = []
     imported_files = 0
     reused_files = 0
-    assignment_counts = {"input_assigned": 0, "reviewer_assigned": 0}
     try:
         for upload_file in upload_files:
             staging_path = _staging_path(session, upload_file)
@@ -586,11 +584,7 @@ def finalize_upload_session(db, *, session_id):
             )
             imported_files += 1
 
-        assignment_counts = assign_unassigned_project_cases(
-            db,
-            project_id=project.id,
-            changed_by_user_id=session.created_by_user_id,
-        )
+        # D6 (XH3): không tự chia; Admin giao từng bộ hồ sơ hoặc nhân viên tự xin.
         workspace_counts = sync_project_assets_to_documents(
             db,
             project_id=project.id,
@@ -614,6 +608,5 @@ def finalize_upload_session(db, *, session_id):
     result = serialize_upload_session(db, session)
     result["imported_files"] = imported_files
     result["reused_files"] = reused_files
-    result["assignment_counts"] = assignment_counts
     result["workspace_counts"] = workspace_counts
     return result

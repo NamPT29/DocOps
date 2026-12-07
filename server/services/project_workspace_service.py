@@ -12,7 +12,8 @@ from server.models import (
 from server.repositories.project_repository import ProjectRepository
 from server.repositories.project_workspace_repository import ProjectWorkspaceRepository
 from server.repositories.template_repository import TemplateRepository
-from server.services.dossier_assignment_service import dossier_folder_key, dossier_users_for_sync
+from server.services.dossier_assignment_service import active_dossier_users
+from server.utils.dossier_utils import dossier_folder_key
 
 
 def _project_folder_group(project_id, case_key):
@@ -59,16 +60,7 @@ def sync_project_assets_to_documents(db, *, project_id):
         asset.id: dossier_folder_key(asset.relative_path, case_row.case_key)
         for asset, case_row in rows
     }
-    folder_keys_by_case = {}
-    for asset, case_row in rows:
-        if asset.status == "active":
-            folder_keys_by_case.setdefault(case_row.id, set()).add(folder_key_by_asset[asset.id])
-    dossier_users = dossier_users_for_sync(
-        db,
-        project_id=project_id,
-        cases_by_id={case_row.id: case_row for _asset, case_row in rows},
-        folder_keys_by_case=folder_keys_by_case,
-    )
+    dossier_users = active_dossier_users(db, project_id=project_id)
     linked_document_ids = {
         asset.assigned_document_id
         for asset, _case_row in rows

@@ -33,9 +33,10 @@ Kiểm trước khi nâng xem có hộp nào như vậy không:
 
 **Giao việc theo bộ hồ sơ (từ lát XH2, 07/12/2026): phân công hộp làm trước khi cập nhật HẾT HIỆU LỰC** (D8,
 người dùng duyệt: không chuyển dữ liệu). Sau khi cập nhật, ai nhập / ai kiểm một PDF lấy theo bộ hồ sơ chứa PDF;
-hộp đã giao từ trước hiện vẫn ghi tên người giữ ở màn hình Admin nhưng nhân viên KHÔNG còn thấy PDF của hộp đó
-(bản nhập đã có giữ nguyên). Admin giao lại: "Thu hồi / chuyển giao" hộp (hoặc thu hồi rồi giao lại), lúc đó người
-kiểm của hộp cũng được ghi lại cho mọi bộ; từ XH4 nhân viên tự xin. Danh sách hộp đang giao trước khi cập nhật (để giao lại):
+hộp đã giao từ trước thành "chưa giao": nhân viên KHÔNG còn thấy PDF của hộp đó (bản nhập đã có giữ nguyên).
+Từ XH3 Admin giao lại TỪNG BỘ HỒ SƠ, cả người nhập lẫn người kiểm: Quy trình số hóa → tab "Hồ sơ chờ giao"; hệ thống
+không tự chia (kể cả khi tải PDF hay Lưu người tham gia); từ XH4 nhân viên tự xin. Danh sách hộp đang giao trước khi
+cập nhật (để giao lại):
 `select project_id, case_key, assigned_input_user_id, assigned_reviewer_user_id from project_cases
  where assigned_input_user_id is not null or assigned_reviewer_user_id is not null order by project_id, case_key;`
 
@@ -142,8 +143,9 @@ Dùng một **dự án thử** để không lẫn dữ liệu thật.
 1. Mở trang đăng nhập qua Caddy, đăng nhập Admin.
 2. Mở dự án thử → Quy trình số hóa: tab Tổng quan và Hồ sơ chỉ hiện 4 bước
    Nhập liệu, Check nhập liệu, Chuẩn hóa, Bàn giao.
-3. Tải một thư mục PDF thử dạng `<Năm>\<Hộp>\<Hồ sơ>\*.pdf` vào dự án thử, giao hộp cho một
-   người nhập: hộp hiện ở tab "Hộp chờ giao nhập" với số PDF đúng.
+3. Tải một thư mục PDF thử dạng `<Năm>\<Hộp>\<Hồ sơ>\*.pdf` vào dự án thử. Quy trình số hóa → tab
+   "Hồ sơ chờ giao": mỗi thư mục hồ sơ là một dòng với số PDF đúng; giao một bộ cho người nhập và
+   người kiểm thử (hệ thống không tự chia việc).
 4. Đăng nhập tài khoản người nhập (hoặc CTV thử) ở trình duyệt khác: mở được PDF, lưu nháp,
    nộp duyệt cả hồ sơ.
 5. Tab Thống kê (Admin) mở được, không lỗi.

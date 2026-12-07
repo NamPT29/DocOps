@@ -186,7 +186,8 @@ async function loadProjectList() {
         nameCell.append(detail);
         const assignmentCell = appendProjectCell(row, '');
         assignmentCell.className = 'admin-project-metrics';
-        assignmentCell.innerHTML = `<div><span>Nhập</span><strong>${metrics.input_assigned_cases || 0}/${metrics.total_cases || 0}</strong></div><div><span>Kiểm</span><strong>${metrics.reviewer_assigned_cases || 0}/${metrics.total_cases || 0}</strong></div>`;
+        assignmentCell.innerHTML = `<div><span>Nhập</span><strong>${Number(metrics.input_assigned_dossiers || 0)}/${Number(metrics.total_dossiers || 0)}</strong></div><div><span>Kiểm</span><strong>${Number(metrics.reviewer_assigned_dossiers || 0)}/${Number(metrics.total_dossiers || 0)}</strong></div>`;
+        assignmentCell.title = 'Số bộ hồ sơ đã giao / tổng số bộ hồ sơ';
         const progressCell = appendProjectCell(row, '');
         progressCell.className = 'admin-project-metrics';
         progressCell.innerHTML = `<div><span>Nhập</span><strong>${metrics.entered_reports || 0}/${metrics.required_reports || 0}</strong></div><div><span>Duyệt</span><strong>${metrics.approved_reports || 0}/${metrics.entered_reports || 0}</strong></div><div class="text-muted"><span>PDF</span><strong>${metrics.total_pdfs || 0}</strong>${metrics.error_pdfs ? ` · lỗi ${metrics.error_pdfs}` : ''}</div>`;
@@ -268,7 +269,7 @@ function projectDetailGroups(project) {
                 handler: () => openArrangementCatalog(project.id)},
         ]},
         {title: '2. Làm việc', actions: [
-            {label: 'Quy trình số hóa', hint: 'Bật bước, giao hộp, check nhập, chuyển bước', icon: 'fa-diagram-project',
+            {label: 'Quy trình số hóa', hint: 'Bật bước, giao hồ sơ, check nhập, chuyển bước', icon: 'fa-diagram-project',
                 handler: () => openProjectWorkflow(project.id)},
             {label: 'Xem hồ sơ đã nhập', hint: 'Chờ kiểm duyệt, đã hoàn chỉnh', icon: 'fa-folder-open',
                 handler: () => openProjectReports(project.id, 'review')},
@@ -453,18 +454,10 @@ function checkedMemberEditorIds(className) {
         .filter(Number.isInteger);
 }
 
-function formatProjectMemberDistribution(rows) {
-    return (rows || []).map(row => {
-        const user = projectManagementUsers.find(item => Number(item.id) === Number(row.user_id));
-        const username = user?.username || `#${Number(row.user_id)}`;
-        return `${username}: ${Number(row.case_count || 0)} folder / ${Number(row.pdf_count || 0)} PDF`;
-    }).join('\n');
-}
-
 async function saveProjectMembers() {
     const projectId = Number(document.getElementById('projectMembersProjectId')?.value || 0);
     if (!projectId) return;
-    if (!confirm('Lưu nhân sự và tự động phân chia lại phần nhập, kiểm tra theo danh sách mới?')) return;
+    if (!confirm('Lưu danh sách người tham gia? Người bị bỏ khỏi nhóm sẽ trả lại các bộ hồ sơ đang giữ ở nhóm đó (bộ về "chưa giao"); hệ thống không tự chia lại.')) return;
     const button = document.getElementById('saveProjectMembersButton');
     if (button) button.disabled = true;
     try {
@@ -478,11 +471,11 @@ async function saveProjectMembers() {
         });
         if (!response) return;
         const result = response.data || {};
-        alert(
-            `Đã lưu và phân chia lại.\n\nNgười nhập:\n${formatProjectMemberDistribution(result.input_distribution) || 'Chưa có nhân sự'}\n\n`
-            + `Người kiểm tra:\n${formatProjectMemberDistribution(result.reviewer_distribution) || 'Chưa có nhân sự'}\n\n`
-            + `Đã chuyển ${result.input_cases_transferred || 0} folder nhập và ${result.reviewer_cases_transferred || 0} folder kiểm tra.`,
-        );
+        const released = Number(result.input_dossiers_released || 0) + Number(result.reviewer_dossiers_released || 0);
+        alert(released
+            ? `Đã lưu người tham gia. ${Number(result.input_dossiers_released || 0)} bộ hồ sơ về "chưa giao người nhập", `
+              + `${Number(result.reviewer_dossiers_released || 0)} bộ về "chưa giao người kiểm tra": giao lại ở Quy trình số hóa → tab Hồ sơ chờ giao.`
+            : 'Đã lưu người tham gia.');
         await loadProjectList();
         // Hộp thoại Cài đặt dự án vẫn mở: vẽ lại danh sách theo dữ liệu mới.
         const saved = projectManagementProjects.find(item => Number(item.id) === projectId);
@@ -588,126 +581,92 @@ function checkedProjectUserIds(className) {
 
 var activeActionNeededProjectId = null;
 var activeCaseRevokeItem = null;
+const ACTION_NEEDED_ROLE_LABELS = { input: 'Người nhập', reviewer: 'Người kiểm tra' };
 
-async function openActionNeededCases(projectId = null) {
+function actionNeededMessageRow(bodyEl, text) {
+    bodyEl.replaceChildren();
+    const tr = document.createElement('tr');
+    const td = document.createElement('td');
+    td.colSpan = 7;
+    td.className = 'text-center text-muted';
+    td.textContent = text;
+    tr.appendChild(td);
+    bodyEl.appendChild(tr);
+}
+
+// XH3: "Hồ sơ cần xử lý": bộ hồ sơ quá hạn mà chưa xong, hoặc người giữ bị khóa / CTV hết hạn (cả hai vai trò).
+async function openActionNeededDossiers(projectId = null) {
     activeActionNeededProjectId = projectId ? Number(projectId) : null;
-    const modalEl = document.getElementById('actionNeededCasesModal');
+    const modalEl = document.getElementById('actionNeededDossiersModal');
     if (!modalEl) return;
-    const summaryEl = document.getElementById('actionNeededCasesSummary');
-    const bodyEl = document.getElementById('actionNeededCasesBody');
-    if (bodyEl) {
-        bodyEl.replaceChildren();
-        const tr = document.createElement('tr');
-        const td = document.createElement('td');
-        td.colSpan = 7;
-        td.className = 'text-center text-muted';
-        td.textContent = 'Đang tải dữ liệu...';
-        tr.appendChild(td);
-        bodyEl.appendChild(tr);
-    }
+    const bodyEl = document.getElementById('actionNeededDossiersBody');
+    if (bodyEl) actionNeededMessageRow(bodyEl, 'Đang tải dữ liệu...');
     bootstrap.Modal.getOrCreateInstance(modalEl).show();
 
     const url = activeActionNeededProjectId
-        ? `/api/projects/action-needed-cases?project_id=${activeActionNeededProjectId}`
-        : '/api/projects/action-needed-cases';
+        ? `/api/projects/action-needed-dossiers?project_id=${activeActionNeededProjectId}`
+        : '/api/projects/action-needed-dossiers';
     const response = await apiCall(url, { cache: 'no-store' });
     if (!response || !response.data) return;
-
-    renderActionNeededCases(response.data);
+    renderActionNeededDossiers(response.data);
 }
 
-function renderActionNeededCases(cases) {
-    const summaryEl = document.getElementById('actionNeededCasesSummary');
-    const bodyEl = document.getElementById('actionNeededCasesBody');
+function renderActionNeededDossiers(items) {
+    const summaryEl = document.getElementById('actionNeededDossiersSummary');
+    const bodyEl = document.getElementById('actionNeededDossiersBody');
     if (!bodyEl) return;
-    bodyEl.replaceChildren();
-
     if (summaryEl) {
-        summaryEl.textContent = cases.length === 0
-            ? 'Hiện không có hộp nào cần xử lý.'
-            : `Có ${cases.length} hộp cần xử lý (quá hạn, bị trả lại, hoặc CTV bị khóa / hết hạn).`;
+        summaryEl.textContent = items.length === 0
+            ? 'Hiện không có bộ hồ sơ nào cần xử lý.'
+            : `Có ${items.length} việc cần xử lý (quá hạn chưa xong, hoặc người giữ bị khóa / CTV hết hạn).`;
     }
-
-    if (!cases.length) {
-        const tr = document.createElement('tr');
-        const td = document.createElement('td');
-        td.colSpan = 7;
-        td.className = 'text-center text-muted';
-        td.textContent = 'Không có hộp nào cần xử lý.';
-        tr.appendChild(td);
-        bodyEl.appendChild(tr);
+    if (!items.length) {
+        actionNeededMessageRow(bodyEl, 'Không có bộ hồ sơ nào cần xử lý.');
         return;
     }
-
-    cases.forEach(item => {
+    bodyEl.replaceChildren();
+    items.forEach(item => {
         const tr = document.createElement('tr');
-
-        // Dự án
-        const tdProject = document.createElement('td');
-        tdProject.textContent = item.project_name || '';
-        tr.appendChild(tdProject);
-
-        // Mã hộp
-        const tdCaseKey = document.createElement('td');
-        const strongKey = document.createElement('strong');
-        strongKey.textContent = item.case_key || '';
-        tdCaseKey.appendChild(strongKey);
-        tr.appendChild(tdCaseKey);
-
-        // Tên hộp
-        const tdName = document.createElement('td');
-        tdName.textContent = item.display_name || '';
-        tr.appendChild(tdName);
-
-        // Người giữ hiện tại
-        const tdUser = document.createElement('td');
-        if (item.assignee_username) {
-            const userSpan = document.createElement('span');
-            userSpan.textContent = item.assignee_username;
-            tdUser.appendChild(userSpan);
-            if (item.assignee_full_name) {
-                const fnSpan = document.createElement('small');
-                fnSpan.className = 'text-muted ms-1';
-                fnSpan.textContent = `(${item.assignee_full_name})`;
-                tdUser.appendChild(fnSpan);
+        const cells = [
+            item.project_name || '',
+            item.label || item.folder_key || '',
+            ACTION_NEEDED_ROLE_LABELS[item.role] || item.role || '',
+        ];
+        cells.forEach((text, index) => {
+            const td = document.createElement('td');
+            if (index === 1) {
+                const strong = document.createElement('strong');
+                strong.textContent = text;
+                td.appendChild(strong);
+            } else {
+                td.textContent = text;
             }
-        } else {
-            const unassignedSpan = document.createElement('span');
-            unassignedSpan.className = 'text-muted fst-italic';
-            unassignedSpan.textContent = 'Chưa giao';
-            tdUser.appendChild(unassignedSpan);
+            tr.appendChild(td);
+        });
+
+        const tdUser = document.createElement('td');
+        tdUser.textContent = item.assignee_full_name || item.assignee_username || '';
+        if (item.assignee_username && item.assignee_full_name !== item.assignee_username) {
+            const small = document.createElement('small');
+            small.className = 'text-muted ms-1';
+            small.textContent = `(${item.assignee_username})`;
+            tdUser.appendChild(small);
         }
         tr.appendChild(tdUser);
 
-        // Tình trạng
         const tdStatus = document.createElement('td');
-        if (item.is_overdue) {
+        const badges = [];
+        if (item.is_overdue) badges.push(['bg-danger', `Quá hạn ${Number(item.overdue_hours || 0)} giờ`]);
+        if (item.assignee_locked) badges.push(['bg-danger', 'Tài khoản bị khóa']);
+        if (item.assignee_expired) badges.push(['bg-danger', 'CTV hết hạn']);
+        badges.forEach(([cls, text]) => {
             const badge = document.createElement('span');
-            badge.className = 'badge bg-danger me-1';
-            badge.textContent = `Quá hạn ${item.overdue_hours}h`;
+            badge.className = `badge ${cls} me-1`;
+            badge.textContent = text;
             tdStatus.appendChild(badge);
-        }
-        if (item.assignee_locked) {
-            const badge = document.createElement('span');
-            badge.className = 'badge bg-danger me-1';
-            badge.textContent = 'CTV bị khóa';
-            tdStatus.appendChild(badge);
-        }
-        if (item.assignee_expired) {
-            const badge = document.createElement('span');
-            badge.className = 'badge bg-danger me-1';
-            badge.textContent = 'CTV hết hạn';
-            tdStatus.appendChild(badge);
-        }
-        if (item.has_rejected_reports) {
-            const badge = document.createElement('span');
-            badge.className = 'badge bg-warning text-dark me-1';
-            badge.textContent = 'Có bài trả lại';
-            tdStatus.appendChild(badge);
-        }
+        });
         tr.appendChild(tdStatus);
 
-        // Hạn / Ngày giao
         const tdDates = document.createElement('td');
         tdDates.className = 'small';
         if (item.due_at) {
@@ -723,41 +682,34 @@ function renderActionNeededCases(cases) {
         }
         tr.appendChild(tdDates);
 
-        // Thao tác
         const tdAction = document.createElement('td');
         tdAction.className = 'text-center';
         const revokeBtn = document.createElement('button');
         revokeBtn.type = 'button';
         revokeBtn.className = 'btn btn-sm btn-outline-danger';
         revokeBtn.textContent = 'Thu hồi / Giao lại';
-        revokeBtn.addEventListener('click', () => openCaseRevokeModal(item));
+        revokeBtn.addEventListener('click', () => openCaseRevokeModal({ ...item, source: 'action-needed' }));
         tdAction.appendChild(revokeBtn);
         tr.appendChild(tdAction);
-
         bodyEl.appendChild(tr);
     });
 }
 
-async function openCaseRevokeModal(caseItem) {
-    activeCaseRevokeItem = caseItem;
+// Thu hồi (bộ về "chưa giao") hoặc chuyển giao một vai trò của một bộ hồ sơ.
+async function openCaseRevokeModal(item) {
+    activeCaseRevokeItem = item;
+    const roleLabel = (ACTION_NEEDED_ROLE_LABELS[item.role] || '').toLowerCase();
+    const titleEl = document.getElementById('caseRevokeRoleLabel');
+    if (titleEl) titleEl.textContent = roleLabel;
     const targetInfoEl = document.getElementById('caseRevokeTargetInfo');
     if (targetInfoEl) {
-        targetInfoEl.textContent = `${caseItem.project_name} - ${caseItem.case_key} (${caseItem.assignee_username || 'Chưa giao'})`;
+        targetInfoEl.textContent = `${item.label || item.folder_key} – ${roleLabel}: ${item.assignee_full_name || item.assignee_username || ''}`;
     }
 
     const reasonSelect = document.getElementById('caseRevokeReasonSelect');
     if (reasonSelect) {
-        if (caseItem.assignee_locked || caseItem.assignee_expired) {
-            reasonSelect.value = 'member_unavailable';
-        } else if (caseItem.is_overdue) {
-            reasonSelect.value = 'overdue';
-        } else if (caseItem.has_rejected_reports) {
-            reasonSelect.value = 'rejected_too_much';
-        } else {
-            reasonSelect.value = 'overdue';
-        }
+        reasonSelect.value = (item.assignee_locked || item.assignee_expired) ? 'member_unavailable' : 'overdue';
     }
-
     const noteInput = document.getElementById('caseRevokeNoteInput');
     if (noteInput) noteInput.value = '';
 
@@ -766,16 +718,21 @@ async function openCaseRevokeModal(caseItem) {
         newUserSelect.replaceChildren();
         const defaultOpt = document.createElement('option');
         defaultOpt.value = '';
-        defaultOpt.textContent = '-- Để trống (đưa về hàng đợi Hộp chờ giao nhập) --';
+        defaultOpt.textContent = '-- Để trống: bộ hồ sơ về "chưa giao" --';
         newUserSelect.appendChild(defaultOpt);
 
-        const readyResp = await apiCall(`/api/projects/${caseItem.project_id}/workflow/ready-input-cases`, { cache: 'no-store' });
-        if (readyResp && readyResp.data && readyResp.data.eligible_users) {
-            readyResp.data.eligible_users.forEach(u => {
-                if (u.id === caseItem.assignee_user_id) return;
+        const response = await apiCall(`/api/projects/${item.project_id}/dossiers`, { cache: 'no-store' });
+        const data = response && response.data;
+        if (data) {
+            const dossier = (data.dossiers || []).find(row => Number(row.case_id) === Number(item.case_id)
+                && row.folder_key === item.folder_key);
+            const other = dossier ? dossier[item.role === 'input' ? 'reviewer' : 'input'] : null;
+            ((data.eligible_users || {})[item.role] || []).forEach(user => {
+                if (Number(user.id) === Number(item.assignee_user_id)) return;
+                if (other && Number(other.user_id) === Number(user.id)) return; // BR-04
                 const opt = document.createElement('option');
-                opt.value = String(u.id);
-                opt.textContent = `${u.full_name || u.username} (${u.username} - ${u.account_type || 'staff'})`;
+                opt.value = String(user.id);
+                opt.textContent = `${user.full_name || user.username} (${user.username}${user.account_type === 'ctv' ? ' - CTV' : ''})`;
                 newUserSelect.appendChild(opt);
             });
         }
@@ -786,6 +743,7 @@ async function openCaseRevokeModal(caseItem) {
 
 async function submitCaseRevoke() {
     if (!activeCaseRevokeItem) return;
+    const item = activeCaseRevokeItem;
     const reasonSelect = document.getElementById('caseRevokeReasonSelect');
     const noteInput = document.getElementById('caseRevokeNoteInput');
     const newUserSelect = document.getElementById('caseRevokeNewUserSelect');
@@ -803,18 +761,18 @@ async function submitCaseRevoke() {
     if (submitBtn) submitBtn.disabled = true;
 
     try {
-        const response = await apiCall(
-            `/api/projects/${activeCaseRevokeItem.project_id}/cases/${activeCaseRevokeItem.case_id}/revoke-input`,
-            {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    reason,
-                    note: note || null,
-                    new_user_id: newUserId,
-                }),
-            }
-        );
+        const response = await apiCall(`/api/projects/${item.project_id}/dossiers/revoke`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                case_id: item.case_id,
+                folder_key: item.folder_key,
+                role: item.role,
+                reason,
+                note: note || null,
+                new_user_id: newUserId,
+            }),
+        });
         if (!response) return;
 
         const modalEl = document.getElementById('caseRevokeModal');
@@ -823,9 +781,12 @@ async function submitCaseRevoke() {
             if (instance) instance.hide();
         }
 
-        alert('Đã thu hồi / chuyển giao hộp thành công.');
-        await openActionNeededCases(activeActionNeededProjectId);
-        if (typeof refreshProjectWorkflow === 'function' && typeof projectWorkflowProjectId !== 'undefined' && projectWorkflowProjectId === activeCaseRevokeItem.project_id) {
+        alert(newUserId ? 'Đã chuyển giao bộ hồ sơ.' : 'Đã thu hồi bộ hồ sơ (bộ về "chưa giao").');
+        if (item.source === 'action-needed') {
+            await openActionNeededDossiers(activeActionNeededProjectId);
+        }
+        if (typeof refreshProjectWorkflow === 'function' && typeof projectWorkflowProjectId !== 'undefined'
+            && Number(projectWorkflowProjectId) === Number(item.project_id)) {
             await refreshProjectWorkflow();
         }
         await loadProjectList();

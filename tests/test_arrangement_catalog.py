@@ -461,11 +461,14 @@ def test_a_catalogue_box_without_pdf_cannot_be_handed_out_by_hand(world):
     world.db.commit()
     box = add_box(world, "2020/0001")
     apply(world, [dossier(1, 1)])
-    from server.services.project_assignment_service import assign_case_input
+    from server.services.dossier_assignment_service import assign_dossier
+    # XH3: giao theo bộ hồ sơ; bộ chỉ có khi đã có PDF.
     with pytest.raises(HTTPException) as refused:
-        assign_case_input(world.db, project_id=world.project.id, case_id=box.id,
-                          user_id=world.staff.id, actor_user_id=world.admin.id)
-    assert (refused.value.status_code, refused.value.detail) == (409, "Hộp chưa có PDF không thể giao nhập liệu")
+        assign_dossier(world.db, project_id=world.project.id, case_id=box.id, folder_key=f"{box.case_key}/0001",
+                       role="input", user_id=world.staff.id, actor_user_id=world.admin.id)
+    assert (refused.value.status_code, refused.value.detail) == (
+        404, "Không tìm thấy bộ hồ sơ (hoặc bộ chưa có PDF)",
+    )
 
 
 # --- boxes restart from 001 every year: a box is (năm, hộp) ---------------------

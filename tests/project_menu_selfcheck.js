@@ -9,9 +9,9 @@ const { withTimeout } = require('./js_helpers');
 const management = fs.readFileSync('frontend/js/project_management.js', 'utf8');
 assert(!management.includes("'Thao tác',"), 'không còn menu Thao tác');
 assert.match(management, /label: 'Xem hồ sơ đã nhập', hint: '[^']+', icon: '[^']+',\s*handler: \(\) => openProjectReports\(project\.id, 'review'\)/);
-// "Hộp cần xử lý" vẫn mở được từ nút trên đầu trang Dự án.
+// "Hồ sơ cần xử lý" (XH3, trước là "Hộp cần xử lý") vẫn mở được từ nút trên đầu trang Dự án.
 const html = fs.readFileSync('frontend/admin.html', 'utf8');
-assert.match(html, /data-admin-action="open-action-needed-cases"/);
+assert.match(html, /data-admin-action="open-action-needed-dossiers"/);
 
 // 2. Hộp thoại Xem hồ sơ đã nhập: tiêu đề chung, nút lọc đánh dấu đúng chế độ, gợi ý khi không có hồ sơ chờ duyệt.
 const node = () => {

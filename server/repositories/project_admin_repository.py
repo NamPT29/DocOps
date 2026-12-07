@@ -1,13 +1,10 @@
 from collections import Counter
 
-from sqlalchemy import func
-
 from server.models import (
     AssignedDocument,
     AssignedDocumentFolder,
     AssignedDocumentPath,
     AssignedDocumentReviewAssignment,
-    CaseInputAssignment,
     DossierAssignment,
     Project,
     ProjectAssignmentHistory,
@@ -21,7 +18,6 @@ from server.models import (
     Submission,
     SubmissionViewPresence,
     SubmissionReviewAssignment,
-    SubmissionReviewHistory,
 )
 from server.models_entry_qc import CaseEntryQcResult, DossierEntryQcResult
 
@@ -34,14 +30,6 @@ class ProjectAdminRepository:
         return self.session.query(Project).filter(
             Project.id == project_id,
         ).with_for_update().first()
-
-    def lock_cases(self, project_id):
-        return self.session.query(ProjectCase).filter(
-            ProjectCase.project_id == project_id,
-        ).order_by(
-            ProjectCase.case_key,
-            ProjectCase.id,
-        ).with_for_update().all()
 
     def member_rows(self, project_id):
         return self.session.query(ProjectMember).filter(
@@ -71,125 +59,6 @@ class ProjectAdminRepository:
                         member_role=member_role,
                         is_active=True,
                     ))
-
-    def assignment_counts(self, cases, *, input_user_ids, reviewer_user_ids):
-        input_set = set(input_user_ids)
-        reviewer_set = set(reviewer_user_ids)
-        input_counts = Counter(
-            case_row.assigned_input_user_id
-            for case_row in cases
-            if case_row.assigned_input_user_id in input_set
-        )
-        reviewer_counts = Counter(
-            case_row.assigned_reviewer_user_id
-            for case_row in cases
-            if case_row.assigned_reviewer_user_id in reviewer_set
-        )
-        return input_counts, reviewer_counts
-
-    def active_pdf_counts_by_case(self, project_id):
-        rows = self.session.query(
-            ProjectDocumentAsset.case_id,
-            func.count(ProjectDocumentAsset.id),
-        ).filter(
-            ProjectDocumentAsset.project_id == project_id,
-            ProjectDocumentAsset.status == "active",
-        ).group_by(
-            ProjectDocumentAsset.case_id,
-        ).all()
-        return {case_id: int(pdf_count or 0) for case_id, pdf_count in rows}
-
-    def submission_counts_by_case(self, project_id):
-        rows = self.session.query(
-            ProjectDocumentAsset.case_id,
-            func.count(Submission.id),
-        ).join(
-            Submission,
-            Submission.assigned_document_id
-            == ProjectDocumentAsset.assigned_document_id,
-        ).filter(
-            ProjectDocumentAsset.project_id == project_id,
-        ).group_by(
-            ProjectDocumentAsset.case_id,
-        ).all()
-        return {
-            case_id: int(submission_count or 0)
-            for case_id, submission_count in rows
-        }
-
-    def submissions_for_case(self, case_id):
-        return self.session.query(Submission).join(
-            ProjectDocumentAsset,
-            ProjectDocumentAsset.assigned_document_id == Submission.assigned_document_id,
-        ).filter(
-            ProjectDocumentAsset.case_id == case_id,
-        ).order_by(Submission.id).all()
-
-    def transfer_case_submission_owner(self, case_id, to_user_id):
-        # Submission.created_by_user_id is historical attribution. The current
-        # owner is ProjectCase.assigned_input_user_id and must not rewrite it.
-        submissions = self.submissions_for_case(case_id)
-        return len(submissions)
-
-    def sync_case_submission_reviewer(self, case_id, reviewer_user_id):
-        submissions = self.submissions_for_case(case_id)
-        submission_ids = [submission.id for submission in submissions]
-        reviewed_submission_ids = {
-            submission_id
-            for submission_id, in self.session.query(
-                SubmissionReviewHistory.submission_id,
-            ).filter(
-                SubmissionReviewHistory.event_type == "review_confirmed",
-                SubmissionReviewHistory.submission_id.in_(submission_ids),
-            ).distinct().all()
-        } if submission_ids else set()
-        submissions = [
-            submission
-            for submission in submissions
-            if submission.status in {"draft", "pending_review"}
-            and submission.id not in reviewed_submission_ids
-        ]
-        changed = 0
-        for submission in submissions:
-            assignment = self.session.query(SubmissionReviewAssignment).filter(
-                SubmissionReviewAssignment.submission_id == submission.id,
-            ).first()
-            if reviewer_user_id is None:
-                if assignment:
-                    self.session.delete(assignment)
-                    changed += 1
-            elif assignment:
-                if assignment.reviewer_user_id != reviewer_user_id:
-                    assignment.reviewer_user_id = reviewer_user_id
-                    changed += 1
-            else:
-                self.session.add(SubmissionReviewAssignment(
-                    submission_id=submission.id,
-                    reviewer_user_id=reviewer_user_id,
-                ))
-                changed += 1
-        return changed
-
-    def add_assignment_history(
-        self,
-        *,
-        project_id,
-        case_id,
-        assignment_role,
-        from_user_id,
-        to_user_id,
-        changed_by_user_id,
-        reason,
-    ):
-        self.session.add(ProjectAssignmentHistory(
-            project_id=project_id,
-            case_id=case_id,
-            assignment_role=assignment_role,
-            from_user_id=from_user_id,
-            to_user_id=to_user_id,
-            changed_by_user_id=changed_by_user_id,
-            reason=reason,
-        ))
 
     def list_project_assets(self, project_id):
         rows = self.session.query(
@@ -392,17 +261,3 @@ class ProjectAdminRepository:
         else:
             counts["assigned_documents"] = 0
         return counts
-
-    def active_case_input_assignment(self, case_id: int):
-        return (
-            self.session.query(CaseInputAssignment)
-            .filter(
-                CaseInputAssignment.case_id == case_id,
-                CaseInputAssignment.ended_at.is_(None),
-            )
-            .first()
-        )
-
-    def add_case_input_assignment(self, row: CaseInputAssignment):
-        self.session.add(row)
-        return row

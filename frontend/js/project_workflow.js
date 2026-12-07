@@ -193,125 +193,175 @@ function renderWorkflowCases(data) {
 }
 
 async function refreshProjectWorkflow() {
-    const [config, overview, cases, readyCases] = await Promise.all([
+    const [config, overview, cases, dossiers] = await Promise.all([
         apiCall(workflowApiBase(), { cache: 'no-store' }),
         apiCall(`${workflowApiBase()}/overview`, { cache: 'no-store' }),
         apiCall(`${workflowApiBase()}/cases?page_size=200`, { cache: 'no-store' }),
-        apiCall(`${workflowApiBase()}/ready-input-cases`, { cache: 'no-store' }),
+        apiCall(`/api/projects/${projectWorkflowProjectId}/dossiers`, { cache: 'no-store' }),
     ]);
     if (!config || !overview || !cases) return false;
     projectWorkflowConfig = config.data;
     renderWorkflowConfig(config.data);
     renderWorkflowOverview(overview.data);
     renderWorkflowCases(cases.data);
-    if (readyCases && readyCases.data) {
-        renderWorkflowReadyInput(readyCases.data);
+    if (dossiers && dossiers.data) {
+        renderWorkflowDossiers(dossiers.data);
     }
     return true;
 }
 
-function renderWorkflowReadyInput(data) {
-    const summary = document.getElementById('workflowReadyInputSummary');
-    const body = document.getElementById('workflowReadyInputBody');
+const DOSSIER_ROLE_LABELS = { input: 'người nhập', reviewer: 'người kiểm tra' };
+
+function dossierUserLabel(user) {
+    return `${user.full_name || user.username} (${user.username}${user.account_type === 'ctv' ? ' - CTV' : ''})`;
+}
+
+// XH3: tab "Hồ sơ chờ giao": mỗi bộ hồ sơ một dòng; Admin giao / thu hồi / chuyển giao người nhập và người kiểm.
+function renderWorkflowDossiers(data) {
+    const summary = document.getElementById('workflowDossiersSummary');
+    const body = document.getElementById('workflowDossiersBody');
     if (!body) return;
     body.replaceChildren();
 
-    const cases = data.cases || [];
-    const eligibleUsers = data.eligible_users || [];
+    const dossiers = data.dossiers || [];
+    const eligible = data.eligible_users || {};
+    const locked = Boolean(data.handover_locked);
+    const missingInput = dossiers.filter(item => !item.input).length;
+    const missingReviewer = dossiers.filter(item => !item.reviewer).length;
 
     if (summary) {
-        summary.textContent = cases.length === 0
-            ? 'Hiện không có hộp nào đang chờ giao nhập liệu.'
-            : `Có ${cases.length} hộp sẵn sàng giao nhập liệu.`;
+        if (!dossiers.length) {
+            summary.textContent = 'Dự án chưa có bộ hồ sơ nào (chưa tải PDF).';
+        } else if (locked) {
+            summary.textContent = `Dự án đã khóa bàn giao: ${dossiers.length} bộ hồ sơ, không giao lại được.`;
+        } else {
+            summary.textContent = `${dossiers.length} bộ hồ sơ: ${missingInput} bộ chưa giao người nhập, `
+                + `${missingReviewer} bộ chưa giao người kiểm tra. Hạn mỗi bộ tính từ lúc giao.`;
+        }
     }
 
-    if (!cases.length) {
+    if (!dossiers.length) {
         const tr = document.createElement('tr');
         const td = document.createElement('td');
-        td.colSpan = 5;
+        td.colSpan = 4;
         td.className = 'text-center text-muted';
-        td.textContent = 'Không có hộp nào đang chờ giao nhập.';
+        td.textContent = 'Chưa có bộ hồ sơ nào.';
         tr.appendChild(td);
         body.appendChild(tr);
         return;
     }
 
-    cases.forEach(caseItem => {
+    dossiers.forEach(dossier => {
         const tr = document.createElement('tr');
-
-        const tdKey = document.createElement('td');
-        const strongKey = document.createElement('strong');
-        strongKey.textContent = caseItem.case_key || '';
-        tdKey.appendChild(strongKey);
-        tr.appendChild(tdKey);
-
-        const tdName = document.createElement('td');
-        tdName.textContent = caseItem.display_name || '';
-        tr.appendChild(tdName);
+        const tdLabel = document.createElement('td');
+        const strong = document.createElement('strong');
+        strong.textContent = dossier.label || dossier.folder_key || '';
+        tdLabel.appendChild(strong);
+        tr.appendChild(tdLabel);
 
         const tdPdf = document.createElement('td');
         tdPdf.className = 'text-center';
-        tdPdf.textContent = String(caseItem.pdf_count || 0);
+        tdPdf.textContent = String(dossier.pdf_count || 0);
         tr.appendChild(tdPdf);
 
-        const tdUser = document.createElement('td');
-        const select = document.createElement('select');
-        select.className = 'form-select form-select-sm';
-        const defaultOpt = document.createElement('option');
-        defaultOpt.value = '';
-        defaultOpt.textContent = '-- Chọn người nhập --';
-        select.appendChild(defaultOpt);
-
-        eligibleUsers.forEach(u => {
-            if (caseItem.assigned_reviewer_user_id && u.id === caseItem.assigned_reviewer_user_id) {
-                return;
-            }
-            const opt = document.createElement('option');
-            opt.value = String(u.id);
-            opt.textContent = `${u.full_name || u.username} (${u.username} - ${u.account_type || 'staff'})`;
-            select.appendChild(opt);
+        ['input', 'reviewer'].forEach(role => {
+            tr.appendChild(renderDossierRoleCell(dossier, role, eligible[role] || [], locked));
         });
-        tdUser.appendChild(select);
-        tr.appendChild(tdUser);
-
-        const tdAction = document.createElement('td');
-        tdAction.className = 'text-center';
-        const assignBtn = document.createElement('button');
-        assignBtn.type = 'button';
-        assignBtn.className = 'btn btn-sm btn-primary';
-        assignBtn.textContent = 'Giao hộp';
-        assignBtn.addEventListener('click', async () => {
-            const selectedUserId = select.value;
-            if (!selectedUserId) {
-                alert('Vui lòng chọn người nhập liệu.');
-                return;
-            }
-            assignBtn.disabled = true;
-            try {
-                const resp = await apiCall(
-                    `/api/projects/${projectWorkflowProjectId}/cases/${caseItem.case_id}/assign-input`,
-                    {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ user_id: Number(selectedUserId) }),
-                    }
-                );
-                if (resp) {
-                    const chosen = eligibleUsers.find(u => String(u.id) === String(selectedUserId));
-                    const userLabel = chosen ? (chosen.full_name || chosen.username) : '';
-                    await refreshProjectWorkflow();
-                    if (typeof loadProjectList === 'function') await loadProjectList();
-                    if (typeof showSuccessToast === 'function') showSuccessToast(`Đã giao hộp ${caseItem.display_name || caseItem.case_key || ''} cho ${userLabel}.`);
-                }
-            } finally {
-                assignBtn.disabled = false;
-            }
-        });
-        tdAction.appendChild(assignBtn);
-        tr.appendChild(tdAction);
-
         body.appendChild(tr);
     });
+}
+
+function renderDossierRoleCell(dossier, role, users, locked) {
+    const td = document.createElement('td');
+    const current = dossier[role];
+    if (current) {
+        const name = document.createElement('div');
+        name.textContent = current.full_name || current.username || '';
+        td.appendChild(name);
+        if (current.due_at) {
+            const due = document.createElement('div');
+            due.className = 'small text-muted';
+            due.textContent = `Hạn: ${typeof formatVietnamDateTime === 'function' ? formatVietnamDateTime(current.due_at) : current.due_at}`;
+            td.appendChild(due);
+        }
+        if (!locked && typeof openCaseRevokeModal === 'function') {
+            const revokeBtn = document.createElement('button');
+            revokeBtn.type = 'button';
+            revokeBtn.className = 'btn btn-sm btn-outline-danger mt-1';
+            revokeBtn.textContent = 'Thu hồi / Giao lại';
+            revokeBtn.addEventListener('click', () => openCaseRevokeModal({
+                project_id: projectWorkflowProjectId,
+                case_id: dossier.case_id,
+                folder_key: dossier.folder_key,
+                label: dossier.label,
+                role,
+                assignee_user_id: current.user_id,
+                assignee_full_name: current.full_name,
+                source: 'workflow',
+            }));
+            td.appendChild(revokeBtn);
+        }
+        return td;
+    }
+    if (locked) {
+        td.className = 'text-muted fst-italic';
+        td.textContent = 'Chưa giao';
+        return td;
+    }
+    // BR-04: không giao người nhập trùng người kiểm tra của cùng bộ (và ngược lại).
+    const other = dossier[role === 'input' ? 'reviewer' : 'input'];
+    const wrap = document.createElement('div');
+    wrap.className = 'd-flex gap-1';
+    const select = document.createElement('select');
+    select.className = 'form-select form-select-sm';
+    const placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.textContent = `-- Chọn ${DOSSIER_ROLE_LABELS[role]} --`;
+    select.appendChild(placeholder);
+    users.forEach(user => {
+        if (other && Number(other.user_id) === Number(user.id)) return;
+        const option = document.createElement('option');
+        option.value = String(user.id);
+        option.textContent = dossierUserLabel(user);
+        select.appendChild(option);
+    });
+    const assignBtn = document.createElement('button');
+    assignBtn.type = 'button';
+    assignBtn.className = 'btn btn-sm btn-primary';
+    assignBtn.textContent = 'Giao';
+    assignBtn.addEventListener('click', async () => {
+        if (!select.value) {
+            alert(`Vui lòng chọn ${DOSSIER_ROLE_LABELS[role]}.`);
+            return;
+        }
+        assignBtn.disabled = true;
+        try {
+            const response = await apiCall(`/api/projects/${projectWorkflowProjectId}/dossiers/assign`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    case_id: dossier.case_id,
+                    folder_key: dossier.folder_key,
+                    role,
+                    user_id: Number(select.value),
+                }),
+            });
+            if (response) {
+                const chosen = users.find(user => String(user.id) === String(select.value));
+                await refreshProjectWorkflow();
+                if (typeof loadProjectList === 'function') await loadProjectList();
+                if (typeof showSuccessToast === 'function') {
+                    showSuccessToast(`Đã giao ${dossier.label || dossier.folder_key} cho ${chosen ? (chosen.full_name || chosen.username) : ''} (${DOSSIER_ROLE_LABELS[role]}).`);
+                }
+            }
+        } finally {
+            assignBtn.disabled = false;
+        }
+    });
+    wrap.appendChild(select);
+    wrap.appendChild(assignBtn);
+    td.appendChild(wrap);
+    return td;
 }
 
 async function openProjectWorkflow(projectId) {

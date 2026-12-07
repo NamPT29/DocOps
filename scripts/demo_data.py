@@ -85,7 +85,7 @@ DEMO_YEAR = 2020
 CORE_BOXES = {
     1: (1, 2, 3),   # hộp 1: chưa tải PDF (bộ tải lên: bo_tai_len/DEMO_LOI)
     2: (4, 5, 6),   # hộp 2: chưa tải PDF
-    3: (7, 8),      # hộp 3: đã tải PDF, đã có mục lục, đã giao nhập liệu cho Nhân viên A
+    3: (7, 8),      # hộp 3: đã tải PDF, đã có mục lục, đã giao từng hồ sơ: nhập Nhân viên A, kiểm Nhân viên B
 }
 HANDOVER_YEAR = 2019
 HANDOVER_BOXES = {1: (1,)}
@@ -368,7 +368,7 @@ def seed(root: Path, password: str) -> dict:
     from server.services import project_upload_service as upload
     from server.services import workflow_service as workflow
     from server.services.handover_lock_service import lock_project
-    from server.services.project_assignment_service import assign_case_input
+    from server.services.dossier_assignment_service import assign_dossier, list_project_dossiers
     from server.services.project_service import create_project
 
     upgrade_database(engine, base_dir=REPO, adopt_existing=True)
@@ -417,6 +417,13 @@ def seed(root: Path, password: str) -> dict:
         cases = db.query(ProjectCase).filter_by(project_id=project.id).order_by(ProjectCase.id).all()
         return dict(zip(boxes, cases))
 
+    def assign_all_dossiers(project):
+        """XH3: không tự chia; Admin giao từng bộ hồ sơ: nhập cho Nhân viên A, kiểm cho Nhân viên B."""
+        for dossier in list_project_dossiers(db, project_id=project.id)["dossiers"]:
+            for role, user in (("input", nva), ("reviewer", nvb)):
+                assign_dossier(db, project_id=project.id, case_id=dossier["case_id"],
+                               folder_key=dossier["folder_key"], role=role, user_id=user.id, actor_user_id=admin.id)
+
     def move(project, case, stage, action, who="admin"):
         workflow.transition_case_stage(db, project_id=project.id, case_id=case.id,
                                        stage_key=stage, action=action, actor=actor[who])
@@ -436,14 +443,14 @@ def seed(root: Path, password: str) -> dict:
     # Dự án 1: phần lõi, các hộp dừng ở những bước khác nhau.
     core = new_project("DEMO – Phần lõi", "DEMO_LOI")
     upload_pdfs(core, DEMO_YEAR, 3, CORE_BOXES[3])
-    core_cases = import_catalog(core, {3: CORE_BOXES[3]}, DEMO_YEAR)
-    assign_case_input(db, project_id=core.id, case_id=core_cases[3].id, user_id=nva.id, actor_user_id=admin.id)
+    import_catalog(core, {3: CORE_BOXES[3]}, DEMO_YEAR)
+    assign_all_dossiers(core)
 
     # Dự án 2: một hộp đi hết 4 bước, đã đóng gói và khóa bàn giao.
     done = new_project("DEMO – Đã bàn giao", "DEMO_BANGIAO")
     upload_pdfs(done, HANDOVER_YEAR, 1, HANDOVER_BOXES[1])
     done_case = import_catalog(done, HANDOVER_BOXES, HANDOVER_YEAR)[1]
-    assign_case_input(db, project_id=done.id, case_id=done_case.id, user_id=nva.id, actor_user_id=admin.id)
+    assign_all_dossiers(done)
     # Nhập đúng theo đáp án (theo nhãn ô của biểu mẫu) để metadata và biên bản bàn giao có nội dung như thật.
     schema = json.loads(done.form_schema_json_snapshot or "[]")
     labels = {f["name"]: f.get("label", "") for group in schema for f in group.get("fields", [])}

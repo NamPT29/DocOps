@@ -29,12 +29,12 @@ assert(!html.includes('id="rebalanceProjectMembersButton"'));
 assert(html.includes('id="projectAssetsModal"'));
 assert(source.includes('/api/projects/${projectId}/members'));
 assert(!source.includes('rebalance_work'));
-assert(source.includes('formatProjectMemberDistribution(result.input_distribution)'));
+assert(!source.includes('formatProjectMemberDistribution'), 'XH3: lưu người tham gia không còn chia lại');
 assert(source.includes('project.member_report_stats'));
 assert(source.includes('`Lỗi ${Number(stats.error_reports || 0)}`'));
 assert(source.includes('`Chờ duyệt ${Number(stats.pending_review_reports || 0)}`'));
 assert(source.includes('`Tổng ${Number(stats.total_reports || 0)}`'));
-assert(source.includes('Đã lưu và phân chia lại'));
+assert(source.includes('hệ thống không tự chia lại') && source.includes('result.input_dossiers_released'));
 // V2: "Thêm / cập nhật PDF" + "Quản lý / xóa PDF" gộp thành "PDF của dự án".
 assert(source.includes("label: 'PDF của dự án'"));
 assert(!source.includes("'Quản lý / xóa PDF'") && !source.includes("label: 'Thêm / cập nhật PDF'"));

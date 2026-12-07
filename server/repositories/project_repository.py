@@ -1,6 +1,7 @@
 from sqlalchemy import and_, case, func
 
 from server.models import (
+    DossierAssignment,
     Project,
     ProjectCase,
     ProjectDocumentAsset,
@@ -10,6 +11,7 @@ from server.models import (
     SubmissionQualityAssessment,
 )
 from server.repositories.base import BaseRepository
+from server.utils.dossier_utils import dossier_folder_key
 
 
 class ProjectRepository(BaseRepository[Project]):
@@ -119,11 +121,11 @@ class ProjectRepository(BaseRepository[Project]):
     def metrics_by_project(self, project_ids):
         result = {
             project_id: {
-                "total_cases": 0,
-                "input_assigned_cases": 0,
-                "input_unassigned_cases": 0,
-                "reviewer_assigned_cases": 0,
-                "reviewer_unassigned_cases": 0,
+                "total_dossiers": 0,
+                "input_assigned_dossiers": 0,
+                "input_unassigned_dossiers": 0,
+                "reviewer_assigned_dossiers": 0,
+                "reviewer_unassigned_dossiers": 0,
                 "total_pdfs": 0,
                 "error_pdfs": 0,
                 "entered_reports": 0,
@@ -135,28 +137,47 @@ class ProjectRepository(BaseRepository[Project]):
         if not project_ids:
             return result
 
-        case_rows = (
+        # XH3: giao việc theo bộ hồ sơ; đếm bộ (hộp + thư mục con chứa PDF đang dùng) và bộ đã có người.
+        dossier_keys = {project_id: set() for project_id in project_ids}
+        for project_id, case_id, case_key, relative_path in (
             self.session.query(
-                ProjectCase.project_id,
-                func.count(ProjectCase.id),
-                func.sum(case((ProjectCase.assigned_input_user_id.is_not(None), 1), else_=0)),
-                func.sum(case((ProjectCase.assigned_input_user_id.is_(None), 1), else_=0)),
-                func.sum(case((ProjectCase.assigned_reviewer_user_id.is_not(None), 1), else_=0)),
-                func.sum(case((ProjectCase.assigned_reviewer_user_id.is_(None), 1), else_=0)),
+                ProjectDocumentAsset.project_id,
+                ProjectCase.id,
+                ProjectCase.case_key,
+                ProjectDocumentAsset.relative_path,
             )
-            .filter(ProjectCase.project_id.in_(project_ids))
-            .group_by(ProjectCase.project_id)
+            .join(ProjectCase, ProjectCase.id == ProjectDocumentAsset.case_id)
+            .filter(
+                ProjectDocumentAsset.project_id.in_(project_ids),
+                ProjectDocumentAsset.status == "active",
+            )
             .all()
-        )
-        for row in case_rows:
-            metrics = result[row[0]]
-            (
-                metrics["total_cases"],
-                metrics["input_assigned_cases"],
-                metrics["input_unassigned_cases"],
-                metrics["reviewer_assigned_cases"],
-                metrics["reviewer_unassigned_cases"],
-            ) = [int(value or 0) for value in row[1:]]
+        ):
+            dossier_keys[project_id].add((case_id, dossier_folder_key(relative_path, case_key)))
+        assigned = {(project_id, role): set() for project_id in project_ids for role in ("input", "reviewer")}
+        for project_id, case_id, folder_key, role in (
+            self.session.query(
+                DossierAssignment.project_id,
+                DossierAssignment.case_id,
+                DossierAssignment.folder_key,
+                DossierAssignment.role,
+            )
+            .filter(
+                DossierAssignment.project_id.in_(project_ids),
+                DossierAssignment.ended_at.is_(None),
+            )
+            .all()
+        ):
+            if (case_id, folder_key) in dossier_keys[project_id]:
+                assigned[(project_id, role)].add((case_id, folder_key))
+        for project_id in project_ids:
+            metrics = result[project_id]
+            total = len(dossier_keys[project_id])
+            metrics["total_dossiers"] = total
+            for role in ("input", "reviewer"):
+                count = len(assigned[(project_id, role)])
+                metrics[f"{role}_assigned_dossiers"] = count
+                metrics[f"{role}_unassigned_dossiers"] = total - count
 
         submission_summary = (
             self.session.query(

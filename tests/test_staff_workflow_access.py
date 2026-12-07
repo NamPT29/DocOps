@@ -164,7 +164,7 @@ def test_d_scan_api_is_gone(client, setup_data):
         assert resp.status_code == (405 if method == "post" else 404), (method, suffix, resp.status_code)
     # client.app.routes không liệt kê route của router con (FastAPI bọc lại), nên đọc bảng đường dẫn OpenAPI.
     paths = client.app.openapi()["paths"]
-    assert "/api/projects/{project_id}/cases/{case_id}/assign-input" in paths  # bảng không rỗng
+    assert "/api/projects/{project_id}/dossiers/assign" in paths  # bảng không rỗng
     assert not [path for path in paths if "scan-packages" in path]
 
 

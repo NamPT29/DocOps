@@ -40,7 +40,7 @@ const ADMIN_PAGE_ACTIONS = Object.freeze({
     'save-template-config': () => saveTemplateConfig(),
     'submit-change-password': () => submitChangePassword(),
     'submit-edit-user': () => submitEditUser(),
-    'open-action-needed-cases': () => openActionNeededCases(),
+    'open-action-needed-dossiers': () => openActionNeededDossiers(),
     'submit-case-revoke': () => submitCaseRevoke(),
     'reload-project-dashboard': () => loadProjectDashboard(),
 });

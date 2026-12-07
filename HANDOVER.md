@@ -116,7 +116,8 @@ File: kho PDF, thư mục biểu mẫu (TEMPLATE_STORAGE_PATH), thư mục bàn 
 ### 2.3 Quy tắc nghiệp vụ [XN trong code, trừ khi ghi khác]
 - **BR-04 bốn mắt**: không ai kiểm/duyệt việc của chính mình, kể cả Admin.
 - **BR-07**: check nhập liệu xét tỉ lệ lỗi của hộp so với ngưỡng; mặc định QC-01 `error_threshold_percent = 5`.
-- Hạn giao hộp: `box_deadline_days` mặc định **2** ngày (48 giờ lịch, không trừ cuối tuần); `due_at` tính lúc giao và lưu kèm số ngày.
+- Hạn giao (từ XH3 tính **theo bộ hồ sơ**, cho cả người nhập lẫn người kiểm): `box_deadline_days` mặc định **2** ngày (48 giờ lịch,
+  không trừ cuối tuần); `due_at` tính lúc giao / chuyển giao và lưu kèm số ngày trong `dossier_assignments`.
 - **Kết quả tính toán phải lưu kèm tham số đã dùng** (ví dụ `case_entry_qc_results.threshold_percent`).
 - Chính sách dự án chỉ đọc qua `project_policy_service.get_effective_policy(db, project_id=...)`; `QC_VERSION = "QC-01 v0.4.2"`.
 - Phân cấp thư mục: **Năm → Hộp → Hồ sơ → Văn bản** (`1997\001\0001\*.pdf`); mỗi năm đánh số hộp lại từ 001, nên hộp là (năm, hộp);
@@ -129,13 +130,20 @@ File: kho PDF, thư mục biểu mẫu (TEMPLATE_STORAGE_PATH), thư mục bàn 
 - Nhập lại mục lục: chỉ đụng các hộp có trong file; hồ sơ bị bỏ khỏi file thì xóa nếu hộp không còn PDF, giữ lại + gắn cờ nếu hộp đang có PDF.
 - **Nộp duyệt cả hồ sơ**: máy chủ chặn nộp lẻ (R-API1); nộp lẻ một bản chỉ bị chặn khi hồ sơ còn bản nháp khác (R-API1b). [TL: STATUS]
 - Sau bàn giao: sửa hồ sơ của dự án đã khóa trả **423** `project_handed_over`.
-- Dự án đã bật quy trình: không tự giao người nhập khi tải PDF; dự án chưa bật thì tự giao hộp chưa từng giao.
-- Hộp không có PDF không giao tay được (409 "Hộp chưa có PDF không thể giao nhập liệu").
+- **Không tự chia việc** (D6, XH3): tải PDF hay Lưu người tham gia đều không giao bộ hồ sơ cho ai; bỏ một người khỏi nhóm thì
+  các bộ người đó đang giữ ở nhóm ấy về "chưa giao" (`end_reason = member_removed`).
+- Bộ hồ sơ chỉ có khi đã có PDF; giao bộ không có PDF trả 404.
 - **Từ XH2 (07/12/2026)**: ai nhập / ai kiểm một PDF lấy theo **bộ hồ sơ** chứa PDF (`dossier_assignments`, thư mục ngay dưới
   hộp), do đồng bộ văn bản (`sync_project_assets_to_documents`) ghi vào văn bản của PDF; cột hộp `assigned_*_user_id` không còn
-  quyết định quyền. Cầu nối tạm tới XH3 (người dùng chọn): giao / chuyển giao / tự chia / Lưu người tham gia theo hộp ghi
-  người nhập và người kiểm của hộp vào mọi bộ của hộp (`server/services/dossier_assignment_service.py`). Hộp giao trước XH2
-  không mang sang (D8): nhân viên không thấy PDF tới khi Admin giao lại. [XN XH2: test + chạy demo]
+  quyết định quyền. Hộp giao trước XH2 không mang sang (D8): nhân viên không thấy PDF tới khi Admin giao lại. [XN XH2]
+- **Từ XH3 (07/12/2026)**: Admin giao / thu hồi / chuyển giao **từng bộ hồ sơ**, cho cả người nhập lẫn người kiểm (người dùng
+  chọn), ở Quy trình số hóa → tab **Hồ sơ chờ giao**; API `GET /api/projects/{id}/dossiers`, `POST .../dossiers/assign`,
+  `POST .../dossiers/revoke`. BR-04 theo bộ (người nhập ≠ người kiểm của cùng bộ); CTV không làm người kiểm (D10); dự án đã
+  khóa bàn giao trả 423 (D9). Chuyển giao / thu hồi người kiểm kéo theo các phiếu chưa kiểm (nháp / chờ duyệt, chưa xác nhận
+  kiểm) của bộ. **Hồ sơ cần xử lý** (`GET /api/projects/action-needed-dossiers`): người giữ bị khóa / CTV hết hạn, hoặc quá hạn
+  mà chưa xong (người nhập: chưa nộp đủ PDF văn bản; người kiểm: bộ chưa có kết quả trong `dossier_entry_qc_results`, mà
+  kết quả này XH5 mới ghi, nên trước XH5 mọi bộ quá hạn của người kiểm đều hiện). Cột hộp `assigned_*_user_id` và bảng
+  `case_input_assignments` không còn được ghi (giữ lại làm lịch sử, D8). [XN XH3: test + mutation + chạy demo]
 
 ### 2.4 Luồng chính [XN]
 1. Admin tạo dự án (biểu mẫu, người nhập, người kiểm) và tải thư mục PDF `<Năm>/<Hộp>/<Hồ sơ>/*.pdf`.
@@ -221,7 +229,7 @@ Toàn bộ chức năng mục 2.2. Lát mới nhất: X0 (`6490c57`), X1 (`a7392
 | `server/services/entry_qc_service.py` | Check nhập một vòng, duyệt ngoại lệ |
 | `server/services/arrangement_catalog_parser.py` / `_service.py` | Đọc mục lục QC-16; xem trước/ghi; kiểm cấu trúc thư mục khi tải PDF |
 | `server/services/project_upload_service.py` | Upload theo phiên, tạo hộp/đơn vị báo cáo/tài sản PDF |
-| `server/services/project_assignment_service.py` | Giao/thu hồi hộp, tự giao |
+| `server/services/dossier_assignment_service.py` | Giao/thu hồi/chuyển giao theo bộ hồ sơ, Hồ sơ cần xử lý (XH3) |
 | `server/services/submission_service.py`, `review_workflow_service.py`, `submission_quality_service.py` | Bản nhập, kiểm duyệt, lỗi theo trường |
 | `server/services/document_ocr_service.py` | OCR máy chủ (endpoint duy nhất `POST /api/files/{uuid}/ocr`) |
 | `server/services/normalization_plan_service.py` | Mã hồ sơ QC-03, cây QC-04 |
@@ -267,7 +275,7 @@ Toàn bộ chức năng mục 2.2. Lát mới nhất: X0 (`6490c57`), X1 (`a7392
 | 8 | Tài liệu thiết kế mục "Việc sau 10/10" còn câu về "luồng cũ (giao tài liệu lẻ, nhập thư mục máy chủ)" dù R1 đã xóa module này | Thấp | [XN đọc file] |
 | 9 | `docs/handover/` (6 file nháp viết theo commit `4ca98fd`, chưa từng commit) đã xóa theo yêu cầu người dùng 07/12/2026 | – | [XN] |
 | 10 | Đóng gói Windows (PyInstaller/Inno Setup), host console, Caddy chưa chạy thử trong các phiên gần đây | [?] | |
-| 11 | Hộp đã tải nhưng bị xóa hết PDF vẫn được **tự giao** ở dự án chưa bật quy trình (hành vi cũ, X1 giữ nguyên, chưa ai yêu cầu đổi) | Thấp | [XN] |
+| 11 | ~~Hộp đã tải nhưng bị xóa hết PDF vẫn được tự giao~~: hết từ XH3 (bỏ tự chia) | – | [XN] |
 
 ---
 

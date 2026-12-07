@@ -6,6 +6,7 @@ from fastapi import HTTPException
 
 from server.models import (
     AssignedDocument,
+    DossierAssignment,
     Project,
     ProjectCase,
     ProjectDocumentAsset,
@@ -198,6 +199,16 @@ def test_project_listing_scopes_employee_and_calculates_metrics(database):
             status="completed",
         ),
     ])
+    now = datetime(2026, 12, 7, 8, 0)
+    database.add_all([
+        # XH3: bộ đang có người nhập được đếm; dòng đã kết thúc và bộ không còn PDF đang dùng thì không.
+        DossierAssignment(project_id=project.id, case_id=case_assigned.id, folder_key="001/r1", role="input",
+                          user_id=worker.id, assigned_at=now),
+        DossierAssignment(project_id=project.id, case_id=case_assigned.id, folder_key="001/r1", role="reviewer",
+                          user_id=admin.id, assigned_at=now, ended_at=now),
+        DossierAssignment(project_id=project.id, case_id=case_unassigned.id, folder_key="002", role="reviewer",
+                          user_id=admin.id, assigned_at=now),
+    ])
     database.commit()
 
     employee_rows = list_projects(
@@ -206,11 +217,11 @@ def test_project_listing_scopes_employee_and_calculates_metrics(database):
     )
     assert [row["id"] for row in employee_rows] == [project.id]
     assert employee_rows[0]["metrics"] == {
-        "total_cases": 2,
-        "input_assigned_cases": 1,
-        "input_unassigned_cases": 1,
-        "reviewer_assigned_cases": 0,
-        "reviewer_unassigned_cases": 2,
+        "total_dossiers": 1,
+        "input_assigned_dossiers": 1,
+        "input_unassigned_dossiers": 0,
+        "reviewer_assigned_dossiers": 0,
+        "reviewer_unassigned_dossiers": 1,
         "total_pdfs": 1,
         "error_pdfs": 0,
         "entered_reports": 1,

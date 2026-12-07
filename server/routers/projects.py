@@ -27,10 +27,11 @@ from server.services.export_job_service import (
     public_export_job,
     start_export_job,
 )
-from server.services.project_assignment_service import (
-    assign_case_input,
-    list_action_needed_cases,
-    revoke_case_input,
+from server.services.dossier_assignment_service import (
+    assign_dossier,
+    list_action_needed_dossiers,
+    list_project_dossiers,
+    revoke_dossier,
 )
 from server.services.api_rate_limit_service import enforce_heavy_api_rate_limit
 from server.services.project_reporting_service import (
@@ -66,11 +67,17 @@ class ProjectStatusUpdateRequest(BaseModel):
     status: Literal["new", "in_progress", "completed", "overdue"]
 
 
-class CaseAssignInputRequest(BaseModel):
+class DossierAssignRequest(BaseModel):
+    case_id: int
+    folder_key: str = Field(max_length=255)
+    role: Literal["input", "reviewer"]
     user_id: int
 
 
-class CaseRevokeInputRequest(BaseModel):
+class DossierRevokeRequest(BaseModel):
+    case_id: int
+    folder_key: str = Field(max_length=255)
+    role: Literal["input", "reviewer"]
     reason: str
     note: str | None = None
     new_user_id: int | None = None
@@ -115,47 +122,58 @@ def api_list_my_projects(
     return {"status": "ok", "data": list_projects(db, current_user=current_user)}
 
 
-@router.get("/action-needed-cases")
-def api_list_action_needed_cases(
+@router.get("/action-needed-dossiers")
+def api_list_action_needed_dossiers(
     project_id: int | None = None,
     current_user: dict = Depends(get_admin_user),
     db: Session = Depends(get_db),
 ):
     return {
         "status": "ok",
-        "data": list_action_needed_cases(db, project_id=project_id),
+        "data": list_action_needed_dossiers(db, project_id=project_id),
     }
 
 
-@router.post("/{project_id}/cases/{case_id}/assign-input")
-def api_assign_case_input(
+@router.get("/{project_id}/dossiers")
+def api_list_project_dossiers(
     project_id: int,
-    case_id: int,
-    request: CaseAssignInputRequest,
     current_user: dict = Depends(get_admin_user),
     db: Session = Depends(get_db),
 ):
-    return assign_case_input(
+    return {"status": "ok", "data": list_project_dossiers(db, project_id=project_id)}
+
+
+@router.post("/{project_id}/dossiers/assign")
+def api_assign_dossier(
+    project_id: int,
+    request: DossierAssignRequest,
+    current_user: dict = Depends(get_admin_user),
+    db: Session = Depends(get_db),
+):
+    return assign_dossier(
         db,
         project_id=project_id,
-        case_id=case_id,
+        case_id=request.case_id,
+        folder_key=request.folder_key,
+        role=request.role,
         user_id=request.user_id,
         actor_user_id=current_user["id"],
     )
 
 
-@router.post("/{project_id}/cases/{case_id}/revoke-input")
-def api_revoke_case_input(
+@router.post("/{project_id}/dossiers/revoke")
+def api_revoke_dossier(
     project_id: int,
-    case_id: int,
-    request: CaseRevokeInputRequest,
+    request: DossierRevokeRequest,
     current_user: dict = Depends(get_admin_user),
     db: Session = Depends(get_db),
 ):
-    return revoke_case_input(
+    return revoke_dossier(
         db,
         project_id=project_id,
-        case_id=case_id,
+        case_id=request.case_id,
+        folder_key=request.folder_key,
+        role=request.role,
         reason_code=request.reason,
         note=request.note,
         new_user_id=request.new_user_id,

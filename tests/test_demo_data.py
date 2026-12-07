@@ -55,16 +55,22 @@ def test_seed_builds_core_and_locked_handover_projects(tmp_path):
     ).fetchone()[0] == 0
     assert {row[0] for row in db.execute("select stage_key from project_stages where project_id = ?", (core_id,))} \
         == {"data_entry", "entry_qc", "normalization", "handover"}
-    # Lát X1: không còn hộp "Chờ PDF"; chỉ hộp 3 đã tải PDF, có mục lục và được giao nhập liệu.
+    # Lát X1: không còn hộp "Chờ PDF"; chỉ hộp 3 đã tải PDF, có mục lục.
     keys = [row[0] for row in db.execute(
         "select case_key from project_cases where project_id = ? order by id", (core_id,))]
     assert keys == ["2020/003"]
     assert [row[0] for row in db.execute(
         "select distinct box_number from arrangement_dossiers where project_id = ?", (core_id,))] == [3]
-    assert db.execute(
-        "select count(*) from case_input_assignments where case_id = ? and ended_at is null",
+    # XH3: Admin giao từng bộ hồ sơ (hồ sơ 7, 8 của hộp 3): nhập cho Nhân viên A, kiểm cho Nhân viên B.
+    assignments = db.execute(
+        "select d.folder_key, d.role, u.username from dossier_assignments d join users u on u.id = d.user_id "
+        "where d.case_id = ? and d.ended_at is null order by d.folder_key, d.role",
         (case_id(core_id, 3),),
-    ).fetchone()[0] == 1
+    ).fetchall()
+    assert [tuple(row) for row in assignments] == [
+        ("2020/003/07", "input", "nva"), ("2020/003/07", "reviewer", "nvb"),
+        ("2020/003/08", "input", "nva"), ("2020/003/08", "reviewer", "nvb"),
+    ]
 
     # Dự án bàn giao: đi hết các bước, đã đóng gói có mã băm và đã khóa.
     assert stage(handover_id, 1, "handover") == "done"

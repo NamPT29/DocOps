@@ -1,12 +1,17 @@
-"""XH2: quyền nhập / kiểm của mỗi PDF theo bộ hồ sơ chứa PDF (dossier_assignments).
+"""XH2–XH3: giao việc theo bộ hồ sơ (dossier_assignments).
 
-Cầu nối tạm tới XH3 (người dùng chọn 07/12/2026): giao / thu hồi / tự chia theo hộp ghi người đó vào mọi bộ của hộp.
-Hộp giao trước XH2 (chỉ có cột của hộp, chưa có dòng theo bộ) không được mang sang (D8).
+XH2: quyền nhập / kiểm của mỗi PDF theo bộ chứa PDF. Hộp giao trước XH2 (chỉ có cột của hộp) không mang sang (D8).
+XH3 (người dùng chọn 07/12/2026): Admin giao / thu hồi / chuyển giao từng bộ cho CẢ người nhập lẫn người kiểm
+(BR-04 theo bộ); không tự chia (D6); hạn riêng từng bộ áp cho cả người kiểm (trước XH5 "kiểm xong" = bộ đã có kết
+quả trong dossier_entry_qc_results).
 """
 
 import json
+from datetime import date, timedelta
+from decimal import Decimal
 
 import pytest
+from fastapi import HTTPException
 
 from server.models import (
     AssignedDocument,
@@ -14,22 +19,37 @@ from server.models import (
     DossierAssignment,
     Project,
     ProjectCase,
+    ProjectAssignmentHistory,
     ProjectDocumentAsset,
     ProjectMember,
+    ProjectPolicy,
     ProjectReportUnit,
     Submission,
+    SubmissionReviewAssignment,
+    SubmissionReviewHistory,
     Template,
     User,
 )
+from server.database import get_utc_now
+from server.models_entry_qc import DossierEntryQcResult
 from server.repositories.project_workspace_repository import ProjectWorkspaceRepository
 from server.repositories.submission_repository import SubmissionRepository
-from server.services.dossier_assignment_service import dossier_folder_key
-from server.services.project_assignment_service import (
-    assign_case_input,
-    assign_unassigned_project_cases,
-    revoke_case_input,
+from server.routers.projects import (
+    DossierAssignRequest,
+    DossierRevokeRequest,
+    api_assign_dossier,
+    api_list_action_needed_dossiers,
+    api_list_project_dossiers,
+    api_revoke_dossier,
 )
+from server.services.dossier_assignment_service import (
+    assign_dossier,
+    list_action_needed_dossiers,
+    revoke_dossier,
+)
+from server.services.project_admin_service import update_project_members
 from server.services.project_workspace_service import sync_project_assets_to_documents
+from server.utils.dossier_utils import dossier_folder_key
 
 
 @pytest.mark.parametrize(("relative_path", "case_key", "expected"), [
@@ -190,104 +210,293 @@ def test_box_column_alone_no_longer_grants_work(db, seeded):
     assert ProjectWorkspaceRepository(db).list_input_workspace_assets(seeded["project"].id, input1.id) == []
 
 
-def test_assign_and_revoke_box_applies_to_every_dossier(db, seeded):
+D7 = "2020/003/0007"
+D8 = "2020/003/0008"
+
+
+def _admin_user(seeded):
+    admin = seeded["admin"]
+    return {"id": admin.id, "username": admin.username, "full_name": admin.username, "role": "admin",
+            "session_id": "test-session"}
+
+
+def _assign(db, seeded, folder_key, role, user, box="box3"):
+    return assign_dossier(db, project_id=seeded["project"].id, case_id=seeded[box].id, folder_key=folder_key,
+                          role=role, user_id=user.id, actor_user_id=seeded["admin"].id)
+
+
+def _revoke(db, seeded, folder_key, role, new_user=None, reason="overdue", note=None, box="box3"):
+    return revoke_dossier(db, project_id=seeded["project"].id, case_id=seeded[box].id, folder_key=folder_key,
+                          role=role, reason_code=reason, note=note,
+                          new_user_id=new_user.id if new_user else None, actor_user_id=seeded["admin"].id)
+
+
+def _http_error(call):
+    with pytest.raises(HTTPException) as caught:
+        call()
+    return caught.value.status_code, caught.value.detail
+
+
+def _submission(db, seeded, name, *, status, created_by):
+    submission = Submission(
+        assigned_document_id=seeded["assets"][name].assigned_document_id,
+        template_id=seeded["project"].template_id, created_by_user_id=created_by.id, data_json="{}", status=status,
+    )
+    db.add(submission)
+    db.flush()
+    return submission
+
+
+def _submission_reviewers(db, submissions):
+    rows = {row.submission_id: row.reviewer_user_id for row in db.query(SubmissionReviewAssignment).all()}
+    return [rows.get(submission.id) for submission in submissions]
+
+
+def test_list_project_dossiers_shows_every_dossier_and_eligible_users(db, seeded):
+    project = seeded["project"]
+    locked = _user(db, "nhap-khoa")
+    locked.is_locked = True
+    ctv = _user(db, "kiem-ctv")
+    ctv.account_type = "ctv"
+    ctv.expires_on = date.today() + timedelta(days=30)
+    db.add_all([
+        ProjectMember(project_id=project.id, user_id=locked.id, member_role="input"),
+        ProjectMember(project_id=project.id, user_id=ctv.id, member_role="reviewer"),
+    ])
+    db.commit()
+    _assign(db, seeded, D7, "input", seeded["input1"])
+
+    data = api_list_project_dossiers(project.id, current_user=_admin_user(seeded), db=db)["data"]
+    assert [(item["folder_key"], item["label"], item["pdf_count"]) for item in data["dossiers"]] == [
+        (D7, "2020 / Hộp 3 / Hồ sơ 0007", 2),
+        (D8, "2020 / Hộp 3 / Hồ sơ 0008", 1),
+        ("2020/004", "2020 / Hộp 4", 1),
+    ]
+    first = data["dossiers"][0]
+    assert first["input"]["user_id"] == seeded["input1"].id and first["reviewer"] is None
+    assert "document_ids" not in first and "all_document_ids" not in first
+    # Người bị khóa không được chọn; CTV không được làm người kiểm tra (D10).
+    assert [user["username"] for user in data["eligible_users"]["input"]] == ["nhap-1", "nhap-2"]
+    assert [user["username"] for user in data["eligible_users"]["reviewer"]] == ["kiem-1"]
+
+
+def test_assign_input_and_reviewer_per_dossier(db, seeded):
     project, box3 = seeded["project"], seeded["box3"]
-    admin, input1, input2 = seeded["admin"], seeded["input1"], seeded["input2"]
+    input1, reviewer = seeded["input1"], seeded["reviewer"]
+    db.add(ProjectPolicy(project_id=project.id, box_deadline_days=5))  # "Hạn giao" của dự án
+    db.commit()
 
-    result = assign_case_input(db, project_id=project.id, case_id=box3.id, user_id=input1.id,
-                               actor_user_id=admin.id)
-    assert _active(db, box3) == {"2020/003/0007": input1.id, "2020/003/0008": input1.id}
-    rows = db.query(DossierAssignment).filter_by(case_id=box3.id).all()
-    assert {(row.assigned_by_user_id, row.deadline_days) for row in rows} == {(admin.id, result["deadline_days"])}
-    assert all(row.due_at is not None for row in rows)
-    assert _owners(db, seeded) == {"a": input1.id, "b": input1.id, "c": input1.id, "d": None}
+    result = api_assign_dossier(
+        project.id,
+        DossierAssignRequest(case_id=box3.id, folder_key=D7, role="input", user_id=input1.id),
+        current_user=_admin_user(seeded), db=db,
+    )
+    assert (result["label"], result["role"], result["user_id"]) == ("2020 / Hộp 3 / Hồ sơ 0007", "input", input1.id)
+    _assign(db, seeded, D7, "reviewer", reviewer)
 
-    revoke_case_input(db, project_id=project.id, case_id=box3.id, reason_code="overdue", note=None,
-                      new_user_id=input2.id, actor_user_id=admin.id)
-    assert _active(db, box3) == {"2020/003/0007": input2.id, "2020/003/0008": input2.id}
-    ended = db.query(DossierAssignment).filter(
-        DossierAssignment.case_id == box3.id, DossierAssignment.ended_at.is_not(None),
-    ).all()
-    assert {(row.folder_key, row.user_id, row.ended_by_user_id, row.end_reason) for row in ended} == {
-        ("2020/003/0007", input1.id, admin.id, "Quá hạn"),
-        ("2020/003/0008", input1.id, admin.id, "Quá hạn"),
+    # Chỉ bộ 0007 được giao; bộ 0008 cùng hộp vẫn "chưa giao".
+    assert _owners(db, seeded) == {"a": input1.id, "b": input1.id, "c": None, "d": None}
+    assert _reviewers(db, seeded) == {"a": reviewer.id, "b": reviewer.id, "c": None, "d": None}
+    row = db.query(DossierAssignment).filter_by(folder_key=D7, role="input").one()
+    assert row.assigned_by_user_id == seeded["admin"].id
+    assert row.deadline_days == 5
+    assert row.due_at - row.assigned_at == timedelta(days=5)
+    reviewer_row = db.query(DossierAssignment).filter_by(folder_key=D7, role="reviewer").one()
+    assert reviewer_row.due_at - reviewer_row.assigned_at == timedelta(days=5)  # hạn áp cho cả người kiểm
+    history = db.query(ProjectAssignmentHistory).order_by(ProjectAssignmentHistory.id).all()
+    assert [(item.folder_key, item.assignment_role, item.from_user_id, item.to_user_id, item.reason)
+            for item in history] == [
+        (D7, "input", None, input1.id, "manual_assignment"),
+        (D7, "reviewer", None, reviewer.id, "manual_assignment"),
+    ]
+
+    # Bộ đã có người ở vai trò đó: phải thu hồi / chuyển giao, không giao chồng.
+    assert _http_error(lambda: _assign(db, seeded, D7, "input", seeded["input2"])) == (
+        409, "Bộ hồ sơ đã có người nhập",
+    )
+
+
+def test_assign_rejects_invalid_targets(db, seeded):
+    project = seeded["project"]
+    input1, input2, reviewer = seeded["input1"], seeded["input2"], seeded["reviewer"]
+    outsider = _user(db, "ngoai-du-an")
+    db.commit()
+
+    assert _http_error(lambda: _assign(db, seeded, D7, "checker", input1))[0] == 400
+    assert _http_error(lambda: _assign(db, seeded, "2020/003/0099", "input", input1))[0] == 404
+    assert _http_error(lambda: _assign(db, seeded, D7, "input", outsider)) == (
+        409, "Người dùng không thuộc nhóm nhập liệu của dự án",
+    )
+    assert _http_error(lambda: _assign(db, seeded, D7, "reviewer", input1)) == (
+        409, "Người dùng không thuộc nhóm kiểm tra của dự án",
+    )
+    input2.is_locked = True
+    db.commit()
+    assert _http_error(lambda: _assign(db, seeded, D7, "input", input2)) == (409, "Tài khoản người nhận đang bị khóa")
+
+    # CTV không được làm người kiểm tra (D10) dù có trong nhóm kiểm tra.
+    ctv = _user(db, "kiem-ctv")
+    ctv.account_type = "ctv"
+    ctv.expires_on = date.today() + timedelta(days=30)
+    db.add(ProjectMember(project_id=project.id, user_id=ctv.id, member_role="reviewer"))
+    db.commit()
+    assert _http_error(lambda: _assign(db, seeded, D7, "reviewer", ctv))[0] == 409
+
+    # BR-04 theo bộ: một người vừa nhập vừa kiểm cùng bộ thì bị chặn, ở cả hai chiều; bộ khác thì được.
+    db.add(ProjectMember(project_id=project.id, user_id=input1.id, member_role="reviewer"))
+    db.commit()
+    _assign(db, seeded, D7, "input", input1)
+    br04 = "Không được giao người nhập trùng với người kiểm tra của bộ hồ sơ (BR-04)"
+    assert _http_error(lambda: _assign(db, seeded, D7, "reviewer", input1)) == (409, br04)
+    _assign(db, seeded, D8, "reviewer", input1)
+    assert _http_error(lambda: _assign(db, seeded, D8, "input", input1)) == (409, br04)
+    _assign(db, seeded, D7, "reviewer", reviewer)
+    assert _http_error(lambda: _revoke(db, seeded, D7, "reviewer", new_user=input1)) == (409, br04)
+
+    # D9: dự án đã khóa bàn giao thì không giao / thu hồi được.
+    project.handover_locked_at = get_utc_now()
+    db.commit()
+    assert _http_error(lambda: _assign(db, seeded, D8, "input", input2))[0] == 423
+    assert _http_error(lambda: _revoke(db, seeded, D7, "input"))[0] == 423
+
+
+def test_transfer_and_revoke_per_role(db, seeded):
+    project, box3 = seeded["project"], seeded["box3"]
+    admin, input1, input2, reviewer = seeded["admin"], seeded["input1"], seeded["input2"], seeded["reviewer"]
+    _assign(db, seeded, D7, "input", input1)
+    _assign(db, seeded, D8, "input", input1)
+    _assign(db, seeded, D7, "reviewer", reviewer)
+
+    result = api_revoke_dossier(
+        project.id,
+        DossierRevokeRequest(case_id=box3.id, folder_key=D7, role="input", reason="overdue", new_user_id=input2.id),
+        current_user=_admin_user(seeded), db=db,
+    )
+    assert (result["assigned_user_id"], result["user_id"]) == (input2.id, input2.id)
+    # Chỉ bộ 0007 đổi người nhập; bộ 0008 và người kiểm bộ 0007 giữ nguyên.
+    assert _active(db, box3) == {D7: input2.id, D8: input1.id}
+    assert _active(db, box3, "reviewer") == {D7: reviewer.id}
+    assert _owners(db, seeded) == {"a": input2.id, "b": input2.id, "c": input1.id, "d": None}
+    ended = db.query(DossierAssignment).filter(DossierAssignment.ended_at.is_not(None)).one()
+    assert (ended.folder_key, ended.role, ended.user_id, ended.ended_by_user_id, ended.end_reason) == (
+        D7, "input", input1.id, admin.id, "Quá hạn",
+    )
+    new_row = db.query(DossierAssignment).filter_by(folder_key=D7, role="input", ended_at=None).one()
+    assert new_row.assigned_at == ended.ended_at
+    assert new_row.due_at - new_row.assigned_at == timedelta(days=new_row.deadline_days)  # hạn tính lại từ lúc chuyển
+
+    _revoke(db, seeded, D7, "reviewer", reason="other", note="nghỉ phép")
+    assert _active(db, box3, "reviewer") == {}
+    assert _reviewers(db, seeded) == {"a": None, "b": None, "c": None, "d": None}
+    assert _active(db, box3) == {D7: input2.id, D8: input1.id}
+    last = db.query(ProjectAssignmentHistory).order_by(ProjectAssignmentHistory.id.desc()).first()
+    assert (last.folder_key, last.assignment_role, last.from_user_id, last.to_user_id, last.reason) == (
+        D7, "reviewer", reviewer.id, None, "Khác: nghỉ phép",
+    )
+
+    assert _http_error(lambda: _revoke(db, seeded, D7, "reviewer")) == (409, "Bộ hồ sơ chưa giao người kiểm tra")
+    assert _http_error(lambda: _revoke(db, seeded, D7, "input", new_user=input2))[0] == 409
+    assert _http_error(lambda: _revoke(db, seeded, D7, "input", reason="khong-co"))[0] == 400
+    assert _http_error(lambda: _revoke(db, seeded, D7, "input", reason="other", note="  "))[0] == 400
+
+
+def test_reviewer_transfer_moves_unreviewed_submissions_of_the_dossier(db, seeded):
+    input1, reviewer = seeded["input1"], seeded["reviewer"]
+    second_reviewer = _user(db, "kiem-2")
+    db.add(ProjectMember(project_id=seeded["project"].id, user_id=second_reviewer.id, member_role="reviewer"))
+    db.commit()
+    _assign(db, seeded, D7, "input", input1)
+    _assign(db, seeded, D8, "input", input1)
+    _assign(db, seeded, D7, "reviewer", reviewer)
+    _assign(db, seeded, D8, "reviewer", reviewer)
+    pending = _submission(db, seeded, "a", status="pending_review", created_by=input1)
+    confirmed = _submission(db, seeded, "b", status="pending_review", created_by=input1)
+    completed = _submission(db, seeded, "b", status="completed", created_by=input1)
+    other_dossier = _submission(db, seeded, "c", status="pending_review", created_by=input1)
+    submissions = [pending, confirmed, completed, other_dossier]
+    db.add_all([SubmissionReviewAssignment(submission_id=item.id, reviewer_user_id=reviewer.id)
+                for item in submissions])
+    db.add(SubmissionReviewHistory(submission_id=confirmed.id, event_type="review_confirmed",
+                                   input_user_id=input1.id, reviewer_user_id=reviewer.id,
+                                   baseline_data_json="{}", reviewer_data_json="{}"))
+    db.commit()
+
+    _revoke(db, seeded, D7, "reviewer", new_user=second_reviewer)
+    # Phiếu chưa kiểm của bộ 0007 đi theo người kiểm mới; phiếu đã kiểm / đã duyệt và bộ khác giữ nguyên.
+    assert _submission_reviewers(db, submissions) == [second_reviewer.id, reviewer.id, reviewer.id, reviewer.id]
+
+    _revoke(db, seeded, D7, "reviewer")
+    assert _submission_reviewers(db, submissions) == [None, reviewer.id, reviewer.id, reviewer.id]
+
+    _assign(db, seeded, D7, "reviewer", reviewer)
+    assert _submission_reviewers(db, submissions) == [reviewer.id, reviewer.id, reviewer.id, reviewer.id]
+
+
+def test_member_removal_releases_their_dossiers(db, seeded):
+    project, box3 = seeded["project"], seeded["box3"]
+    admin, input1, input2, reviewer = seeded["admin"], seeded["input1"], seeded["input2"], seeded["reviewer"]
+    _assign(db, seeded, D7, "input", input1)
+    _assign(db, seeded, D8, "input", input2)
+    _assign(db, seeded, D7, "reviewer", reviewer)
+    pending = _submission(db, seeded, "a", status="pending_review", created_by=input1)
+    db.add(SubmissionReviewAssignment(submission_id=pending.id, reviewer_user_id=reviewer.id))
+    db.commit()
+
+    result = update_project_members(db, project_id=project.id, input_user_ids=[input2.id], reviewer_user_ids=[],
+                                    changed_by_user_id=admin.id)
+
+    assert (result["input_dossiers_released"], result["reviewer_dossiers_released"]) == (1, 1)
+    # Không tự chia lại (D6): bộ của người bị gỡ về "chưa giao", người còn lại giữ nguyên bộ của mình.
+    assert _active(db, box3) == {D8: input2.id}
+    assert _active(db, box3, "reviewer") == {}
+    assert _owners(db, seeded) == {"a": None, "b": None, "c": input2.id, "d": None}
+    assert _submission_reviewers(db, [pending]) == [None]
+    released = db.query(DossierAssignment).filter(DossierAssignment.ended_at.is_not(None)).all()
+    assert {(row.folder_key, row.role, row.end_reason) for row in released} == {
+        (D7, "input", "member_removed"), (D7, "reviewer", "member_removed"),
     }
-    assert _owners(db, seeded) == {"a": input2.id, "b": input2.id, "c": input2.id, "d": None}
-
-    revoke_case_input(db, project_id=project.id, case_id=box3.id, reason_code="other", note="nghỉ phép",
-                      new_user_id=None, actor_user_id=admin.id)
-    assert _active(db, box3) == {}
-    assert set(_owners(db, seeded).values()) == {None}
 
 
-def test_new_dossier_of_assigned_box_follows_box_user(db, seeded):
-    project, box3, box4 = seeded["project"], seeded["box3"], seeded["box4"]
-    assign_case_input(db, project_id=project.id, case_id=box3.id, user_id=seeded["input1"].id,
-                      actor_user_id=seeded["admin"].id)
-    # Hộp 4 giao trước XH2: chỉ có cột của hộp.
-    box4.assigned_input_user_id = seeded["input2"].id
-    new_asset = _add_pdf(db, project, box3, "2020/003/0009/e.pdf")
-    _add_pdf(db, project, box4, "2020/004/f.pdf")
-    sync_project_assets_to_documents(db, project_id=project.id)
+def _make_overdue(db, folder_key, role):
+    row = db.query(DossierAssignment).filter_by(folder_key=folder_key, role=role, ended_at=None).one()
+    row.due_at = get_utc_now() - timedelta(hours=5)
     db.commit()
 
-    assert _active(db, box3) == {
-        "2020/003/0007": seeded["input1"].id,
-        "2020/003/0008": seeded["input1"].id,
-        "2020/003/0009": seeded["input1"].id,
-    }
-    assert _document(db, new_asset).assigned_to_user_id == seeded["input1"].id
-    assert _active(db, box4) == {}
-    assert _document(db, seeded["assets"]["d"]).assigned_to_user_id is None
 
+def test_action_needed_lists_overdue_unfinished_dossiers_of_both_roles(db, seeded):
+    project, box3 = seeded["project"], seeded["box3"]
+    input1, input2, reviewer = seeded["input1"], seeded["input2"], seeded["reviewer"]
+    _assign(db, seeded, D7, "input", input1)
+    _assign(db, seeded, D8, "input", input2)
+    _assign(db, seeded, D7, "reviewer", reviewer)
+    _assign(db, seeded, D8, "reviewer", reviewer)
+    assert list_action_needed_dossiers(db) == []  # chưa quá hạn
 
-def test_auto_split_assigns_every_dossier_for_input_and_reviewer(db, seeded):
-    project, box3, box4 = seeded["project"], seeded["box3"], seeded["box4"]
-    result = assign_unassigned_project_cases(db, project_id=project.id, changed_by_user_id=seeded["admin"].id)
-    sync_project_assets_to_documents(db, project_id=project.id)
-    db.commit()
-    assert result == {"input_assigned": 2, "reviewer_assigned": 2}
-
-    for box, keys in ((box3, {"2020/003/0007", "2020/003/0008"}), (box4, {"2020/004"})):
-        assert _active(db, box) == {key: box.assigned_input_user_id for key in keys}
-        assert _active(db, box, "reviewer") == {key: seeded["reviewer"].id for key in keys}
-    owners = _owners(db, seeded)
-    assert owners["a"] == owners["c"] == box3.assigned_input_user_id
-    assert set(_reviewers(db, seeded).values()) == {seeded["reviewer"].id}
-
-
-@pytest.mark.parametrize("how", ["assign", "transfer"])
-def test_regiving_an_old_box_restores_its_reviewer_on_every_dossier(db, seeded, how):
-    """Hộp giao trước XH2 (chỉ có cột của hộp): Admin giao / chuyển giao lại thì bộ có cả người kiểm của hộp,
-    nếu không người nhập nộp duyệt sẽ bị chặn vì PDF chưa có người kiểm."""
-    project, box3, admin = seeded["project"], seeded["box3"], seeded["admin"]
-    box3.assigned_reviewer_user_id = seeded["reviewer"].id
-    if how == "transfer":
-        box3.assigned_input_user_id = seeded["input2"].id
+    for folder_key in (D7, D8):
+        _make_overdue(db, folder_key, "input")
+        _make_overdue(db, folder_key, "reviewer")
+    # Bộ 0007: mọi PDF đã nộp (Chờ duyệt / Đã duyệt) -> người nhập xong. Bộ 0008: mới lưu nháp -> chưa xong.
+    _submission(db, seeded, "a", status="pending_review", created_by=input1)
+    _submission(db, seeded, "b", status="completed", created_by=input1)
+    _submission(db, seeded, "c", status="draft", created_by=input2)
+    # Bộ 0008 đã có kết quả Check nhập -> người kiểm xong; bộ 0007 chưa có -> người kiểm quá hạn.
+    db.add(DossierEntryQcResult(project_id=project.id, case_id=box3.id, folder_key=D8,
+                                threshold_percent=Decimal("5.00"), passed=True))
     db.commit()
 
-    if how == "assign":
-        assign_case_input(db, project_id=project.id, case_id=box3.id, user_id=seeded["input1"].id,
-                          actor_user_id=admin.id)
-    else:
-        revoke_case_input(db, project_id=project.id, case_id=box3.id, reason_code="overdue", note=None,
-                          new_user_id=seeded["input1"].id, actor_user_id=admin.id)
+    items = api_list_action_needed_dossiers(project_id=project.id, current_user=_admin_user(seeded), db=db)["data"]
+    assert [(item["folder_key"], item["role"], item["assignee_user_id"], item["issues"]) for item in items] == [
+        (D7, "reviewer", reviewer.id, ["overdue"]),
+        (D8, "input", input2.id, ["overdue"]),
+    ]
+    assert items[0]["label"] == "2020 / Hộp 3 / Hồ sơ 0007" and items[0]["role_label"] == "người kiểm tra"
+    assert all(item["is_overdue"] and item["overdue_hours"] >= 4 for item in items)
 
-    keys = {"2020/003/0007", "2020/003/0008"}
-    assert _active(db, box3) == {key: seeded["input1"].id for key in keys}
-    assert _active(db, box3, "reviewer") == {key: seeded["reviewer"].id for key in keys}
-    assert _reviewers(db, seeded) == {
-        "a": seeded["reviewer"].id, "b": seeded["reviewer"].id, "c": seeded["reviewer"].id, "d": None,
-    }
-
-
-def test_revoking_a_box_keeps_its_reviewer(db, seeded):
-    project, box3, admin = seeded["project"], seeded["box3"], seeded["admin"]
-    box3.assigned_reviewer_user_id = seeded["reviewer"].id
+    # Người giữ bị khóa: cần xử lý dù chưa quá hạn.
+    _assign(db, seeded, "2020/004", "input", input1, box="box4")
+    input1.is_locked = True
     db.commit()
-    assign_case_input(db, project_id=project.id, case_id=box3.id, user_id=seeded["input1"].id,
-                      actor_user_id=admin.id)
-    revoke_case_input(db, project_id=project.id, case_id=box3.id, reason_code="overdue", note=None,
-                      new_user_id=None, actor_user_id=admin.id)
-    assert _active(db, box3) == {}
-    assert set(_active(db, box3, "reviewer").values()) == {seeded["reviewer"].id}
+    locked = [item for item in list_action_needed_dossiers(db) if item["folder_key"] == "2020/004"]
+    assert [(item["issues"], item["assignee_locked"], item["is_overdue"]) for item in locked] == [
+        (["user_locked"], True, False),
+    ]

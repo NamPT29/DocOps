@@ -348,8 +348,8 @@
                 <div class="row g-3">
                     <div class="col-12">
                         <div class="admin-tab-toolbar d-flex justify-content-end align-items-center gap-2">
-                            <button type="button" class="btn btn-outline-warning" id="actionNeededCasesBtn" data-admin-action="open-action-needed-cases">
-                                <i class="fas fa-triangle-exclamation"></i> Hộp cần xử lý
+                            <button type="button" class="btn btn-outline-warning" id="actionNeededDossiersBtn" data-admin-action="open-action-needed-dossiers">
+                                <i class="fas fa-triangle-exclamation"></i> Hồ sơ cần xử lý
                             </button>
                             <button type="button" class="btn btn-primary" data-bs-toggle="collapse" data-bs-target="#projectCreatePanel" aria-expanded="false" aria-controls="projectCreatePanel">
                                 <i class="fas fa-folder-plus"></i> Thêm dự án
@@ -509,7 +509,7 @@
             <ul class="nav nav-tabs mb-3" role="tablist">
               <li class="nav-item" role="presentation"><button class="nav-link active fw-bold" id="workflow-overview-tab" data-bs-toggle="tab" data-bs-target="#workflow-overview-pane" type="button" role="tab">Tổng quan</button></li>
               <li class="nav-item" role="presentation"><button class="nav-link fw-bold" id="workflow-cases-tab" data-bs-toggle="tab" data-bs-target="#workflow-cases-pane" type="button" role="tab">Hồ sơ</button></li>
-              <li class="nav-item" role="presentation"><button class="nav-link fw-bold" id="workflow-ready-input-tab" data-bs-toggle="tab" data-bs-target="#workflow-ready-input-pane" type="button" role="tab">Hộp chờ giao nhập</button></li>
+              <li class="nav-item" role="presentation"><button class="nav-link fw-bold" id="workflow-dossiers-tab" data-bs-toggle="tab" data-bs-target="#workflow-dossiers-pane" type="button" role="tab">Hồ sơ chờ giao</button></li>
               <li class="nav-item" role="presentation"><button class="nav-link fw-bold" id="workflow-config-tab" data-bs-toggle="tab" data-bs-target="#workflow-config-pane" type="button" role="tab">Cấu hình</button></li>
             </ul>
             <div class="tab-content">
@@ -530,20 +530,19 @@
                   </table>
                 </div>
               </div>
-              <div class="tab-pane fade" id="workflow-ready-input-pane" role="tabpanel">
-                <div id="workflowReadyInputSummary" class="alert alert-info small mb-3"></div>
+              <div class="tab-pane fade" id="workflow-dossiers-pane" role="tabpanel">
+                <div id="workflowDossiersSummary" class="alert alert-info small mb-3"></div>
                 <div class="table-responsive admin-scroll-65vh">
                   <table class="table table-sm table-bordered align-middle">
                     <thead class="table-light sticky-top">
                       <tr>
-                        <th>Mã hộp</th>
-                        <th>Tên hộp</th>
+                        <th>Bộ hồ sơ</th>
                         <th class="text-center">Số PDF</th>
                         <th>Người nhập</th>
-                        <th class="text-center">Thao tác</th>
+                        <th>Người kiểm tra</th>
                       </tr>
                     </thead>
-                    <tbody id="workflowReadyInputBody"></tbody>
+                    <tbody id="workflowDossiersBody"></tbody>
                   </table>
                 </div>
               </div>
@@ -559,30 +558,30 @@
       </div>
     </div>
 
-    <!-- HỘP CẦN XỬ LÝ (FR-ENT-01, BR-06) -->
-    <div class="modal fade" id="actionNeededCasesModal" tabindex="-1" aria-hidden="true">
+    <!-- HỒ SƠ CẦN XỬ LÝ (FR-ENT-01, BR-06; XH3 theo bộ hồ sơ) -->
+    <div class="modal fade" id="actionNeededDossiersModal" tabindex="-1" aria-hidden="true">
       <div class="modal-dialog modal-xl modal-dialog-scrollable">
         <div class="modal-content">
           <div class="modal-header bg-warning text-dark">
-            <h5 class="modal-title"><i class="fas fa-triangle-exclamation"></i> Hộp cần xử lý (Quá hạn / Trả lại / CTV bị khóa hoặc hết hạn)</h5>
+            <h5 class="modal-title"><i class="fas fa-triangle-exclamation"></i> Hồ sơ cần xử lý (Quá hạn / Tài khoản bị khóa / CTV hết hạn)</h5>
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
           </div>
           <div class="modal-body">
-            <div id="actionNeededCasesSummary" class="alert alert-info small mb-3"></div>
+            <div id="actionNeededDossiersSummary" class="alert alert-info small mb-3"></div>
             <div class="table-responsive admin-scroll-65vh">
               <table class="table table-sm table-bordered align-middle">
                 <thead class="table-light sticky-top">
                   <tr>
                     <th>Dự án</th>
-                    <th>Mã hộp</th>
-                    <th>Tên hộp</th>
+                    <th>Bộ hồ sơ</th>
+                    <th>Vai trò</th>
                     <th>Người giữ hiện tại</th>
                     <th>Tình trạng</th>
                     <th>Hạn / Ngày giao</th>
                     <th class="text-center">Thao tác</th>
                   </tr>
                 </thead>
-                <tbody id="actionNeededCasesBody">
+                <tbody id="actionNeededDossiersBody">
                   <tr><td colspan="7" class="text-center">Đang tải...</td></tr>
                 </tbody>
               </table>
@@ -595,17 +594,17 @@
       </div>
     </div>
 
-    <!-- THU HỒI / CHUYỂN HỘP -->
+    <!-- THU HỒI / CHUYỂN GIAO BỘ HỒ SƠ -->
     <div class="modal fade" id="caseRevokeModal" tabindex="-1" aria-hidden="true">
       <div class="modal-dialog">
         <div class="modal-content">
           <div class="modal-header bg-danger text-white">
-            <h5 class="modal-title"><i class="fas fa-user-xmark"></i> Thu hồi / Chuyển người nhập</h5>
+            <h5 class="modal-title"><i class="fas fa-user-xmark"></i> Thu hồi / Chuyển giao <span id="caseRevokeRoleLabel"></span></h5>
             <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Đóng"></button>
           </div>
           <div class="modal-body">
             <div class="mb-3">
-              <label class="form-label fw-semibold">Hộp cần thu hồi</label>
+              <label class="form-label fw-semibold">Bộ hồ sơ</label>
               <div id="caseRevokeTargetInfo" class="form-control-plaintext fw-bold"></div>
             </div>
             <div class="mb-3">
@@ -624,9 +623,9 @@
             <div class="mb-3">
               <label for="caseRevokeNewUserSelect" class="form-label fw-semibold">Giao lại cho</label>
               <select id="caseRevokeNewUserSelect" class="form-select">
-                <option value="">-- Để trống (đưa về hàng đợi Hộp chờ giao nhập) --</option>
+                <option value="">-- Để trống: bộ hồ sơ về "chưa giao" --</option>
               </select>
-              <div class="form-text">Nếu để trống, hộp sẽ xuất hiện lại tại tab "Hộp chờ giao nhập".</div>
+              <div class="form-text">Để trống thì bộ hồ sơ về "chưa giao" ở tab "Hồ sơ chờ giao" (Quy trình số hóa). Giao người mới thì hạn tính lại từ lúc giao.</div>
             </div>
           </div>
           <div class="modal-footer">
@@ -687,7 +686,7 @@
             <div class="tab-pane fade" id="project-settings-members-pane" role="tabpanel" aria-labelledby="project-settings-members-tab">
             <input type="hidden" id="projectMembersProjectId">
             <div class="alert alert-warning small">
-              Mỗi folder hồ sơ luôn được giao nguyên vẹn. “Phân chia lại” sẽ cân bằng theo số PDF đang hoạt động trong từng folder, độc lập giữa người nhập và người kiểm tra; người nhập không được tự kiểm tra folder của mình.
+              Chọn ai được nhập, ai được kiểm tra trong dự án. Hệ thống không tự chia việc: giao từng bộ hồ sơ ở Quy trình số hóa → tab “Hồ sơ chờ giao”. Bỏ một người khỏi nhóm thì các bộ người đó đang giữ ở nhóm ấy về “chưa giao”; người nhập không được kiểm tra bộ của mình.
             </div>
             <div class="row g-3 mb-3">
               <div class="col-md-6">
@@ -1249,8 +1248,8 @@
     <script src="js/project_upload.js?v=1.10"></script>
     <script src="js/project_reports.js?v=1.10"></script>
     <script src="js/project_dashboard.js?v=1.03"></script>
-    <script src="js/project_management.js?v=2.30"></script>
-    <script src="js/project_workflow.js?v=1.17"></script>
+    <script src="js/project_management.js?v=2.31"></script>
+    <script src="js/project_workflow.js?v=1.18"></script>
     <script src="js/project_entry_qc.js?v=1.10"></script>
     <script src="js/project_policy.js?v=1.06"></script>
     <script src="js/arrangement_catalog.js?v=1.03"></script>
@@ -1258,6 +1257,6 @@
     <script src="js/ocr_config.js?v=4"></script>
     <script src="js/template_config.js?v=101.03"></script>
     <script src="js/analytics_dashboard.js?v=1.02"></script>
-    <script src="admin-page.js?v=16"></script>
+    <script src="admin-page.js?v=17"></script>
 </body>
 </html>
