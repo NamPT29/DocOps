@@ -3,7 +3,7 @@ from datetime import datetime
 from sqlalchemy import and_, func, or_
 
 from server.models import (
-    ProjectCase,
+    AssignedDocument,
     ProjectDocumentAsset,
     Submission,
     Template,
@@ -21,13 +21,16 @@ class SubmissionRepository(BaseRepository[Submission]):
     model = Submission
 
     def active_input_user_id(self, submission: Submission) -> int | None:
-        """Return the current case assignee without rewriting the original author."""
+        """Người đang giữ việc nhập PDF của bản nhập, không đổi người tạo ban đầu.
+
+        PDF của dự án: người nhập do đồng bộ văn bản ghi theo bộ hồ sơ (XH2), kể cả trống (chưa giao).
+        """
         if submission.assigned_document_id is not None:
             row = (
-                self.session.query(ProjectCase.assigned_input_user_id)
+                self.session.query(AssignedDocument.assigned_to_user_id)
                 .join(
                     ProjectDocumentAsset,
-                    ProjectDocumentAsset.case_id == ProjectCase.id,
+                    ProjectDocumentAsset.assigned_document_id == AssignedDocument.id,
                 )
                 .filter(
                     ProjectDocumentAsset.assigned_document_id
@@ -52,8 +55,8 @@ class SubmissionRepository(BaseRepository[Submission]):
     ) -> dict[int, int | None]:
         """Resolve current input ownership for a batch in one query.
 
-        A project-case assignment, including an explicit ``NULL`` assignment,
-        takes precedence over the report's original author just like
+        The dossier assignment synced onto a project PDF, including an explicit
+        ``NULL`` (unassigned), takes precedence over the report's original author just like
         :meth:`active_input_user_id`.
         """
         result = {
@@ -71,10 +74,10 @@ class SubmissionRepository(BaseRepository[Submission]):
         assignee_by_document = dict(
             self.session.query(
                 ProjectDocumentAsset.assigned_document_id,
-                ProjectCase.assigned_input_user_id,
+                AssignedDocument.assigned_to_user_id,
             ).join(
-                ProjectCase,
-                ProjectCase.id == ProjectDocumentAsset.case_id,
+                AssignedDocument,
+                AssignedDocument.id == ProjectDocumentAsset.assigned_document_id,
             ).filter(
                 ProjectDocumentAsset.assigned_document_id.in_(document_ids),
             ).all()
@@ -98,7 +101,7 @@ class SubmissionRepository(BaseRepository[Submission]):
         page_size: int,
         duplicate_only: bool = False,
     ) -> tuple[list[Submission], int, int, int]:
-        """Paginate reports owned by a user's current project assignment."""
+        """Paginate reports owned by a user's current dossier assignment (XH2)."""
         query = self._apply_filters(
             self.session.query(Submission),
             owner_id=None,
@@ -114,11 +117,14 @@ class SubmissionRepository(BaseRepository[Submission]):
             ProjectDocumentAsset.assigned_document_id
             == Submission.assigned_document_id,
         ).outerjoin(
-            ProjectCase,
-            ProjectCase.id == ProjectDocumentAsset.case_id,
+            AssignedDocument,
+            AssignedDocument.id == ProjectDocumentAsset.assigned_document_id,
         )
         query = query.filter(or_(
-            ProjectCase.assigned_input_user_id == user_id,
+            and_(
+                ProjectDocumentAsset.id.is_not(None),
+                AssignedDocument.assigned_to_user_id == user_id,
+            ),
             and_(
                 ProjectDocumentAsset.id.is_(None),
                 Submission.created_by_user_id == user_id,

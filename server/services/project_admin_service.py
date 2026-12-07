@@ -11,6 +11,7 @@ from server.models import CaseInputAssignment
 from server.repositories.project_admin_repository import ProjectAdminRepository
 from server.repositories.workflow_repository import WorkflowRepository
 from server.services import export_job_service
+from server.services.dossier_assignment_service import apply_box_assignment
 from server.services.project_policy_service import get_effective_policy
 from server.services.project_service import _validate_project_members
 from server.services.project_workspace_service import sync_project_assets_to_documents
@@ -231,6 +232,10 @@ def update_project_members(
                     changed_by_user_id=changed_by_user_id,
                     reason="member_configuration",
                 )
+                apply_box_assignment(
+                    db, case_row=case_row, role="input",
+                    actor_user_id=changed_by_user_id, end_reason="member_configuration",
+                )
                 result["input_cases_transferred"] += 1
 
         for case_row in cases:
@@ -252,6 +257,10 @@ def update_project_members(
                     to_user_id=next_reviewer_id,
                     changed_by_user_id=changed_by_user_id,
                     reason="member_configuration",
+                )
+                apply_box_assignment(
+                    db, case_row=case_row, role="reviewer",
+                    actor_user_id=changed_by_user_id, end_reason="member_configuration",
                 )
                 result["reviewer_cases_transferred"] += 1
 

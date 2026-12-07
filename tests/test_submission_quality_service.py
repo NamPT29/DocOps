@@ -357,8 +357,9 @@ def test_transferred_assignee_corrects_only_reviewer_changes_without_owning_erro
     new_input = User(username="quality-new-input", password="hash", role="user")
     db.add(new_input)
     db.flush()
-    case_row = db.query(ProjectCase).one()
-    case_row.assigned_input_user_id = new_input.id
+    # XH2: người nhập của PDF là người giữ bộ hồ sơ, đồng bộ văn bản ghi vào văn bản của PDF.
+    document = db.get(AssignedDocument, submission.assigned_document_id)
+    document.assigned_to_user_id = new_input.id
     db.commit()
 
     assert submission.created_by_user_id == original_input.id

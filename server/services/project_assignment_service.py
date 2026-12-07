@@ -8,6 +8,7 @@ from server.models import CaseInputAssignment
 from server.repositories.project_assignment_repository import ProjectAssignmentRepository
 from server.repositories.workflow_repository import WorkflowRepository
 from server.services import account_policy_service as account_policy
+from server.services.dossier_assignment_service import apply_box_assignment
 from server.services.project_policy_service import get_effective_policy
 from server.services.project_workspace_service import sync_project_assets_to_documents
 
@@ -104,6 +105,10 @@ def assign_unassigned_project_cases(db, *, project_id, changed_by_user_id):
                 changed_by_user_id=changed_by_user_id,
                 reason="initial_import",
             )
+            apply_box_assignment(
+                db, case_row=case_row, role="input",
+                actor_user_id=changed_by_user_id, end_reason="initial_import",
+            )
 
     for case_row in cases:
         if case_row.assigned_reviewer_user_id == case_row.assigned_input_user_id:
@@ -119,6 +124,10 @@ def assign_unassigned_project_cases(db, *, project_id, changed_by_user_id):
                 to_user_id=None,
                 changed_by_user_id=changed_by_user_id,
                 reason="prevent_self_review",
+            )
+            apply_box_assignment(
+                db, case_row=case_row, role="reviewer",
+                actor_user_id=changed_by_user_id, end_reason="prevent_self_review",
             )
 
     unassigned_reviewer_cases = sorted(
@@ -149,6 +158,10 @@ def assign_unassigned_project_cases(db, *, project_id, changed_by_user_id):
             to_user_id=reviewer_user_id,
             changed_by_user_id=changed_by_user_id,
             reason="initial_import",
+        )
+        apply_box_assignment(
+            db, case_row=case_row, role="reviewer",
+            actor_user_id=changed_by_user_id, end_reason="initial_import",
         )
 
     db.flush()
@@ -246,6 +259,13 @@ def assign_case_input(db, *, project_id: int, case_id: int, user_id: int, actor_
         changed_by_user_id=actor_user_id,
         reason="manual_assignment",
     )
+    # Cầu nối tới XH3 (người dùng chọn): giao hộp = giao mọi bộ hồ sơ của hộp, cả người nhập lẫn người kiểm
+    # của hộp (hộp giao trước XH2 chưa có người kiểm theo bộ thì được bổ sung ở đây).
+    for role in ("input", "reviewer"):
+        apply_box_assignment(
+            db, case_row=case_row, role=role,
+            actor_user_id=actor_user_id, end_reason="manual_assignment",
+        )
     # Condition 1: sync documents within the same transaction
     sync_project_assets_to_documents(db, project_id=project_id)
     db.commit()
@@ -368,6 +388,17 @@ def revoke_case_input(
             reason=reason_str,
         )
 
+    # Cầu nối tới XH3: thu hồi / chuyển giao hộp áp cho mọi bộ hồ sơ của hộp; chuyển giao thì bổ sung cả người
+    # kiểm của hộp cho bộ chưa có (hộp giao trước XH2).
+    apply_box_assignment(
+        db, case_row=case_row, role="input",
+        actor_user_id=actor_user_id, end_reason=reason_str[:255],
+    )
+    if new_user_id is not None:
+        apply_box_assignment(
+            db, case_row=case_row, role="reviewer",
+            actor_user_id=actor_user_id, end_reason=reason_str[:255],
+        )
     # Condition 1: sync documents within the same transaction
     sync_project_assets_to_documents(db, project_id=project_id)
     db.commit()

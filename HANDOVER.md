@@ -131,6 +131,11 @@ File: kho PDF, thư mục biểu mẫu (TEMPLATE_STORAGE_PATH), thư mục bàn 
 - Sau bàn giao: sửa hồ sơ của dự án đã khóa trả **423** `project_handed_over`.
 - Dự án đã bật quy trình: không tự giao người nhập khi tải PDF; dự án chưa bật thì tự giao hộp chưa từng giao.
 - Hộp không có PDF không giao tay được (409 "Hộp chưa có PDF không thể giao nhập liệu").
+- **Từ XH2 (07/12/2026)**: ai nhập / ai kiểm một PDF lấy theo **bộ hồ sơ** chứa PDF (`dossier_assignments`, thư mục ngay dưới
+  hộp), do đồng bộ văn bản (`sync_project_assets_to_documents`) ghi vào văn bản của PDF; cột hộp `assigned_*_user_id` không còn
+  quyết định quyền. Cầu nối tạm tới XH3 (người dùng chọn): giao / chuyển giao / tự chia / Lưu người tham gia theo hộp ghi
+  người nhập và người kiểm của hộp vào mọi bộ của hộp (`server/services/dossier_assignment_service.py`). Hộp giao trước XH2
+  không mang sang (D8): nhân viên không thấy PDF tới khi Admin giao lại. [XN XH2: test + chạy demo]
 
 ### 2.4 Luồng chính [XN]
 1. Admin tạo dự án (biểu mẫu, người nhập, người kiểm) và tải thư mục PDF `<Năm>/<Hộp>/<Hồ sơ>/*.pdf`.

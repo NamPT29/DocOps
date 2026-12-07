@@ -31,6 +31,14 @@ nó. Hạ về 0022 không khôi phục. Sau khi nâng: tải PDF của các h�
 Kiểm trước khi nâng xem có hộp nào như vậy không:
 `select project_id, case_key from project_cases where case_key like '::muc-luc/%';`
 
+**Giao việc theo bộ hồ sơ (từ lát XH2, 07/12/2026): phân công hộp làm trước khi cập nhật HẾT HIỆU LỰC** (D8,
+người dùng duyệt: không chuyển dữ liệu). Sau khi cập nhật, ai nhập / ai kiểm một PDF lấy theo bộ hồ sơ chứa PDF;
+hộp đã giao từ trước hiện vẫn ghi tên người giữ ở màn hình Admin nhưng nhân viên KHÔNG còn thấy PDF của hộp đó
+(bản nhập đã có giữ nguyên). Admin giao lại: "Thu hồi / chuyển giao" hộp (hoặc thu hồi rồi giao lại), lúc đó người
+kiểm của hộp cũng được ghi lại cho mọi bộ; từ XH4 nhân viên tự xin. Danh sách hộp đang giao trước khi cập nhật (để giao lại):
+`select project_id, case_key, assigned_input_user_id, assigned_reviewer_user_id from project_cases
+ where assigned_input_user_id is not null or assigned_reviewer_user_id is not null order by project_id, case_key;`
+
 **Migration 0024_remove_unused_tables (07/12/2026) XÓA DỮ LIỆU không lấy lại được** của các tính năng đã bỏ
 (lát X2): bảng chi trả (`project_work_rates`, `payroll_periods`, `payroll_lines`), check nhập vòng 2
 (`case_entry_qc_samplings`, `case_entry_qc_sample_items`), thông báo (`notifications`, `notification_recipients`),

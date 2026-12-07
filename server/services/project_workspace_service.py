@@ -12,6 +12,7 @@ from server.models import (
 from server.repositories.project_repository import ProjectRepository
 from server.repositories.project_workspace_repository import ProjectWorkspaceRepository
 from server.repositories.template_repository import TemplateRepository
+from server.services.dossier_assignment_service import dossier_folder_key, dossier_users_for_sync
 
 
 def _project_folder_group(project_id, case_key):
@@ -53,6 +54,21 @@ def sync_project_assets_to_documents(db, *, project_id):
         raise HTTPException(status_code=404, detail="Không tìm thấy dự án")
 
     rows = repository.list_assets_with_cases(project_id)
+    # XH2: ai nhập / ai kiểm một PDF lấy theo bộ hồ sơ chứa PDF (dossier_assignments), không theo cột của hộp.
+    folder_key_by_asset = {
+        asset.id: dossier_folder_key(asset.relative_path, case_row.case_key)
+        for asset, case_row in rows
+    }
+    folder_keys_by_case = {}
+    for asset, case_row in rows:
+        if asset.status == "active":
+            folder_keys_by_case.setdefault(case_row.id, set()).add(folder_key_by_asset[asset.id])
+    dossier_users = dossier_users_for_sync(
+        db,
+        project_id=project_id,
+        cases_by_id={case_row.id: case_row for _asset, case_row in rows},
+        folder_keys_by_case=folder_keys_by_case,
+    )
     linked_document_ids = {
         asset.assigned_document_id
         for asset, _case_row in rows
@@ -69,6 +85,9 @@ def sync_project_assets_to_documents(db, *, project_id):
     updated = 0
 
     for asset, case_row in rows:
+        folder_key = folder_key_by_asset[asset.id]
+        input_user_id = dossier_users.get((case_row.id, folder_key, "input"))
+        reviewer_user_id = dossier_users.get((case_row.id, folder_key, "reviewer"))
         document = documents_by_id.get(asset.assigned_document_id)
         if asset.assigned_document_id is not None and document is None:
             asset.assigned_document_id = None
@@ -78,7 +97,7 @@ def sync_project_assets_to_documents(db, *, project_id):
                 AssignedDocument(
                     original_filename=asset.original_filename,
                     uuid_filename=asset.storage_filename,
-                    assigned_to_user_id=case_row.assigned_input_user_id,
+                    assigned_to_user_id=input_user_id,
                     template_id=project.template_id,
                     status="pending",
                 )
@@ -94,7 +113,7 @@ def sync_project_assets_to_documents(db, *, project_id):
 
         document.original_filename = asset.original_filename
         document.uuid_filename = asset.storage_filename
-        document.assigned_to_user_id = case_row.assigned_input_user_id
+        document.assigned_to_user_id = input_user_id
         document.template_id = project.template_id
         document.status = _document_workflow_status(
             asset.status,
@@ -128,7 +147,6 @@ def sync_project_assets_to_documents(db, *, project_id):
             folders_by_document[document.id] = folder
 
         review_assignment = review_assignments_by_document.get(document.id)
-        reviewer_user_id = case_row.assigned_reviewer_user_id
         if reviewer_user_id is None:
             if review_assignment:
                 repository.delete_document_review_assignment(review_assignment)

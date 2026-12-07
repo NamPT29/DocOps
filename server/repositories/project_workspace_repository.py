@@ -61,7 +61,8 @@ class ProjectWorkspaceRepository:
         ).filter(
             ProjectDocumentAsset.project_id == project_id,
             ProjectDocumentAsset.status == "active",
-            ProjectCase.assigned_input_user_id == user_id,
+            # XH2: người nhập theo bộ hồ sơ, do đồng bộ văn bản ghi vào văn bản của PDF.
+            AssignedDocument.assigned_to_user_id == user_id,
         ).order_by(
             ProjectCase.case_key,
             ProjectReportUnit.report_key,

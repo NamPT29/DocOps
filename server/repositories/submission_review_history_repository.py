@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from sqlalchemy import and_, func, or_
 
 from server.models import (
-    ProjectCase,
+    AssignedDocument,
     ProjectDocumentAsset,
     Submission,
     SubmissionReviewFieldHistory,
@@ -116,8 +116,8 @@ class SubmissionReviewHistoryRepository(BaseRepository[SubmissionReviewHistory])
                 == Submission.assigned_document_id,
             )
             .outerjoin(
-                ProjectCase,
-                ProjectCase.id == ProjectDocumentAsset.case_id,
+                AssignedDocument,
+                AssignedDocument.id == ProjectDocumentAsset.assigned_document_id,
             )
             .outerjoin(
                 SubmissionReviewSeen,
@@ -130,7 +130,10 @@ class SubmissionReviewHistoryRepository(BaseRepository[SubmissionReviewHistory])
             .filter(
                 Submission.status == "pending_input_confirmation",
                 or_(
-                    ProjectCase.assigned_input_user_id == input_user_id,
+                    and_(
+                        ProjectDocumentAsset.id.is_not(None),
+                        AssignedDocument.assigned_to_user_id == input_user_id,
+                    ),
                     and_(
                         ProjectDocumentAsset.id.is_(None),
                         Submission.created_by_user_id == input_user_id,
