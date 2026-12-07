@@ -48,8 +48,8 @@ vm.runInContext(fs.readFileSync('frontend/js/project_reports.js', 'utf8'), sandb
     const menu = fs.readFileSync('frontend/js/project_management.js', 'utf8');
     assert.match(menu, /label: 'Xem trước đóng gói \(Excel\)', hint: '[^']+', icon: 'fa-list-check',\s*handler: \(\) => downloadNormalizationPlan\(project\)/);
     const html = fs.readFileSync('frontend/admin.html', 'utf8');
-    assert(html.includes('js/project_reports.js?v=1.09'), 'admin.html phải nạp project_reports.js?v=1.09');
-    assert(html.includes('js/project_management.js?v=2.29'), 'admin.html phải nạp project_management.js?v=2.29');
+    assert(html.includes('js/project_reports.js?v=1.10'), 'admin.html phải nạp project_reports.js?v=1.10');
+    assert(html.includes('js/project_management.js?v=2.30'), 'admin.html phải nạp project_management.js?v=2.30');
     console.log('Normalization plan self-check: OK');
 })().catch(error => {
     console.error(error);

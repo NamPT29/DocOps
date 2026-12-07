@@ -132,6 +132,7 @@ async function updateProjectStatus(project, status, select) {
         if (!response) throw new Error('Không thể cập nhật trạng thái dự án.');
         project.status = response.data?.status || status;
         select.className = `form-select form-select-sm ${PROJECT_STATUS_CLASSES[project.status] || ''}`.trim();
+        if (typeof showSuccessToast === 'function') showSuccessToast(`Đã đổi trạng thái dự án “${project.name}” thành ${PROJECT_STATUS_LABELS[project.status] || project.status}.`);
     } catch (error) {
         project.status = previousStatus;
         select.value = previousStatus;

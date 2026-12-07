@@ -35,7 +35,7 @@ assert.match(workflowJs, /caseItem\.assigned_reviewer_user_id && u\.id === caseI
 assert.match(managementJs, /timeZone:\s*'Asia\/Ho_Chi_Minh'/, 'project_management.js must format with Asia/Ho_Chi_Minh');
 assert.doesNotMatch(managementJs, /due_at\.substring\(0,\s*16\)/, 'due_at must not use UTC substring');
 assert.doesNotMatch(managementJs, /assigned_at\.substring\(0,\s*16\)/, 'assigned_at must not use UTC substring');
-assert.match(html, /project_management\.js\?v=2\.29/, 'admin.html must load project_management.js?v=2.29');
+assert.match(html, /project_management\.js\?v=2\.30/, 'admin.html must load project_management.js?v=2.30');
 assert.match(html, /project_workflow\.js\?v=[\d.]+/, 'admin.html must load project_workflow.js with a ?v= version');
 
 // 6. Fix infinite recursion in formatVietnamDateTime and verify actual timezone output
@@ -104,6 +104,8 @@ function findAll(node, predicate, out = []) {
     uiCtx.apiCall = async (url, options) => { calls.push({ url, options }); return { status: 'ok' }; };
     uiCtx.refreshProjectWorkflow = async () => true;
     uiCtx.projectWorkflowProjectId = 1;
+    const toasts = [];
+    uiCtx.showSuccessToast = message => toasts.push(message);
 
     uiCtx.renderWorkflowReadyInput({
         cases: [{ case_id: 7, case_key: '0001', display_name: 'Hộp 0001', pdf_count: 6, assigned_reviewer_user_id: 3 }],
@@ -129,6 +131,7 @@ function findAll(node, predicate, out = []) {
     await withTimeout(button.listeners.click(), 'Giao hộp khi chưa chọn người bị treo');
     assert.strictEqual(calls.length, 0, 'Chưa chọn người nhập thì không gọi API');
     assert.deepStrictEqual(alerts, ['Vui lòng chọn người nhập liệu.']);
+    assert.deepStrictEqual(toasts, [], 'TB1: chưa giao thì không báo thành công');
 
     // Chọn ctv1 rồi giao: gọi đúng endpoint bằng case_id.
     select.value = '4';
@@ -138,6 +141,13 @@ function findAll(node, predicate, out = []) {
     assert.strictEqual(calls[0].options.method, 'POST');
     assert.deepStrictEqual(JSON.parse(calls[0].options.body), { user_id: 4 });
     assert.strictEqual(button.disabled, false, 'Nút được bật lại sau khi giao');
+    assert.deepStrictEqual(toasts, ['Đã giao hộp Hộp 0001 cho Người nhập.'], 'TB1: giao xong báo thành công');
+
+    // Máy chủ từ chối (apiCall trả null sau khi đã báo lỗi): không báo thành công.
+    uiCtx.apiCall = async (url, options) => { calls.push({ url, options }); return null; };
+    await withTimeout(button.listeners.click(), 'Giao hộp lỗi bị treo');
+    assert.strictEqual(calls.length, 2);
+    assert.strictEqual(toasts.length, 1, 'TB1: giao lỗi không báo thành công');
 
     console.log('Case assignment self-check passed.');
 })().catch(error => {

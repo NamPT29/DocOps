@@ -103,6 +103,7 @@ let promptResult = null;
 let alertMessages = [];
 let createdUrls = [];
 let revokedUrls = [];
+let toasts = [];
 
 const formatter = managementSource.match(/function formatVietnamDateTime[\s\S]*?\n\}/)[0];
 const authSource = fs.readFileSync('frontend/auth.js', 'utf8');
@@ -137,6 +138,7 @@ const sandbox = {
     WORKFLOW_STATUS_LABELS: { done: 'Xong', in_progress: 'Đang xử lý', pending: 'Chờ' },
     currentUser: { role: 'admin' },
     refreshProjectWorkflow: () => { refreshCount++; },
+    showSuccessToast: message => toasts.push(message),
     URL: {
         createObjectURL: (blob) => {
             const url = 'blob:test-' + Math.random();
@@ -171,6 +173,7 @@ async function runTest() {
     requests.length = 0;
     await btnChot.listeners.click();
     assert.equal(requests.length, 0, 'No API call if confirm false');
+    assert.deepEqual(toasts, [], 'TB1: không chốt thì không báo thành công');
     
     
     let refreshCount = 0;
@@ -182,6 +185,7 @@ async function runTest() {
     assert.equal(requests[0].method, 'POST');
     assert.equal(requests[0].url, '/api/projects/1/workflow/cases/2/entry-qc/round1');
     assert.equal(refreshCount, 1);
+    assert.deepEqual(toasts, ['Đã chốt kết quả Check nhập liệu hộp Box 1.'], 'TB1: chốt xong báo thành công');
 
     // (b) status in_progress, chưa chốt -> không có nút nào
     routes = {
@@ -238,6 +242,8 @@ async function runTest() {
     assert.equal(requests[0].url, '/api/projects/1/workflow/cases/2/entry-qc/resolve');
     assert.equal(requests[0].body.reason, 'valid reason');
     assert.equal(refreshCount, 1);
+    assert.deepEqual(toasts.slice(-1), ['Đã duyệt kèm lý do Check nhập liệu hộp Box 3.'], 'TB1: duyệt xong báo thành công');
+    const toastsBefore409 = toasts.length;
     
     // 409 error
     routes['POST /api/projects/1/workflow/cases/2/entry-qc/resolve'] = () => ({ _status: 409, _body: { status: 'error', detail: { code: 'c', message: 'Lỗi 409' } } });
@@ -247,6 +253,7 @@ async function runTest() {
     txt = text(overlay);
     assert.match(txt, /Lỗi 409/);
     assert.equal(refreshCount, 0);
+    assert.equal(toasts.length, toastsBefore409, 'TB1: lỗi 409 không báo thành công');
 
     // (d) đã duyệt -> hiện lý do, không nút
     routes = {

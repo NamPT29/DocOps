@@ -193,6 +193,7 @@ async function openEntryQc(caseId, caseName) {
                 } else {
                     await render();
                     if (typeof refreshProjectWorkflow === 'function') refreshProjectWorkflow();
+                    if (typeof showSuccessToast === 'function') showSuccessToast(`Đã chốt kết quả Check nhập liệu hộp ${caseName}.`);
                 }
             });
             footer.appendChild(chotBtn);
@@ -232,6 +233,7 @@ async function openEntryQc(caseId, caseName) {
                 } else {
                     await render();
                     if (typeof refreshProjectWorkflow === 'function') refreshProjectWorkflow();
+                    if (typeof showSuccessToast === 'function') showSuccessToast(`Đã duyệt kèm lý do Check nhập liệu hộp ${caseName}.`);
                 }
             });
             footer.appendChild(resolveBtn);

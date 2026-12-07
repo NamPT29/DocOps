@@ -430,6 +430,29 @@ async function apiCall(url, options = {}, errorMessage = "Lỗi kết nối máy
     }
 }
 
+// TB1: thông báo nổi "thành công" dùng chung (admin.html, index.html), góc phải dưới, tự tắt.
+// Dùng toast-container của Bootstrap (nổi trên hộp thoại), chữ hiển thị bằng textContent (CSP).
+const SUCCESS_TOAST_MS = 3000;
+
+function showSuccessToast(message) {
+    const text = String(message || '').trim();
+    if (!text || typeof document === 'undefined' || !document.body) return null;
+    let container = document.getElementById('appToastContainer');
+    if (!container) {
+        container = document.createElement('div');
+        container.id = 'appToastContainer';
+        container.className = 'toast-container position-fixed bottom-0 end-0 p-3';
+        document.body.appendChild(container);
+    }
+    const item = document.createElement('div');
+    item.className = 'alert alert-success shadow-sm mb-2';
+    item.setAttribute('role', 'status');
+    item.textContent = text;
+    container.appendChild(item);
+    setTimeout(() => item.remove(), SUCCESS_TOAST_MS);
+    return item;
+}
+
 // ---------------- ADMIN LOGIC ----------------
 
 // FR-AUT-02/03: account types (BA mục 3) and the CTV expiry date.

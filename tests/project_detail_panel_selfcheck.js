@@ -171,7 +171,7 @@ const button = (row, label) => walk(detailOf(row)).find(n => n.tagName === 'BUTT
     const adminPage = fs.readFileSync('frontend/admin-page.js', 'utf8');
     assert.match(adminPage, /'project-assets-upload': \(\) => startProjectAssetsUpload\(\)/);
     assert.match(adminPage, /'run-project-export': \(\) => runProjectExport\(\)/);
-    for (const asset of ['js/project_management.js?v=2.29', 'js/project_reports.js?v=1.09', 'js/project_policy.js?v=1.06',
+    for (const asset of ['js/project_management.js?v=2.30', 'js/project_reports.js?v=1.10', 'js/project_policy.js?v=1.06',
         'admin-page.js?v=16', 'css/windows-ui.css?v=16']) {
         assert(html.includes(asset), `admin.html nạp ${asset}`);
     }

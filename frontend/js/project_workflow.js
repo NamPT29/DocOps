@@ -175,7 +175,7 @@ function renderWorkflowCases(data) {
                 button.type = 'button';
                 button.className = 'btn btn-sm btn-outline-secondary ms-1 py-0';
                 button.textContent = label;
-                button.addEventListener('click', () => workflowTransition(item.case_id, key, action));
+                button.addEventListener('click', () => workflowTransition(item.case_id, key, action, stage.label, item.display_name));
                 td.appendChild(button);
             });
             if (key === 'entry_qc' && typeof openEntryQc === 'function') {
@@ -297,8 +297,11 @@ function renderWorkflowReadyInput(data) {
                     }
                 );
                 if (resp) {
+                    const chosen = eligibleUsers.find(u => String(u.id) === String(selectedUserId));
+                    const userLabel = chosen ? (chosen.full_name || chosen.username) : '';
                     await refreshProjectWorkflow();
                     if (typeof loadProjectList === 'function') await loadProjectList();
+                    if (typeof showSuccessToast === 'function') showSuccessToast(`Đã giao hộp ${caseItem.display_name || caseItem.case_key || ''} cho ${userLabel}.`);
                 }
             } finally {
                 assignBtn.disabled = false;
@@ -333,12 +336,15 @@ async function saveProjectWorkflow() {
         });
         if (!response) return;
         await refreshProjectWorkflow();
+        if (typeof showSuccessToast === 'function') showSuccessToast('Đã lưu cấu hình quy trình.');
     } finally {
         if (button) button.disabled = false;
     }
 }
 
-async function workflowTransition(caseId, stageKey, action) {
+const WORKFLOW_TRANSITION_DONE = {start: 'Đã bắt đầu', complete: 'Đã hoàn tất', reopen: 'Đã mở lại'};
+
+async function workflowTransition(caseId, stageKey, action, stageLabel, caseName) {
     let reason = null;
     if (action === 'reopen') {
         reason = (window.prompt('Nhập lý do:') || '').trim();
@@ -359,6 +365,8 @@ async function workflowTransition(caseId, stageKey, action) {
     const data = await res.json().catch(() => ({}));
     if (res.ok && data.status === 'ok') {
         await refreshProjectWorkflow();
+        if (typeof showSuccessToast === 'function') showSuccessToast(`${WORKFLOW_TRANSITION_DONE[action] || 'Đã cập nhật'} bước ${stageLabel || stageKey}`
+            + (caseName ? ` của hộp ${caseName}.` : '.'));
         return;
     }
     

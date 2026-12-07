@@ -65,7 +65,7 @@ assert(!adminHtml.includes('id="assignReviewerCheckboxes"'));
 assert(!adminHtml.includes('id="assignmentRevocationTableBody"'));
 assert(!adminHtml.includes('id="reassignReviewerCheckboxes"'));
 assert(!adminHtml.includes('id="reviewerFolderReassignmentPreview"'));
-assert(adminHtml.includes('auth.js?v=102.10'));
+assert(adminHtml.includes('auth.js?v=102.11'));
 // R1: module điều phối tài liệu cũ (kho, giao, thu hồi, chia lại người kiểm tra) đã gỡ hẳn.
 for (const page of [adminHtml, employeeHtml]) {
     assert(!page.includes('admin_operations.js'));

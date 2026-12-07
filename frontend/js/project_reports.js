@@ -299,6 +299,7 @@ async function approveProjectSubmission(submissionId) {
         reloadProjectReports(),
         typeof loadProjectList === 'function' ? loadProjectList() : Promise.resolve(),
     ]);
+    if (typeof showSuccessToast === 'function') showSuccessToast('Đã xác nhận kiểm duyệt hồ sơ.');
 }
 
 async function reopenProjectSubmission(submissionId) {
@@ -309,6 +310,7 @@ async function reopenProjectSubmission(submissionId) {
         reloadProjectReports(),
         typeof loadProjectList === 'function' ? loadProjectList() : Promise.resolve(),
     ]);
+    if (typeof showSuccessToast === 'function') showSuccessToast('Đã chuyển hồ sơ về Chờ duyệt.');
 }
 
 async function deleteProjectSubmission(submissionId) {
@@ -319,6 +321,7 @@ async function deleteProjectSubmission(submissionId) {
         reloadProjectReports(),
         typeof loadProjectList === 'function' ? loadProjectList() : Promise.resolve(),
     ]);
+    if (typeof showSuccessToast === 'function') showSuccessToast('Đã xóa hồ sơ.');
 }
 
 // V2: một nút "Xuất Excel" thay cho "Xuất toàn bộ" + "Chỉ xuất hồ sơ đã kiểm duyệt": hộp thoại hỏi phạm vi,
