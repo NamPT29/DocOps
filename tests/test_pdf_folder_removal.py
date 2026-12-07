@@ -239,3 +239,17 @@ def test_staff_with_kept_credit_cannot_be_deleted(db, w, tmp_path, monkeypatch):
     _finish(db, w, _open(db, w, "rut-c", without=["c"]), confirm=True)
     assert UserRepository(db).deletion_blockers(w["kiem2"].id) == ["công của bản nhập đã xóa cùng PDF"]
 
+
+def test_consent_is_not_required_when_listed_pdfs_are_already_gone(db, w, tmp_path, monkeypatch):
+    """XH11b: PDF trong danh sách chờ xóa đã bị xóa từ trước (nút ✕) thì hoàn tất không đòi đồng ý nữa."""
+    from server.services.project_admin_service import hard_delete_project_pdf
+
+    monkeypatch.setenv("PDF_STORAGE_PATH", str(tmp_path))
+    session = _open(db, w, "rut-c", without=["c"])
+    assert session["removal"]["pdf_count"] == 1
+    hard_delete_project_pdf(db, project_id=w["project"].id, asset_id=w["assets"]["c"].id,
+                            deleted_by_user_id=w["admin"].id)
+    assert get_upload_session(db, session_id=session["id"])["removal"] is None
+    result = _finish(db, w, session, confirm=False)
+    assert (result["state"], result["removed_pdfs"]) == ("completed", 0)
+

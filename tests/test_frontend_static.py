@@ -31,3 +31,13 @@ def test_root_file_resolver_blocks_temp_and_path_traversal(tmp_path):
     assert resolve_public_frontend_file(frontend_dir, "temp.html") is None
     assert resolve_public_frontend_file(frontend_dir, "./TEMP.html") is None
     assert resolve_public_frontend_file(frontend_dir, "../outside.txt") is None
+
+
+def test_html_pages_are_revalidated_but_scripts_keep_caching():
+    """XH11b: admin.html lưu đệm từng nạp project_upload.js bản cũ sau khi cập nhật code."""
+    from server.main import serve_index, serve_root_files
+
+    assert serve_index().headers.get("cache-control") == "no-cache"
+    assert serve_root_files("admin.html").headers.get("cache-control") == "no-cache"
+    assert serve_root_files("index.html").headers.get("cache-control") == "no-cache"
+    assert serve_root_files("js/project_upload.js").headers.get("cache-control") is None

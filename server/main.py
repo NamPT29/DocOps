@@ -188,15 +188,25 @@ def health_ready():
         "database_revision": state.current,
     }
 
+# XH11b: trang HTML luôn hỏi lại máy chủ (no-cache) để sau khi cập nhật code, trình duyệt nạp đúng ?v= mới của JS;
+# trước đây admin.html lưu đệm vẫn nạp project_upload.js cũ.
+HTML_CACHE_HEADERS = {"Cache-Control": "no-cache"}
+
+
+def _frontend_file_response(file_path):
+    headers = HTML_CACHE_HEADERS if str(file_path).lower().endswith(".html") else None
+    return FileResponse(file_path, headers=headers)
+
+
 @app.get("/")
 def serve_index():
-    return FileResponse("frontend/index.html")
+    return _frontend_file_response("frontend/index.html")
 
 @app.get("/{filename:path}")
 def serve_root_files(filename: str):
     file_path = resolve_public_frontend_file(Path("frontend"), filename)
     if file_path is not None:
-        return FileResponse(file_path)
+        return _frontend_file_response(file_path)
     raise HTTPException(status_code=404, detail="File not found")
 
 logger.info("Server initialized successfully")

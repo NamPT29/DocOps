@@ -549,13 +549,16 @@ def finalize_upload_session(db, *, session_id, confirm_removal=False):
         for item in upload_files
     ])
     removal_ids = load_removal_ids(session)
-    if removal_ids and not confirm_removal:
+    # XH11b: chỉ đòi đồng ý khi còn PDF thật sự sẽ xóa (PDF trong danh sách có thể đã bị xóa / thay từ trước).
+    pending_removal = removal_preview(db, project.id, removal_ids) if removal_ids else None
+    if pending_removal and not confirm_removal:
         raise HTTPException(
             status_code=409,
             detail={
                 "code": "removal_not_confirmed",
-                "message": "Có PDF không còn trong folder gốc sẽ bị xóa khỏi dự án; cần Admin đồng ý trước.",
-                "removal": removal_preview(db, project.id, removal_ids),
+                "message": ("Có PDF không còn trong folder gốc sẽ bị xóa khỏi dự án; cần Admin đồng ý trước. "
+                            "Nếu không thấy hộp hỏi đồng ý: tải lại trang (Ctrl+F5) rồi cập nhật lại."),
+                "removal": pending_removal,
             },
         )
     incomplete = [item.relative_path for item in upload_files if item.status != "uploaded"]
