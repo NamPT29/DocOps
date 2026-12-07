@@ -12,6 +12,7 @@ from server.models import (
     ProjectMember,
     ProjectPdfDeletionAudit,
     ProjectUploadSession,
+    RemovedWorkCredit,
     Submission,
     SubmissionQualityAssessment,
     SubmissionReviewAssignment,
@@ -224,6 +225,16 @@ class UserRepository(BaseRepository[User]):
                 "nhật ký xóa PDF",
                 ProjectPdfDeletionAudit.id,
                 ProjectPdfDeletionAudit.deleted_by_user_id == user_id,
+            ),
+            (
+                "công của bản nhập đã xóa cùng PDF",
+                RemovedWorkCredit.id,
+                or_(
+                    RemovedWorkCredit.input_user_id == user_id,
+                    RemovedWorkCredit.assessed_input_user_id == user_id,
+                    RemovedWorkCredit.reviewer_user_id == user_id,
+                    RemovedWorkCredit.removed_by_user_id == user_id,
+                ),
             ),
             (
                 "nhật ký khóa tài khoản",

@@ -231,8 +231,33 @@ function projectUploadDoneText(session) {
     const imported = Number(session.imported_files || 0);
     const unchanged = Math.max(0, Number(session.total_files || 0) - Number(session.requested_files || 0));
     const existing = unchanged + Number(session.reused_files || 0);
-    if (!imported) return `Hoàn tất: không có PDF mới, ${existing.toLocaleString('vi-VN')} PDF đã có sẵn.`;
-    return `Hoàn tất: ${imported.toLocaleString('vi-VN')} PDF mới, ${existing.toLocaleString('vi-VN')} PDF đã có sẵn.`;
+    const removed = Number(session.removed_pdfs || 0);
+    const removedText = removed ? ` Đã xóa ${removed.toLocaleString('vi-VN')} PDF không còn trong folder.` : '';
+    if (!imported) return `Hoàn tất: không có PDF mới, ${existing.toLocaleString('vi-VN')} PDF đã có sẵn.${removedText}`;
+    return `Hoàn tất: ${imported.toLocaleString('vi-VN')} PDF mới, ${existing.toLocaleString('vi-VN')} PDF đã có sẵn.${removedText}`;
+}
+
+// XH11: PDF có trong dự án mà không còn trong folder gốc sẽ bị xóa hẳn; Admin xem tóm tắt và đồng ý trước.
+function projectRemovalConfirmText(removal) {
+    const count = value => Number(value || 0).toLocaleString('vi-VN');
+    const list = (names, total) => {
+        const shownNames = (Array.isArray(names) ? names : []).join(', ');
+        const more = Number(total || 0) - (Array.isArray(names) ? names.length : 0);
+        return more > 0 ? `${shownNames} … (thêm ${count(more)})` : shownNames;
+    };
+    const lines = [`${count(removal.pdf_count)} PDF có trong dự án nhưng không còn trong folder sẽ bị XÓA HẲN khỏi dự án.`];
+    if (Number(removal.pdf_with_entries || 0)) {
+        lines.push(`Trong đó ${count(removal.pdf_with_entries)} PDF đã có ${count(removal.submission_count)} bản nhập: bản nhập bị xóa theo, công của người nhập / người kiểm vẫn giữ ở Thống kê.`);
+    }
+    if (Number(removal.box_count || 0)) lines.push(`Hộp không còn PDF: ${list(removal.boxes, removal.box_count)}.`);
+    if (Number(removal.emptied_dossier_count || 0)) {
+        lines.push(`Bộ hồ sơ không còn PDF (người đang giữ bị thu hồi): ${list(removal.emptied_dossiers, removal.emptied_dossier_count)}.`);
+    }
+    if (Number(removal.partial_dossier_count || 0)) {
+        lines.push(`Bộ hồ sơ bớt PDF (người đang giữ giữ nguyên): ${list(removal.partial_dossiers, removal.partial_dossier_count)}.`);
+    }
+    lines.push('Không khôi phục được. Đồng ý xóa và cập nhật? (Hủy: không thay đổi gì.)');
+    return lines.join('\n');
 }
 
 // Tải xong: báo kết quả, trả khung về trạng thái ban đầu và đóng lại (không để lộ form tạo dự án với folder cũ).
@@ -559,6 +584,12 @@ async function createAndUploadProject() {
         });
         if (!sessionData) return;
         const session = sessionData.session;
+        const removal = session.removal && Number(session.removal.pdf_count || 0) ? session.removal : null;
+        if (removal && !confirm(projectRemovalConfirmText(removal))) {
+            clearProjectUploadResumeState();
+            setProjectUploadStatus('Đã hủy cập nhật: chưa tải và chưa xóa PDF nào.', 'warning');
+            return;
+        }
         setProjectUploadStatus(
             `Máy chủ yêu cầu tải ${session.requested_files.toLocaleString('vi-VN')}/${session.total_files.toLocaleString('vi-VN')} PDF.`,
         );
@@ -566,7 +597,11 @@ async function createAndUploadProject() {
         setProjectUploadStatus('Đang hoàn tất và kiểm tra dữ liệu trên máy chủ...');
         const finalized = await apiCall(
             `/api/project-upload-sessions/${encodeURIComponent(session.id)}/finalize`,
-            {method: 'POST'},
+            {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({confirm_removal: Boolean(removal)}),
+            },
         );
         if (!finalized) return;
         clearProjectUploadResumeState();

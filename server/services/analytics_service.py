@@ -5,6 +5,7 @@ cùng quy ước với trang Tổng quan. Chỉ đọc dữ liệu, không ghi g
 """
 from collections import defaultdict
 from datetime import date, datetime, timedelta
+from types import SimpleNamespace
 
 from fastapi import HTTPException
 
@@ -66,14 +67,27 @@ def get_dashboard(db, *, start=None, end=None, project_id=None, now=None):
     assets = repository.active_asset_counts(project_ids)
     submissions = repository.submissions(project_ids)
     assessments = repository.assessments(project_ids)
+    # XH11: bản nhập bị xóa cùng PDF (không còn trong folder gốc) vẫn tính công nhân viên: lượt nhập theo người nhập
+    # và lúc nhập; lượt kiểm theo người kiểm và lúc kiểm. Tiến độ dự án (PDF, đã nhập / tổng) không tính chúng.
+    credits = repository.removed_credits(project_ids)
+    credit_entries = [row for row in credits if row.entered_at is not None]
+    credit_assessments = [
+        SimpleNamespace(
+            project_id=row.project_id, input_user_id=row.assessed_input_user_id,
+            reviewer_user_id=row.reviewer_user_id, visible_field_count=row.visible_field_count,
+            changed_field_count=row.changed_field_count, is_error_report=row.is_error_report,
+            assessed_at=row.assessed_at,
+        )
+        for row in credits if row.assessed_at is not None
+    ]
 
     # --- Theo ngày -------------------------------------------------------------------------
     days = [start_day + timedelta(days=offset) for offset in range((end_day - start_day).days + 1)]
     daily = {day: {"date": day.isoformat(), "entered": 0, "reviewed": 0} for day in days}
-    for row in submissions:
-        if in_range(row.created_at):
-            daily[_vn_day(row.created_at)]["entered"] += 1
-    for row in assessments:
+    for moment in [row.created_at for row in submissions] + [row.entered_at for row in credit_entries]:
+        if in_range(moment):
+            daily[_vn_day(moment)]["entered"] += 1
+    for row in [*assessments, *credit_assessments]:
         if in_range(row.assessed_at):
             daily[_vn_day(row.assessed_at)]["reviewed"] += 1
 
@@ -128,12 +142,14 @@ def get_dashboard(db, *, start=None, end=None, project_id=None, now=None):
         "fields_visible": 0, "fields_changed": 0,
         "active_days": set(), "open_dossiers": 0, "overdue_dossiers": 0,
     })
-    for row in submissions:
-        if row.created_by_user_id is not None and in_range(row.created_at):
-            item = staff[row.created_by_user_id]
+    entries = [(row.created_by_user_id, row.created_at) for row in submissions]
+    entries += [(row.input_user_id, row.entered_at) for row in credit_entries]
+    for user_id, moment in entries:
+        if user_id is not None and in_range(moment):
+            item = staff[user_id]
             item["entered"] += 1
-            item["active_days"].add(_vn_day(row.created_at))
-    for row in assessments:
+            item["active_days"].add(_vn_day(moment))
+    for row in [*assessments, *credit_assessments]:
         if not in_range(row.assessed_at):
             continue
         if row.reviewer_user_id is not None:
@@ -175,7 +191,7 @@ def get_dashboard(db, *, start=None, end=None, project_id=None, now=None):
     # --- Chỉ số chính ---------------------------------------------------------------------
     pdf_total = sum(int(value) for value in assets.values())
     entered_total = len({row.id for row in submissions})
-    assessed_in_range = [row for row in assessments if in_range(row.assessed_at)]
+    assessed_in_range = [row for row in [*assessments, *credit_assessments] if in_range(row.assessed_at)]
     visible = sum(int(row.visible_field_count or 0) for row in assessed_in_range)
     changed = sum(int(row.changed_field_count or 0) for row in assessed_in_range)
     thresholds = [row["error_threshold_percent"] for row in project_rows]

@@ -20,6 +20,13 @@ from server.models import (
 from server.repositories.project_upload_repository import ProjectUploadRepository
 from server.services.dossier_assignment_service import release_assignments_after_pdf_update
 from server.services.dossier_lock_service import ensure_upload_paths_editable
+from server.services.project_pdf_removal_service import (
+    dump_removal_ids,
+    load_removal_ids,
+    plan_folder_removal,
+    remove_assets,
+    removal_preview,
+)
 from server.services.arrangement_catalog_service import require_catalog_upload_structure
 from server.services.project_workspace_service import sync_project_assets_to_documents
 from server.utils.dossier_utils import dossier_folder_key
@@ -108,6 +115,16 @@ def serialize_upload_session(db, session):
     }
 
 
+def _with_removal_preview(db, session):
+    """XH11: phiên chưa hoàn tất kèm tóm tắt PDF sẽ xóa (không còn trong folder gốc) để Admin đồng ý."""
+    result = serialize_upload_session(db, session)
+    result["removal"] = (
+        removal_preview(db, session.project_id, load_removal_ids(session))
+        if session.status != "completed" else None
+    )
+    return result
+
+
 def create_or_resume_upload_session(
     db,
     *,
@@ -158,7 +175,7 @@ def create_or_resume_upload_session(
             )
             db.commit()
             db.refresh(existing_session)
-        return serialize_upload_session(db, existing_session)
+        return _with_removal_preview(db, existing_session)
 
     assets = repository.asset_identities(project.id)
     existing_assets = [
@@ -175,6 +192,10 @@ def create_or_resume_upload_session(
     ensure_upload_paths_editable(
         db, project.id, [(item["relative_path"], item["case_key"]) for item in required_items]
     )
+    # XH11: PDF đang dùng không còn trong folder gốc -> xóa khi hoàn tất, nếu Admin đồng ý (bộ đã chốt: chặn).
+    removal_ids = plan_folder_removal(
+        db, project.id, [item["normalized_relative_path"] for item in prepared["items"]]
+    )
 
     session = ProjectUploadSession(
         id=secrets.token_hex(24),
@@ -186,6 +207,7 @@ def create_or_resume_upload_session(
         total_files=prepared["total_files"],
         requested_files=len(required_items),
         expires_at=get_utc_now() + timedelta(hours=DEFAULT_UPLOAD_RETENTION_HOURS),
+        removal_asset_ids_json=dump_removal_ids(removal_ids),
     )
     db.add(session)
     # ProjectUploadFile only stores the foreign-key value; no ORM relationship
@@ -215,14 +237,14 @@ def create_or_resume_upload_session(
     project.status = "in_progress" if required_items else project.status
     db.commit()
     db.refresh(session)
-    return serialize_upload_session(db, session)
+    return _with_removal_preview(db, session)
 
 
 def get_upload_session(db, *, session_id):
     session = ProjectUploadRepository(db).get_session(session_id)
     if not session:
         raise HTTPException(status_code=404, detail="Không tìm thấy phiên tải")
-    return serialize_upload_session(db, session)
+    return _with_removal_preview(db, session)
 
 
 def _hash_file(path):
@@ -504,7 +526,7 @@ def _get_or_create_report(db, repository, project, case_row, grouping):
     return report
 
 
-def finalize_upload_session(db, *, session_id):
+def finalize_upload_session(db, *, session_id, confirm_removal=False):
     repository = ProjectUploadRepository(db)
     session = repository.lock_session(session_id)
     if not session:
@@ -526,6 +548,16 @@ def finalize_upload_session(db, *, session_id):
             report_level=project.report_level)["case_key"])
         for item in upload_files
     ])
+    removal_ids = load_removal_ids(session)
+    if removal_ids and not confirm_removal:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "removal_not_confirmed",
+                "message": "Có PDF không còn trong folder gốc sẽ bị xóa khỏi dự án; cần Admin đồng ý trước.",
+                "removal": removal_preview(db, project.id, removal_ids),
+            },
+        )
     incomplete = [item.relative_path for item in upload_files if item.status != "uploaded"]
     if incomplete:
         raise HTTPException(
@@ -602,6 +634,9 @@ def finalize_upload_session(db, *, session_id):
             )
             imported_files += 1
 
+        removed = {"removed_pdfs": 0, "removed_submissions": 0, "storage_filenames": []}
+        if removal_ids:
+            removed = remove_assets(db, project.id, removal_ids, actor_user_id=session.created_by_user_id)
         released = release_assignments_after_pdf_update(
             db, project_id=project.id, replaced_keys=replaced_dossiers,
             actor_user_id=session.created_by_user_id,
@@ -627,7 +662,20 @@ def finalize_upload_session(db, *, session_id):
                 pass
         raise
 
+    removed_files_left = 0
+    for storage_filename in removed["storage_filenames"]:
+        # Xóa file trên đĩa SAU khi commit: lỗi đĩa không làm mất nhất quán CSDL, chỉ để lại file thừa.
+        try:
+            path = (storage_root / os.path.basename(storage_filename)).resolve()
+            path.relative_to(storage_root.resolve())
+            path.unlink(missing_ok=True)
+        except (OSError, ValueError):
+            removed_files_left += 1
+
     result = serialize_upload_session(db, session)
+    result["removed_pdfs"] = removed["removed_pdfs"]  # XH11
+    result["removed_submissions"] = removed["removed_submissions"]
+    result["removed_files_left"] = removed_files_left
     result["imported_files"] = imported_files
     result["reused_files"] = reused_files
     result["workspace_counts"] = workspace_counts

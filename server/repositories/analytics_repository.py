@@ -4,6 +4,7 @@ from sqlalchemy import func
 from server.models import (
     Project,
     ProjectDocumentAsset,
+    RemovedWorkCredit,
     Submission,
     SubmissionQualityAssessment,
     User,
@@ -75,3 +76,19 @@ class AnalyticsRepository:
             ProjectDocumentAsset.status == "active",
             SubmissionQualityAssessment.assessed_at.isnot(None),
         ).all()
+
+    def removed_credits(self, project_ids):
+        """XH11: công của bản nhập đã xóa cùng PDF (Admin cập nhật PDF): vẫn tính cho nhân viên."""
+        if not project_ids:
+            return []
+        return self.session.query(
+            RemovedWorkCredit.project_id,
+            RemovedWorkCredit.input_user_id,
+            RemovedWorkCredit.entered_at,
+            RemovedWorkCredit.assessed_input_user_id,
+            RemovedWorkCredit.reviewer_user_id,
+            RemovedWorkCredit.visible_field_count,
+            RemovedWorkCredit.changed_field_count,
+            RemovedWorkCredit.is_error_report,
+            RemovedWorkCredit.assessed_at,
+        ).filter(RemovedWorkCredit.project_id.in_(project_ids)).all()

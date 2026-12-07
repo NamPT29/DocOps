@@ -12,6 +12,7 @@ USER_ACCOUNT_REVISION = {"revision": "0006_user_account_type"}
 USER_LOCK_REVISION = {"revision": "0007_user_lock"}
 CASE_INPUT_ASSIGNMENT_REVISION = {"revision": "0010_case_input_assignment"}
 DOSSIER_ASSIGNMENT_REVISION = {"revision": "0025_dossier_assignments"}
+PDF_REMOVAL_REVISION = {"revision": "0027_pdf_folder_removal"}
 
 
 class User(Base):
@@ -720,6 +721,8 @@ class ProjectUploadSession(Base):
     created_at = Column(DateTime, nullable=False, default=get_utc_now)
     updated_at = Column(DateTime, nullable=False, default=get_utc_now, onupdate=get_utc_now)
     expires_at = Column(DateTime, nullable=True, index=True)
+    # XH11: PDF đang dùng nhưng không còn trong folder gốc (JSON danh sách id), xóa khi Admin đồng ý lúc hoàn tất.
+    removal_asset_ids_json = Column(Text, nullable=True, info=PDF_REMOVAL_REVISION)
 
     __table_args__ = (
         UniqueConstraint(
@@ -880,6 +883,32 @@ class ProjectPdfDeletionAudit(Base):
     content_sha256 = Column(String(64), nullable=False)
     deleted_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     deleted_at = Column(DateTime, nullable=False, default=get_utc_now, index=True)
+
+
+class RemovedWorkCredit(Base):
+    """XH11: công của một bản nhập bị xóa cùng PDF (Admin cập nhật PDF, file không còn trong folder gốc).
+
+    Giữ đủ số liệu trang Thống kê đọc từ bản nhập và đánh giá chất lượng, để công nhân viên không đổi sau khi xóa.
+    """
+
+    __tablename__ = "removed_work_credits"
+
+    id = Column(Integer, primary_key=True)
+    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    relative_path = Column(String(1024), nullable=False)
+    submission_status = Column(String(32), nullable=True)
+    input_user_id = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)
+    entered_at = Column(DateTime, nullable=True)
+    assessed_input_user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    reviewer_user_id = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)
+    assessed_at = Column(DateTime, nullable=True)
+    visible_field_count = Column(Integer, nullable=True)
+    changed_field_count = Column(Integer, nullable=True)
+    is_error_report = Column(Boolean, nullable=True)
+    removed_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    removed_at = Column(DateTime, nullable=False, default=get_utc_now)
+
+    __table_args__ = ({"info": PDF_REMOVAL_REVISION},)
 
 
 # Post-baseline pipeline tables (revision 0005); registers them on Base.metadata.

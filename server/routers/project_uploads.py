@@ -22,6 +22,12 @@ from server.services.api_rate_limit_service import (
 
 
 router = APIRouter(tags=["project-uploads"])
+
+
+class ProjectUploadFinalizeRequest(BaseModel):
+    # XH11: Admin đã xem và đồng ý xóa các PDF không còn trong folder gốc.
+    confirm_removal: bool = False
+
 upload_timing_logger = logging.getLogger("server.upload_timing")
 upload_timing_logger.setLevel(logging.INFO)
 upload_timing_logger.info(
@@ -257,11 +263,14 @@ async def api_upload_project_file_chunk(
 @router.post("/api/project-upload-sessions/{session_id}/finalize")
 def api_finalize_project_upload_session(
     session_id: str,
+    request: ProjectUploadFinalizeRequest | None = None,
     current_user: dict = Depends(get_admin_user),
     db: Session = Depends(get_db),
 ):
     enforce_heavy_api_rate_limit("project-upload-finalize", current_user["id"], cost=10)
     return {
         "status": "ok",
-        "session": finalize_upload_session(db, session_id=session_id),
+        "session": finalize_upload_session(
+            db, session_id=session_id, confirm_removal=bool(request and request.confirm_removal),
+        ),
     }

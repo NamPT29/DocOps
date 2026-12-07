@@ -46,9 +46,18 @@ def raw_item(relative_path, content):
             "last_modified": "1787247000000"}
 
 
-def _upload(db, w, key, paths):
+def _upload(db, w, key, paths, *, keep_rest=True):
+    """Tải lên như trình duyệt: manifest là cả folder gốc. keep_rest: các PDF đang dùng không nêu trong ``paths``
+    vẫn có trong folder, không đổi (XH11: PDF vắng mặt trong folder sẽ bị xóa)."""
+    items = [raw_item(p, c) for p, c in paths]
+    if keep_rest:
+        named = {p.casefold() for p, _c in paths}
+        items += [{"relative_path": asset.relative_path, "size": asset.byte_size, "sha256": asset.content_sha256,
+                   "last_modified": "1787247000000"}
+                  for asset in db.query(ProjectDocumentAsset).filter_by(project_id=w["project"].id, status="active")
+                  if asset.relative_path.casefold() not in named]
     return create_or_resume_upload_session(db, project_id=w["project"].id, created_by_user_id=w["admin"].id,
-                                           client_session_key=key, raw_items=[raw_item(p, c) for p, c in paths])
+                                           client_session_key=key, raw_items=items)
 
 
 def test_finalized_dossier_blocks_editing_its_documents_only(db, w):

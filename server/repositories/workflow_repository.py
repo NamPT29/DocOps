@@ -1,4 +1,4 @@
-from sqlalchemy import func
+from sqlalchemy import func, or_
 
 from server.models import (
     CaseStageEvent,
@@ -6,6 +6,7 @@ from server.models import (
     Project,
     ProjectCase,
     ProjectDocumentAsset,
+    ProjectPdfDeletionAudit,
     ProjectMember,
     ProjectReportUnit,
     ProjectStage,
@@ -68,9 +69,21 @@ class WorkflowRepository:
         )
 
     def list_cases(self, project_id, *, offset=None, limit=None):
+        # XH11: hộp đã bị xóa hết PDF (cập nhật PDF mà cả hộp không còn trong folder gốc, hoặc xóa từng PDF) thì ẩn; dòng hộp
+        # vẫn giữ cho lịch sử, nhật ký xóa PDF và thông báo thu hồi.
+        has_active_pdf = (
+            self.session.query(ProjectDocumentAsset.id)
+            .filter(ProjectDocumentAsset.case_id == ProjectCase.id, ProjectDocumentAsset.status == "active")
+            .exists()
+        )
+        had_pdf_deleted = (
+            self.session.query(ProjectPdfDeletionAudit.id)
+            .filter(ProjectPdfDeletionAudit.case_id == ProjectCase.id)
+            .exists()
+        )
         query = (
             self.session.query(ProjectCase)
-            .filter(ProjectCase.project_id == project_id)
+            .filter(ProjectCase.project_id == project_id, or_(has_active_pdf, ~had_pdf_deleted))
             .order_by(ProjectCase.case_key, ProjectCase.id)
         )
         if offset:
