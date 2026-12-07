@@ -338,10 +338,11 @@ def test_my_work_lists_held_unfinalized_dossiers(db, w):
     assert [item["folder_key"] for item in items] == [D08, BOX4], "bộ đã chốt không còn là việc"
     # Người kiểm khác của dự án không giữ bộ nào: không có việc.
     assert api_workflow_my_work(w["project"].id, current_user=_actor(w["kiem2"]), db=db)["data"] == []
-    # Dự án không bật bước Check nhập: không có việc.
+    # XH7a: Check nhập bắt buộc ở mọi dự án: dòng cấu hình cũ tắt bước này (dữ liệu trước XH7a) vẫn coi như bật.
     db.query(ProjectStage).filter_by(project_id=w["project"].id, stage_key="entry_qc").one().is_enabled = False
     db.commit()
-    assert api_workflow_my_work(w["project"].id, current_user=_actor(w["kiem"]), db=db)["data"] == []
+    assert [item["folder_key"] for item in api_workflow_my_work(
+        w["project"].id, current_user=_actor(w["kiem"]), db=db)["data"]] == [D08, BOX4]
 
 
 def test_admin_dossier_list_and_action_needed_show_result(db, w):

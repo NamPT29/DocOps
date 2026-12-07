@@ -62,10 +62,15 @@ function renderWorkflowConfig(config) {
         toggle.id = `workflow-stage-${stage.key}`;
         toggle.value = stage.key;
         toggle.checked = !!stage.enabled;
+        // XH7a: Nhập liệu, Check nhập liệu bắt buộc ở mọi dự án: luôn bật, không bỏ được.
+        if (stage.mandatory) {
+            toggle.checked = true;
+            toggle.disabled = true;
+        }
         const label = document.createElement('label');
         label.className = 'form-check-label fw-bold';
         label.htmlFor = toggle.id;
-        label.textContent = stage.label;
+        label.textContent = stage.mandatory ? `${stage.label} (bắt buộc)` : stage.label;
         header.append(toggle, label);
         card.appendChild(header);
 

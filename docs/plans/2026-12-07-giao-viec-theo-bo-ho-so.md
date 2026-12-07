@@ -71,6 +71,10 @@ giữ mọi bộ từng nhận. Người dùng trả lời "1. A, 2. lỗi dữ 
   **gạch ngang**, giá trị người kiểm sửa hiện **tô sáng** ngay cạnh. Áp ở chỗ người nhập xem bản bị sửa (bước "Chờ người
   nhập xác nhận") và khi mở file lỗi của bộ không đạt (XH6). Chi tiết giao diện chốt khi làm lát.
 
+- **D15. Nhập liệu và Check nhập bắt buộc ở mọi dự án** (người dùng 07/12/2026, khi làm XH7: "dự án nào cũng phải bật
+  nhập liệu và check nhập (bắt buộc)"). Hai bước này luôn bật, không tắt được trong Cấu hình quy trình; Chuẩn hóa, Bàn
+  giao vẫn bật/tắt theo dự án. Nhờ vậy D2 ("kiểm xong" = đã chốt Check nhập) áp được cho mọi dự án (Q1). Lát XH7a.
+
 ## 3. Thiết kế kỹ thuật (tóm tắt)
 
 - **Migration 0025** (không sửa schema 0001, không sửa migration cũ; chạy được SQLite và PostgreSQL):
@@ -103,6 +107,7 @@ giữ mọi bộ từng nhận. Người dùng trả lời "1. A, 2. lỗi dữ 
 | XH6b | Khóa bộ sau khi chốt (D11): máy chủ chặn sửa/nộp lại/mở lại/xóa bản nhập, tải thêm/cập nhật/xóa PDF của bộ đã chốt; Admin "Mở lại bộ" có lý do, giữ kết quả cũ trong nhật ký | trước XH7, XH8 |
 | XH6c | Bộ chỉ có bìa là lỗi dữ liệu (D12); trang nhập tách "Bộ hồ sơ đang giữ" và "Lịch sử" (D13) | trước XH7 |
 | XH6d | Gạch ngang giá trị sai, tô sáng giá trị đã sửa ở ô người kiểm sửa (D14) | |
+| XH7a | Nhập liệu, Check nhập bắt buộc ở mọi dự án (D15) | trước XH7 |
 | XH7 | Người kiểm tra: nút **Xin hồ sơ để kiểm** (Q7, D7) | cần XH5 |
 | XH8 | Chuẩn hóa và Bàn giao theo dự án (D5): bỏ cột theo hộp, chỉ chạy khi mọi bộ đã qua Check nhập | |
 | XH9 | Dọn: dữ liệu demo + kịch bản demo, thống kê/xuất Excel (người nhập theo bộ), tài liệu thiết kế, HANDOVER | |

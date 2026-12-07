@@ -117,11 +117,12 @@ def test_a_staff_my_projects(client, db_session, setup_data):
     resp = get_as(client, staff, "/api/workflow/my-projects")
     assert resp.status_code == 200
     data = resp.json()["data"]
-    # Chỉ dự án có quy trình mà người dùng là người kiểm tra (B); A không giao gì; D chưa bật quy trình.
-    # Thành viên bước đã bỏ (T8) và bảng project_stage_members đã xóa (X2).
-    assert data == [{
-        "project_id": setup_data["pB"].id, "name": "B", "stages": [], "is_reviewer": True,
-    }]
+    # Dự án mà người dùng là người kiểm tra (B, D); A, C không giao gì. XH7a: D chưa cấu hình quy trình vẫn có
+    # (Nhập liệu, Check nhập bắt buộc ở mọi dự án). Thành viên bước đã bỏ (T8), bảng project_stage_members đã xóa (X2).
+    assert data == [
+        {"project_id": setup_data["pD"].id, "name": "D", "stages": [], "is_reviewer": True},
+        {"project_id": setup_data["pB"].id, "name": "B", "stages": [], "is_reviewer": True},
+    ]
 
 def test_b_inactive_member(client, db_session, setup_data):
     staff = setup_data["staff"]
@@ -132,7 +133,7 @@ def test_b_inactive_member(client, db_session, setup_data):
     db_session.commit()
 
     resp = get_as(client, staff, "/api/workflow/my-projects")
-    assert resp.json()["data"] == []
+    assert [item["name"] for item in resp.json()["data"]] == ["D"]
 
 def test_c_ctv_access(client, db_session, setup_data):
     ctv = setup_data["ctv"]

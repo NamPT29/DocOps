@@ -15,6 +15,7 @@ from server.models import (
     ProjectDocumentAsset,
     ProjectMember,
     ProjectReportUnit,
+    ProjectStage,
     Submission,
     Template,
     User,
@@ -123,10 +124,17 @@ def test_new_tables_match_migrated_schema(tmp_path):
 
 def test_config_requires_admin_and_validates(world):
     assert _configure(world, user=world["scanner"]).status_code == 403
-    assert _configure(world, enabled=[]).status_code == 400
     assert _configure(world, enabled=["nope"]).status_code == 400
-    # Check nhập liệu cần bật kèm Nhập liệu.
-    assert _configure(world, enabled=["entry_qc"]).status_code == 400
+    # XH7a: Nhập liệu, Check nhập liệu bắt buộc: bỏ ra khỏi yêu cầu vẫn được lưu là đang bật.
+    forced = _configure(world, enabled=[])
+    assert forced.status_code == 200
+    forced_stages = {s["key"]: s for s in forced.json()["data"]["stages"]}
+    assert [key for key, s in forced_stages.items() if s["enabled"]] == ["data_entry", "entry_qc"]
+    assert [key for key, s in forced_stages.items() if s["mandatory"]] == ["data_entry", "entry_qc"]
+    rows = {row.stage_key: row.is_enabled for row in world["db"].query(ProjectStage).filter_by(
+        project_id=world["project"].id)}
+    assert rows == {"data_entry": True, "entry_qc": True, "normalization": False, "handover": False}
+    assert _configure(world, enabled=["entry_qc"]).status_code == 200
 
     ok = _configure(world, enabled=["data_entry", "entry_qc", "normalization"])
     assert ok.status_code == 200
@@ -155,7 +163,18 @@ def test_config_ignores_legacy_members_field(world):
     assert "project_stage_members" not in inspect(world["db"].get_bind()).get_table_names()
 
 
-def test_manual_stages_cycle_is_admin_only_and_audited(world):
+@pytest.fixture()
+def entry_cleared(monkeypatch):
+    """XH7a: Nhập liệu, Check nhập luôn bật; các test chuyển bước thủ công giả lập hộp đã qua hai bước đó
+    (cổng Check nhập theo bộ kiểm riêng ở tests/test_dossier_entry_qc.py)."""
+    from server.services import workflow_service as service
+
+    monkeypatch.setattr(service, "check_entry_qc_gate", lambda *_args: {"blocked": False, "code": None, "message": None})
+    monkeypatch.setattr(service.engine, "derive_entry_statuses",
+                        lambda *_args, **_kwargs: {"data_entry": "done", "entry_qc": "done"})
+
+
+def test_manual_stages_cycle_is_admin_only_and_audited(world, entry_cleared):
     _configure(world)
     c1 = world["cases"][0]
     admin, staff = world["admin"], world["scanner"]
@@ -191,7 +210,7 @@ def test_manual_stages_cycle_is_admin_only_and_audited(world):
     assert events[0]["created_at"].endswith("+00:00")
 
 
-def test_admin_start_sets_assignee_and_reopen_keeps_it(world):
+def test_admin_start_sets_assignee_and_reopen_keeps_it(world, entry_cleared):
     _configure(world)
     c1 = world["cases"][0]
     admin = world["admin"]

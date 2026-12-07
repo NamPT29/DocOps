@@ -65,7 +65,8 @@ def _project_or_404(repository, project_id):
 
 
 def _enabled_keys(repository, project_id):
-    return [row.stage_key for row in repository.stage_rows(project_id) if row.is_enabled]
+    stored = {row.stage_key for row in repository.stage_rows(project_id) if row.is_enabled}
+    return list(stored | set(engine.MANDATORY_STAGE_KEYS))  # XH7a: Nhập liệu, Check nhập luôn bật
 
 
 # --------------------------------------------------------------------------- config
@@ -87,7 +88,8 @@ def get_workflow_config(db, *, project_id):
             "reviews": stage.reviews,
             "derived": stage.derived,
             "allowed_roles": list(stage.allowed_roles),
-            "enabled": bool(row and row.is_enabled),
+            "enabled": stage.key in engine.MANDATORY_STAGE_KEYS or bool(row and row.is_enabled),
+            "mandatory": stage.key in engine.MANDATORY_STAGE_KEYS,
             "member_user_ids": member_ids,
             "members_from_project": stage.member_role is not None,
         })
@@ -116,7 +118,8 @@ def _validate_enabled(enabled_keys):
 def configure_workflow(db, *, project_id, enabled_stage_keys, actor_user_id):
     repository = WorkflowRepository(db)
     _project_or_404(repository, project_id)
-    enabled = _validate_enabled(enabled_stage_keys)
+    # XH7a: Nhập liệu, Check nhập bắt buộc: lưu luôn bật dù yêu cầu có bỏ.
+    enabled = _validate_enabled(set(enabled_stage_keys) | set(engine.MANDATORY_STAGE_KEYS))
 
     existing_rows = {row.stage_key: row for row in repository.stage_rows(project_id)}
     try:
@@ -423,7 +426,5 @@ def list_my_work(db, *, project_id, user):
     """
     repository = WorkflowRepository(db)
     _project_or_404(repository, project_id)
-    enabled = engine.ordered_enabled(_enabled_keys(repository, project_id))
-    if "entry_qc" not in enabled:
-        return []
+    # XH7a: Check nhập luôn bật nên không còn trường hợp dự án không có việc Check nhập.
     return list_reviewer_dossiers(db, project_id=project_id, user_id=user["id"])

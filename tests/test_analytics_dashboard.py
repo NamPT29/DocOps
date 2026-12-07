@@ -168,9 +168,10 @@ def test_stages_and_project_rows(db, world):
     data = dashboard(db)
     stages = {row["key"]: row for row in data["stages"]}
     assert list(stages) == ["data_entry", "entry_qc"]
-    assert stages["data_entry"]["counts"] == {"done": 1, "in_progress": 1, "pending": 0, "rejected": 0}
-    assert stages["entry_qc"]["counts"] == {"done": 0, "in_progress": 1, "pending": 1, "rejected": 0}
-    assert (stages["data_entry"]["backlog"], stages["entry_qc"]["backlog"]) == (1, 1)
+    # XH7a: Nhập liệu, Check nhập bắt buộc ở mọi dự án: hộp 001 của Dự án B (chưa cấu hình, chưa nhập) cũng được đếm.
+    assert stages["data_entry"]["counts"] == {"done": 1, "in_progress": 1, "pending": 1, "rejected": 0}
+    assert stages["entry_qc"]["counts"] == {"done": 0, "in_progress": 1, "pending": 2, "rejected": 0}
+    assert (stages["data_entry"]["backlog"], stages["entry_qc"]["backlog"]) == (2, 1)
     assert data["bottleneck"] == "Nhập liệu"
     rows = {row["name"]: row for row in data["project_rows"]}
     a, b = rows["Dự án A"], rows["Dự án B"]
@@ -178,7 +179,7 @@ def test_stages_and_project_rows(db, world):
     assert (a["error_rate_percent"], a["error_threshold_percent"], a["boxes_total"]) == (10.0, 3.0, 2)
     assert (b["pdf_total"], b["entered"], b["entered_percent"], b["error_rate_percent"]) == (1, 0, 0.0, None)
     assert b["error_threshold_percent"] == 5.0
-    assert b["bottleneck"] is None
+    assert b["bottleneck"] == "Nhập liệu"
 
 
 def test_project_filter(db, world):

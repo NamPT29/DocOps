@@ -185,17 +185,10 @@ class WorkflowRepository:
         return progress
 
     def get_my_projects_data(self, user_id):
-        """Dự án có quy trình mà người dùng là người kiểm tra (T8: không còn thành viên bước).
+        """Dự án mà người dùng là người kiểm tra (XH7a: mọi dự án đều có Check nhập; T8: không còn thành viên bước).
 
         "stages" luôn rỗng: Chuẩn hóa, Bàn giao chỉ Admin làm; giữ khóa để giao diện cũ không lỗi.
         """
-        enabled_project_ids = {
-            row[0]
-            for row in self.session.query(ProjectStage.project_id)
-            .filter(ProjectStage.is_enabled.is_(True))
-            .distinct()
-            .all()
-        }
         reviewer_pids = {
             row[0]
             for row in self.session.query(ProjectMember.project_id).filter(
@@ -204,7 +197,7 @@ class WorkflowRepository:
                 ProjectMember.is_active.is_(True),
             ).all()
         }
-        project_ids = reviewer_pids & enabled_project_ids
+        project_ids = reviewer_pids  # XH7a: mọi dự án đều có bước Check nhập
         if not project_ids:
             return []
         projects = (
