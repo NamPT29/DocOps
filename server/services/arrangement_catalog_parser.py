@@ -26,13 +26,6 @@ YEAR_NUMBERING_HINT = "Số hồ sơ đánh liên tục trong năm, không đán
 # QC-13: thời hạn bảo quản.
 MAINTENANCE_CODES = {"01": "Vĩnh viễn", "02": "Có thời hạn (lâu dài)"}
 
-# Boxes created from the catalogue before their PDF folder is uploaded. The ":"
-# can never come from an uploaded folder path, so the key cannot collide.
-# Since the Năm column a box is (năm, hộp): boxes restart from 001 every year.
-PLACEHOLDER_ROOT = "::muc-luc/"
-PLACEHOLDER_BOX_KEY_PREFIX = "::muc-luc/hop-"  # before the Năm column: no year
-_PLACEHOLDER_KEY = re.compile(r"^::muc-luc/nam-(\d{4})/hop-(\d+)$")
-_LEGACY_PLACEHOLDER_KEY = re.compile(r"^::muc-luc/hop-(\d+)$")
 
 
 @dataclass(frozen=True)
@@ -445,32 +438,9 @@ def box_year_from_folder(name) -> int | None:
     return int(text)
 
 
-def placeholder_box_key(box_year: int, box_number: int) -> str:
-    return f"{PLACEHOLDER_ROOT}nam-{int(box_year)}/hop-{int(box_number)}"
-
-
-def placeholder_box_name(box_year: int, box_number: int) -> str:
-    return f"{int(box_year)} / Hộp {int(box_number)}"
-
-
-def is_placeholder_box_key(case_key) -> bool:
-    return str(case_key or "").startswith(PLACEHOLDER_ROOT)
-
-
 def box_identity_of_case_key(case_key) -> tuple[int | None, int] | None:
-    """(năm, hộp) of a box folder key ("1997/001") or a box awaiting its PDFs.
-
-    The year is None for a box imported before the Năm column existed.
-    """
+    """(năm, hộp) of a box folder key ("1997/001"); the year is None without a year folder."""
     key = str(case_key or "")
-    match = _PLACEHOLDER_KEY.match(key)
-    if match:
-        return int(match.group(1)), int(match.group(2))
-    match = _LEGACY_PLACEHOLDER_KEY.match(key)
-    if match:
-        return None, int(match.group(1))
-    if is_placeholder_box_key(key):
-        return None
     parts = [part for part in key.replace("\\", "/").split("/") if part]
     if not parts:
         return None
@@ -556,7 +526,7 @@ def catalog_structure_problems(relative_paths, *, case_level, existing_box_keys=
     for year, number in sorted(box_keys):
         keys = set(box_keys[(year, number)])
         existing = existing_box_keys.get((year, number))
-        if existing and not is_placeholder_box_key(existing):
+        if existing:
             keys.add(existing.casefold())
         if len(keys) > 1:
             problems.append(

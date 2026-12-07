@@ -68,8 +68,8 @@ const alerts = [];
 const responses = [];
 const catalogData = {
     boxes: [
-        { box_year: 2020, box_number: 1, folder: null, awaiting_pdf: true, dossier_count: 2, bad_paper_dossiers: 1, bad_paper_proposed: true, missing_count: 0 },
-        { box_year: null, box_number: 2, folder: '0002', awaiting_pdf: false, dossier_count: 1, bad_paper_dossiers: 0, bad_paper_proposed: false, missing_count: 1 },
+        { box_year: 2020, box_number: 1, folder: '2020/0001', has_pdf: true, dossier_count: 2, bad_paper_dossiers: 1, bad_paper_proposed: true, missing_count: 0 },
+        { box_year: null, box_number: 2, folder: '0002', has_pdf: false, dossier_count: 1, bad_paper_dossiers: 0, bad_paper_proposed: false, missing_count: 1 },
     ],
     dossier_total: 3,
     imports: [{ created_at: '2026-10-04T03:00:00+00:00', imported_by: 'pm', file_name: 'muc_luc.xlsx', added: 3, updated: 0, removed: 0, kept: 0 }],
@@ -98,7 +98,8 @@ withTimeout((async () => {
     assert.equal(elements.arrangementCatalogTitle.textContent, 'Bộ Y tế');
     assert.equal(elements.arrangementCatalogTotals.textContent, '(2 hộp, 3 hồ sơ)');
     const boxesText = allText(elements.arrangementBoxesBody);
-    assert.match(boxesText, /Chờ PDF/);
+    assert.match(boxesText, /2020\/0001/, 'Cột thư mục hiện thư mục PDF của hộp.');
+    assert.doesNotMatch(boxesText, /Chờ PDF/, 'Lát X1: không còn hộp chờ PDF.');
     assert.doesNotMatch(boxesText, /scan/i, "Bảng hộp không còn chữ scan (lát T5)");
     assert.match(boxesText, /2020/, 'The Năm column shows the box year.');
     assert.match(boxesText, /Chưa có năm/, 'A box imported before the Năm column is flagged.');
@@ -127,7 +128,7 @@ withTimeout((async () => {
     // A clean preview unlocks the import, which sends the previewed token once.
     responses.push({ data: {
         file_name: 'muc_luc.xlsx', row_count: 3, box_count: 2, file_errors: [], errors: [], error_count: 0,
-        summary: { added: 1, updated: 1, unchanged: 0, removed: 1, kept: 0, new_boxes: 1 },
+        summary: { added: 1, updated: 1, unchanged: 0, removed: 1, kept: 0 },
         removed: [{ year: 2020, box: 1, dossier: '3', title: 'Hồ sơ 3' }],
         kept: [{ year: null, box: 2, dossier: '4', title: 'Hồ sơ 4' }], plan_token: 'tok-1', can_import: true,
     } });
@@ -137,17 +138,20 @@ withTimeout((async () => {
     assert.match(allText(elements.arrangementPreview), /Năm 2020 \/ Hộp 1 \/ Hồ sơ 3 – Hồ sơ 3/);
     assert.match(allText(elements.arrangementPreview), /Hộp 2 \(chưa có năm\) \/ Hồ sơ 4/);
     // Lát T5: xóa/giữ theo việc hộp đã có PDF, không còn theo scan.
-    assert.match(allText(elements.arrangementPreview), /Sẽ xóa \(hộp chưa có PDF\)/);
-    assert.match(allText(elements.arrangementPreview), /Giữ lại và gắn cờ \(hộp đã có PDF\)/);
+    assert.match(allText(elements.arrangementPreview), /Sẽ xóa \(hộp không còn PDF\)/);
+    assert.match(allText(elements.arrangementPreview), /Giữ lại và gắn cờ \(hộp đang có PDF\)/);
+    assert.doesNotMatch(allText(elements.arrangementPreview), /Hộp mới/, 'Lát X1: mục lục không tạo hộp.');
     assert.doesNotMatch(allText(elements.arrangementPreview), /scan/i);
 
-    responses.push({ data: { import_id: 4, summary: { added: 1, updated: 1, removed: 1, kept: 0, new_boxes: 1 } } });
+    responses.push({ data: { import_id: 4, summary: { added: 1, updated: 1, removed: 1, kept: 0 } } });
     await sandbox.importArrangementCatalog();
     const sent = requests.find(request => request.url.endsWith('/catalog/import'));
     assert.equal(sent.method, 'POST');
     assert.equal(sent.body.get('plan_token'), 'tok-1');
     assert.equal(elements.arrangementImportButton.disabled, true, 'A token is used once.');
-    assert.match(alerts.pop(), /Đã ghi mục lục: thêm 1/);
+    const importedMessage = alerts.pop();
+    assert.match(importedMessage, /Đã ghi mục lục: thêm 1/);
+    assert.doesNotMatch(importedMessage, /hộp mới|undefined/);
 
     // Each box opens its dossiers.
     responses.push({ data: [

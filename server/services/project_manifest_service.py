@@ -36,7 +36,6 @@ def _case_display_name(folder_parts, case_level):
     """Tên hộp: thư mục hộp, kèm năm nếu thư mục ngay trên là năm 4 chữ số ("1997 / Hộp 1").
 
     Mỗi năm đánh số hộp lại từ 001 (QC-16 v0.3), nên chỉ "001" thì không phân biệt được hộp.
-    Cùng dạng với hộp tạo từ mục lục (placeholder_box_name), để hộp không đổi tên khi tải PDF lên.
     """
     box = folder_parts[case_level - 1]
     if case_level >= 2 and re.fullmatch(r"\d{4}", folder_parts[case_level - 2]):

@@ -1021,3 +1021,103 @@ def test_remove_export_profile_revision_drops_only_the_export_profile():
         ]
         with pytest.raises(IntegrityError), connection.begin_nested():
             connection.execute(text("UPDATE project_policies SET export_profile = 'XYZ'"))
+
+
+def test_remove_catalog_placeholder_boxes_deletes_boxes_awaiting_pdf_and_their_rows():
+    """0023 (lát X1): xóa hộp "Chờ PDF" chưa có PDF cùng dòng gắn với nó; hộp có PDF giữ nguyên."""
+    pytest.importorskip("alembic")
+    from alembic import command
+
+    from server.migration_runner import _alembic_config
+
+    source = (
+        ROOT / "migrations" / "versions" / "0023_remove_catalog_placeholder_boxes.py"
+    ).read_text(encoding="utf-8")
+    assert "from server" not in source and "import server" not in source
+
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    config = _alembic_config(ROOT)
+    with engine.begin() as connection:
+        connection.execute(text("PRAGMA foreign_keys=ON"))
+        config.attributes["connection"] = connection
+        command.upgrade(config, "0022_remove_export_profile")
+        connection.execute(text(
+            "INSERT INTO users (id, username, password, full_name, role, max_concurrent_sessions) "
+            "VALUES (1, 'pm', 'x', 'PM', 'admin', 1)"
+        ))
+        connection.execute(text("INSERT INTO templates (id, name, filename) VALUES (1, 't', 't.xlsx')"))
+        connection.execute(text(
+            "INSERT INTO projects (id, name, root_folder_name, template_id, "
+            "template_name_snapshot, template_filename_snapshot, case_level, report_mode, "
+            "status, created_by_user_id, created_at, updated_at) "
+            "VALUES (1, 'P', 'p', 1, 't', 't.xlsx', 2, 'pdf', 'new', 1, "
+            "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        ))
+        cases = {
+            1: "2020/001",                    # hộp thật, có PDF
+            2: "::muc-luc/nam-2020/hop-2",    # chờ PDF, có đủ loại dòng gắn theo
+            3: "::muc-luc/hop-5",             # chờ PDF từ trước cột Năm
+            4: "::muc-luc/nam-2020/hop-4",    # khóa chờ PDF nhưng đã có đơn vị báo cáo: không đụng
+        }
+        for case_id, key in cases.items():
+            connection.execute(text(
+                "INSERT INTO project_cases (id, project_id, case_key, display_name, created_at, updated_at) "
+                f"VALUES ({case_id}, 1, '{key}', 'x', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+            ))
+        for case_id in (1, 4):
+            connection.execute(text(
+                "INSERT INTO project_report_units (project_id, case_id, report_key, display_name, status, "
+                f"created_at, updated_at) VALUES (1, {case_id}, 'r{case_id}', 'r', 'new', "
+                "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+            ))
+        for case_id, (year, box, number) in {1: (2020, 1, 1), 2: (2020, 2, 2), 3: (None, 5, 3), 4: (2020, 4, 4)}.items():
+            connection.execute(text(
+                "INSERT INTO arrangement_dossiers (project_id, case_id, box_year, box_number, dossier_number, "
+                "dossier_suffix, fonds_code, fonds_name, catalog_number, title, start_date, end_date, "
+                "start_year, maintenance_code, sheet_count, bad_paper, source_row, created_at, updated_at) "
+                f"VALUES (1, {case_id}, {'NULL' if year is None else year}, {box}, {number}, '', '01', "
+                "'Phông', '1', 'Hồ sơ', '05/01/2020', '28/12/2020', 2020, '01', 5, 0, 2, "
+                "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+            ))
+        for case_id in (1, 2):
+            connection.execute(text(
+                "INSERT INTO case_stage_states (project_id, case_id, stage_key, status, rework_count, "
+                f"created_at, updated_at) VALUES (1, {case_id}, 'normalization', 'pending', 0, "
+                "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+            ))
+            connection.execute(text(
+                "INSERT INTO case_stage_events (project_id, case_id, stage_key, action, to_status, created_at) "
+                f"VALUES (1, {case_id}, 'normalization', 'start', 'in_progress', CURRENT_TIMESTAMP)"
+            ))
+            connection.execute(text(
+                "INSERT INTO case_input_assignments (project_id, case_id, user_id, assigned_at) "
+                f"VALUES (1, {case_id}, 1, CURRENT_TIMESTAMP)"
+            ))
+            connection.execute(text(
+                "INSERT INTO project_assignment_history (project_id, case_id, assignment_role, "
+                f"changed_by_user_id, created_at) VALUES (1, {case_id}, 'input', 1, CURRENT_TIMESTAMP)"
+            ))
+            connection.execute(text(
+                "INSERT INTO case_entry_qc_results (project_id, case_id, round, threshold_percent, passed, "
+                "reports_total, reports_assessed, error_reports, total_fields, error_fields, rate_percent, "
+                f"created_at) VALUES (1, {case_id}, 1, 5, 1, 0, 0, 0, 0, 0, 0, CURRENT_TIMESTAMP)"
+            ))
+
+        command.upgrade(config, "0023_remove_catalog_placeholder_boxes")
+        assert current_database_revision(connection) == "0023_remove_catalog_placeholder_boxes"
+
+        def case_ids(table):
+            return sorted(row[0] for row in connection.execute(text(f"SELECT case_id FROM {table}")))
+
+        assert sorted(row[0] for row in connection.execute(text("SELECT id FROM project_cases"))) == [1, 4]
+        assert case_ids("arrangement_dossiers") == [1, 4]
+        for table in ("case_stage_states", "case_stage_events", "case_input_assignments",
+                      "project_assignment_history", "case_entry_qc_results"):
+            assert case_ids(table) == [1], table
+        assert case_ids("project_report_units") == [1, 4]
+        assert connection.execute(text("PRAGMA foreign_key_check")).fetchall() == []
+
+        # Xuống không khôi phục được dữ liệu đã xóa và không đụng dữ liệu còn lại.
+        command.downgrade(config, "0022_remove_export_profile")
+        assert current_database_revision(connection) == "0022_remove_export_profile"
+        assert sorted(row[0] for row in connection.execute(text("SELECT id FROM project_cases"))) == [1, 4]

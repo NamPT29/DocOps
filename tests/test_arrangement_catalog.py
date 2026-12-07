@@ -20,12 +20,9 @@ from server.models import (
     Template,
     User,
 )
-from server.repositories.project_upload_repository import ProjectUploadRepository
 from server.routers import arrangement as arrangement_router
 from server.services import arrangement_catalog_parser as parser
 from server.services import arrangement_catalog_service as catalog
-from server.services import project_upload_service
-from server.services.project_assignment_service import assign_unassigned_project_cases
 from server.services.project_manifest_service import derive_project_group_keys
 
 TODAY = date(2026, 10, 4)
@@ -133,6 +130,14 @@ def add_pdf(world, relative_path):
         storage_filename=f"{uuid.uuid4().hex}.pdf", content_sha256="0" * 64, byte_size=1,
         status="active",
     ))
+    world.db.commit()
+    return case_row
+
+
+def add_box(world, case_key):
+    """Thư mục hộp đã tải lên nhưng không còn PDF nào (PDF đã xóa)."""
+    case_row = ProjectCase(project_id=world.project.id, case_key=case_key, display_name=case_key)
+    world.db.add(case_row)
     world.db.commit()
     return case_row
 
@@ -284,8 +289,8 @@ def test_upload_size_and_type_are_checked_before_parsing(monkeypatch):
 
 def test_old_scan_stage_state_without_pdf_does_not_keep_rows(world):
     """Lát T5: bước Scan đã bỏ; hộp chỉ "đã bắt đầu" khi có PDF, trạng thái Scan cũ không tính."""
+    box2 = add_box(world, "2020/0002")
     apply(world, [dossier(2, 4), dossier(2, 5)])
-    box2 = world.db.query(ProjectCase).filter_by(case_key="::muc-luc/nam-2020/hop-2").one()
     world.db.add(CaseStageState(
         project_id=world.project.id, case_id=box2.id, stage_key="scan", status="in_progress",
     ))
@@ -297,23 +302,39 @@ def test_old_scan_stage_state_without_pdf_does_not_keep_rows(world):
     assert {d.dossier_number for d in world.db.query(ArrangementDossier)} == {5}
 
 
-def test_import_works_before_any_pdf_and_creates_boxes_awaiting_pdf(world):
+def test_import_needs_the_pdf_folder_of_every_box_first(world):
+    """Lát X1: bỏ hộp "Chờ PDF"; mục lục chỉ nhận hộp đã có thư mục PDF trong dự án."""
     rows = [dossier(1, 1), dossier(1, 2, bad="x"), dossier(2, 3)]
+    box1 = add_pdf(world, "2020/0001/0001/1.pdf")
+    result = preview(world, rows)
+    assert result["can_import"] is False and result["summary"] is None
+    assert result["errors"] == [{
+        "row": 4, "column": "Hộp số",
+        "message": ("Hộp số 2 năm 2020 chưa có PDF trong dự án. Tải PDF của hộp này "
+                    "(<Năm>\\<Hộp>\\<Hồ sơ>\\*.pdf) trước rồi nhập lại mục lục."),
+    }]
+    with pytest.raises(HTTPException) as blocked:
+        apply(world, rows, token="anything")
+    assert blocked.value.status_code == 400
+    assert world.db.query(ProjectCase).count() == 1, "mục lục không tạo hộp"
+    assert world.db.query(ArrangementDossier).count() == 0
+
+    box2 = add_pdf(world, "2020/0002/0003/1.pdf")
     result = preview(world, rows)
     assert result["can_import"] is True
-    assert result["summary"] == {
-        "added": 3, "updated": 0, "unchanged": 0, "removed": 0, "kept": 0, "new_boxes": 2,
-    }
+    assert result["summary"] == {"added": 3, "updated": 0, "unchanged": 0, "removed": 0, "kept": 0}
     assert world.db.query(ArrangementDossier).count() == 0, "preview writes nothing"
 
     apply(world, rows)
 
-    boxes = {case.case_key: case.display_name for case in world.db.query(ProjectCase)}
-    assert boxes == {"::muc-luc/nam-2020/hop-1": "2020 / Hộp 1", "::muc-luc/nam-2020/hop-2": "2020 / Hộp 2"}
+    assert world.db.query(ProjectCase).count() == 2
+    stored = {(d.box_number, d.dossier_number): d.case_id for d in world.db.query(ArrangementDossier)}
+    assert stored == {(1, 1): box1.id, (1, 2): box1.id, (2, 3): box2.id}
     assert {d.box_year for d in world.db.query(ArrangementDossier)} == {2020}
     data = catalog.get_catalog(world.db, project_id=world.project.id)
-    assert [(b["box_year"], b["box_number"], b["dossier_count"], b["bad_paper_proposed"], b["awaiting_pdf"])
-            for b in data["boxes"]] == [(2020, 1, 2, True, True), (2020, 2, 1, False, True)]
+    assert [(b["box_year"], b["box_number"], b["dossier_count"], b["bad_paper_proposed"], b["folder"], b["has_pdf"])
+            for b in data["boxes"]] == [(2020, 1, 2, True, "2020/0001", True), (2020, 2, 1, False, "2020/0002", True)]
+    assert all("awaiting_pdf" not in box for box in data["boxes"])
     assert data["imports"][0]["imported_by"] == "pm"
     assert data["imports"][0]["added"] == 3
 
@@ -348,6 +369,7 @@ def test_preview_counts_boxes_over_the_same_rows_as_dossiers(world):
 
 
 def test_confirm_needs_the_previewed_state(world):
+    add_pdf(world, "2020/0001/0001/1.pdf")
     rows = [dossier(1, 1)]
     token = preview(world, rows)["plan_token"]
     apply(world, [dossier(1, 1), dossier(1, 2)])  # someone imports meanwhile
@@ -357,14 +379,14 @@ def test_confirm_needs_the_previewed_state(world):
 
 
 def test_reimport_updates_deletes_rows_of_boxes_without_pdf_and_keeps_boxes_with_pdf(world):
-    add_pdf(world, "2020/0002/0004/1.pdf")  # hộp 2 đã có PDF
+    add_box(world, "2020/0001")  # hộp 1, 9: thư mục đã tải, PDF đã xóa hết
+    add_box(world, "2020/0009")
+    add_pdf(world, "2020/0002/0004/1.pdf")  # hộp 2 đang có PDF
     apply(world, [dossier(1, 1), dossier(1, 2), dossier(1, 3), dossier(2, 4), dossier(9, 90)])
 
     new_file = [dossier(1, 1, title="Tiêu đề đã sửa"), dossier(1, 2), dossier(2, 5)]
     result = preview(world, new_file)
-    assert result["summary"] == {
-        "added": 1, "updated": 1, "unchanged": 1, "removed": 1, "kept": 1, "new_boxes": 0,
-    }
+    assert result["summary"] == {"added": 1, "updated": 1, "unchanged": 1, "removed": 1, "kept": 1}
     assert result["removed"] == [{"year": 2020, "box": 1, "dossier": "3", "title": "Hồ sơ 3 (dữ liệu giả)"}]
     assert result["kept"][0]["dossier"] == "4"
 
@@ -376,7 +398,7 @@ def test_reimport_updates_deletes_rows_of_boxes_without_pdf_and_keeps_boxes_with
     assert kept.missing_from_import_id is not None
     box = {b["box_number"]: b for b in catalog.get_catalog(world.db, project_id=world.project.id)["boxes"]}
     assert box[2]["missing_count"] == 1 and box[2]["has_pdf"] is True
-    assert box[1]["has_pdf"] is False and box[1]["awaiting_pdf"] is True
+    assert box[1]["has_pdf"] is False and box[1]["folder"] == "2020/0001"
 
     # Listing the row again clears the warning.
     apply(world, [dossier(2, 4), dossier(2, 5)])
@@ -385,6 +407,7 @@ def test_reimport_updates_deletes_rows_of_boxes_without_pdf_and_keeps_boxes_with
 
 
 def test_dossiers_sort_by_number_then_suffix(world):
+    add_pdf(world, "2020/0001/0012/1.pdf")
     apply(world, [dossier(1, 13), dossier(1, "12a"), dossier(1, 12)])
     listing = catalog.get_box_dossiers(world.db, project_id=world.project.id, box_year=2020, box_number=1)
     assert [item["dossier"] for item in listing] == ["12", "12a", "13"]
@@ -408,24 +431,6 @@ def test_import_refuses_a_project_whose_case_level_is_the_dossier(world):
     assert "HỒ SƠ chứ không phải HỘP" in result["file_errors"][0]
 
 
-def test_upload_attaches_a_box_folder_to_the_box_awaiting_pdf(world):
-    apply(world, [dossier(20, 1)])
-    awaiting = world.db.query(ProjectCase).one()
-    name_before = awaiting.display_name
-    grouping = derive_project_group_keys(
-        "2020/0020/0001/BIA.pdf", case_level=2, report_mode="pdf", report_level=None,
-    )
-
-    case_row = project_upload_service._get_or_create_case(
-        world.db, ProjectUploadRepository(world.db), world.project, grouping,
-    )
-
-    assert case_row.id == awaiting.id
-    assert (case_row.case_key, case_row.display_name) == ("2020/0020", "2020 / Hộp 20"), "tên hộp kèm năm"
-    assert case_row.display_name == name_before, "hộp không đổi tên khi tải PDF lên"
-    assert world.db.query(ArrangementDossier).one().case_id == awaiting.id
-
-
 @pytest.mark.parametrize(
     ("paths", "message"),
     [
@@ -437,6 +442,7 @@ def test_upload_attaches_a_box_folder_to_the_box_awaiting_pdf(world):
     ],
 )
 def test_upload_with_the_wrong_folder_level_is_refused(world, paths, message):
+    add_pdf(world, "2020/0020/0001/BIA.pdf")
     apply(world, [dossier(20, 1)])
     with pytest.raises(HTTPException) as refused:
         catalog.require_catalog_upload_structure(world.db, world.project, paths)
@@ -448,45 +454,32 @@ def test_projects_without_a_catalogue_upload_as_before(world):
     catalog.require_catalog_upload_structure(world.db, world.project, ["anything/BIA.pdf"])
 
 
-def test_boxes_awaiting_pdf_are_not_handed_out_yet(world):
+def test_a_catalogue_box_without_pdf_cannot_be_handed_out_by_hand(world):
     world.db.add(ProjectMember(
         project_id=world.project.id, user_id=world.staff.id, member_role="input", is_active=True,
     ))
     world.db.commit()
+    box = add_box(world, "2020/0001")
     apply(world, [dossier(1, 1)])
-    assign_unassigned_project_cases(
-        world.db, project_id=world.project.id, changed_by_user_id=world.admin.id,
-    )
-    box = world.db.query(ProjectCase).one()
-    assert box.assigned_input_user_id is None
     from server.services.project_assignment_service import assign_case_input
     with pytest.raises(HTTPException) as refused:
         assign_case_input(world.db, project_id=world.project.id, case_id=box.id,
                           user_id=world.staff.id, actor_user_id=world.admin.id)
-    assert (refused.value.status_code, refused.value.detail) == (409, "Hộp chưa có PDF chưa thể giao nhập liệu")
+    assert (refused.value.status_code, refused.value.detail) == (409, "Hộp chưa có PDF không thể giao nhập liệu")
 
 
 # --- boxes restart from 001 every year: a box is (năm, hộp) ---------------------
 
 
-def _upload_case(world, path):
-    grouping = derive_project_group_keys(
-        path, case_level=world.project.case_level, report_mode="pdf", report_level=None,
-    )
-    return project_upload_service._get_or_create_case(
-        world.db, ProjectUploadRepository(world.db), world.project, grouping,
-    )
-
-
 def test_boxes_restart_every_year(world):
+    add_pdf(world, "1997/001/0001/BIA.pdf")
+    box1998 = add_pdf(world, "1998/001/0001/BIA.pdf")
     apply(world, [dossier(1, 1, year=1997, title="HS 1997"), dossier(1, 1, year=1998, title="HS 1998")])
     keys = sorted(case.case_key for case in world.db.query(ProjectCase))
-    assert keys == ["::muc-luc/nam-1997/hop-1", "::muc-luc/nam-1998/hop-1"]
+    assert keys == ["1997/001", "1998/001"]
 
-    # The 1998 folder takes the 1998 box, never the 1997 one.
-    case_row = _upload_case(world, "1998/001/0001/BIA.pdf")
-    assert case_row.case_key == "1998/001"
-    stored = world.db.query(ArrangementDossier).filter_by(case_id=case_row.id).one()
+    # The 1998 row goes to the 1998 folder, never the 1997 one.
+    stored = world.db.query(ArrangementDossier).filter_by(case_id=box1998.id).one()
     assert (stored.box_year, stored.title) == (1998, "HS 1998")
 
     def titles(year):
@@ -494,12 +487,14 @@ def test_boxes_restart_every_year(world):
             world.db, project_id=world.project.id, box_year=year, box_number=1)]
 
     assert titles(1997) == ["HS 1997"] and titles(1998) == ["HS 1998"]
-    years = [(b["box_year"], b["awaiting_pdf"])
+    years = [(b["box_year"], b["folder"])
              for b in catalog.get_catalog(world.db, project_id=world.project.id)["boxes"]]
-    assert years == [(1997, True), (1998, False)]
+    assert years == [(1997, "1997/001"), (1998, "1998/001")]
 
 
 def test_a_file_listing_one_year_leaves_the_other_years_alone(world):
+    add_box(world, "1997/0001")
+    add_box(world, "1998/0001")
     apply(world, [dossier(1, 1, year=1997), dossier(1, 2, year=1997), dossier(1, 1, year=1998)])
     result = preview(world, [dossier(1, 1, year=1997)])
     assert result["summary"]["removed"] == 1
@@ -521,20 +516,16 @@ def test_the_catalogue_needs_a_year_folder_above_the_box(world):
     assert world.db.query(ArrangementDossier).count() == 0
 
     # A project that already has a catalogue refuses uploads without the year level.
-    _legacy_box(world, 4, 1)
+    _legacy_rows(world, "0004", 4, 1)
     with pytest.raises(HTTPException) as upload:
         catalog.require_catalog_upload_structure(world.db, world.project, ["0004/0001/BIA.pdf"])
     assert upload.value.status_code == 409
     assert "cấp hộp của dự án phải từ 2" in upload.value.detail
 
 
-def _legacy_box(world, number, *dossier_numbers):
-    """A box imported before the Năm column: no year in its key or rows."""
-    case_row = ProjectCase(
-        project_id=world.project.id, case_key=f"::muc-luc/hop-{number}", display_name=f"Hộp {number}",
-    )
-    world.db.add(case_row)
-    world.db.flush()
+def _legacy_rows(world, case_key, number, *dossier_numbers):
+    """Rows imported before the Năm column (no year), in a box folder without PDF."""
+    case_row = add_box(world, case_key)
     for dossier_number in dossier_numbers:
         world.db.add(ArrangementDossier(
             project_id=world.project.id, case_id=case_row.id, box_year=None, box_number=number,
@@ -548,7 +539,7 @@ def _legacy_box(world, number, *dossier_numbers):
 
 
 def test_a_new_file_gives_the_year_to_rows_imported_before_the_year_column(world):
-    legacy = _legacy_box(world, 5, 1, 2)
+    legacy = _legacy_rows(world, "2019/0005", 5, 1, 2)
     data = catalog.get_catalog(world.db, project_id=world.project.id)
     assert [(b["box_year"], b["box_number"]) for b in data["boxes"]] == [(None, 5)]
     assert [item["dossier"] for item in catalog.get_box_dossiers(
@@ -556,24 +547,14 @@ def test_a_new_file_gives_the_year_to_rows_imported_before_the_year_column(world
 
     rows = [dossier(5, 1, year=2019), dossier(5, 3, year=2019)]
     result = preview(world, rows)
-    assert result["summary"] == {
-        "added": 1, "updated": 1, "unchanged": 0, "removed": 1, "kept": 0, "new_boxes": 0,
-    }
+    assert result["summary"] == {"added": 1, "updated": 1, "unchanged": 0, "removed": 1, "kept": 0}
     apply(world, rows)
 
     world.db.refresh(legacy)
-    assert legacy.case_key == "::muc-luc/nam-2019/hop-5", "the old box takes the year, no second box"
-    assert world.db.query(ProjectCase).count() == 1
+    assert legacy.case_key == "2019/0005"
+    assert world.db.query(ProjectCase).count() == 1, "no second box"
     stored = {(d.box_year, d.dossier_number, d.case_id) for d in world.db.query(ArrangementDossier)}
     assert stored == {(2019, 1, legacy.id), (2019, 3, legacy.id)}
-
-
-def test_uploading_a_year_folder_adopts_a_box_imported_before_the_year_column(world):
-    legacy = _legacy_box(world, 7, 1)
-    case_row = _upload_case(world, "2021/0007/0001/BIA.pdf")
-    assert case_row.id == legacy.id
-    assert case_row.case_key == "2021/0007"
-    assert world.db.query(ArrangementDossier).one().box_year == 2021
 
 
 def test_box_name_shows_the_year_only_when_the_folder_above_is_a_year():
@@ -581,7 +562,6 @@ def test_box_name_shows_the_year_only_when_the_folder_above_is_a_year():
         return derive_project_group_keys(path, case_level=level, report_mode="pdf", report_level=None)["case_name"]
 
     assert name("1997/001/0001/a.pdf", 2) == "1997 / Hộp 1"
-    assert name("1997/001/0001/a.pdf", 2) == parser.placeholder_box_name(1997, 1), "cùng tên với hộp tạo từ mục lục"
     assert name("1997/a12/0001/a.pdf", 2) == "1997 / Hộp a12"
     assert name("phong01/0020/0001/a.pdf", 2) == "0020"
     assert name("0020/0001/a.pdf", 1) == "0020"
@@ -591,6 +571,8 @@ def test_box_name_shows_the_year_only_when_the_folder_above_is_a_year():
 
 
 def test_a_later_file_cannot_reuse_a_dossier_number_of_another_box_in_the_same_year(world):
+    for key in ("2020/0001", "2020/0002", "2021/0002"):
+        add_box(world, key)
     apply(world, [dossier(1, 1), dossier(1, 2)])
     rows = [dossier(2, 3), dossier(2, 2)]
     result = preview(world, rows)
@@ -613,6 +595,8 @@ def test_a_later_file_cannot_reuse_a_dossier_number_of_another_box_in_the_same_y
 
 
 def test_moving_a_dossier_to_another_box_in_the_same_file_is_allowed_until_the_box_has_pdfs(world):
+    for key in ("2020/0001", "2020/0002", "2020/0003"):
+        add_box(world, key)
     apply(world, [dossier(1, 1), dossier(1, 2)])
     # Hộp 1 chưa có PDF: hồ sơ 2 bỏ khỏi hộp 1 bị xóa, nên hộp 2 dùng lại số 2 được.
     moved = [dossier(1, 1), dossier(2, 2)]
@@ -621,7 +605,6 @@ def test_moving_a_dossier_to_another_box_in_the_same_file_is_allowed_until_the_b
     assert {(d.box_number, d.dossier_number) for d in world.db.query(ArrangementDossier)} == {(1, 1), (2, 2)}
 
     # Hộp 2 đã có PDF: hồ sơ 2 được giữ lại (gắn cờ), nên hộp 3 không dùng số 2 được.
-    _upload_case(world, "2020/0002/0002/1.pdf")  # thư mục hộp nhận hộp chờ PDF như khi tải lên thật
     add_pdf(world, "2020/0002/0002/1.pdf")
     result = preview(world, [dossier(2, 4), dossier(3, 2)])
     assert result["can_import"] is False
@@ -630,7 +613,9 @@ def test_moving_a_dossier_to_another_box_in_the_same_file_is_allowed_until_the_b
 
 
 def test_rows_imported_before_the_year_column_count_in_their_start_year(world):
-    _legacy_box(world, 5, 7)  # chưa có năm hộp: mã hồ sơ dùng năm bắt đầu 2020
+    _legacy_rows(world, "2019/0005", 5, 7)  # chưa có năm hộp: mã hồ sơ dùng năm bắt đầu 2020
+    add_box(world, "2020/0001")
+    add_box(world, "2019/0001")
     result = preview(world, [dossier(1, 7)])
     assert result["can_import"] is False
     assert "Hồ sơ số 7 năm 2020 đã có ở Hộp số 5" in result["errors"][0]["message"]

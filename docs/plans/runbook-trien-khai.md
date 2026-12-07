@@ -18,6 +18,13 @@ chỉ tạo lại bảng rỗng. Muốn giữ dữ liệu cũ thì khôi phục 
 (chuẩn xuất NN-SIP/DANG-HD40; khối Đảng đã bỏ). Giá trị cột này chưa từng có tác dụng: đóng gói
 luôn xuất NN-SIP. Các cài đặt khác của dự án (mã cơ quan, ký hiệu, ngưỡng lỗi, hạn hộp) giữ nguyên.
 
+**Migration 0023_remove_catalog_placeholder_boxes (07/12/2026) XÓA DỮ LIỆU không lấy lại được:**
+bỏ luồng "nhập mục lục trước, tải PDF sau" (lát X1). Mọi hộp "Chờ PDF" (khóa bắt đầu bằng
+`::muc-luc/`) chưa có PDF bị xóa cùng các dòng mục lục, trạng thái quy trình, phân công gắn với
+nó. Hạ về 0022 không khôi phục. Sau khi nâng: tải PDF của các hộp đó rồi nhập lại file mục lục.
+Kiểm trước khi nâng xem có hộp nào như vậy không:
+`select project_id, case_key from project_cases where case_key like '::muc-luc/%';`
+
 ## 1. Chuẩn bị máy
 
 1. Dừng bản đang chạy: đóng cửa sổ "SỐ HÓA • HOST SERVER" (hoặc Ctrl+C trong cửa sổ đó).
@@ -82,16 +89,17 @@ Chỉ đọc, không sửa gì, không in mật khẩu. Dòng cuối phải là 
 Hai cách, chọn một:
 
 - **Tự động:** khởi động ở bước 5; cửa sổ host in dòng
-  `Database migration: <cũ> -> 0022_remove_export_profile` (hoặc revision mới nhất của bản bàn giao).
+  `Database migration: <cũ> -> 0023_remove_catalog_placeholder_boxes` (hoặc revision mới nhất của bản bàn giao).
 - **Chạy riêng để xem kết quả trước:** `python scripts/migrate_database.py`. In ra
   `Database upgraded: <cũ> -> <mới>`.
 
 Nếu thấy `KHÔNG THỂ MIGRATE DATABASE` thì dừng, không thử lại nhiều lần, chuyển sang bước 7.
 
 Kiểm sau khi nâng: chạy lại `python scripts/preflight.py`, dòng `Migration` phải là `[ĐẠT]`.
-Hoặc trong psql: `select version_num from alembic_version` phải là `0022_remove_export_profile`;
+Hoặc trong psql: `select version_num from alembic_version` phải là `0023_remove_catalog_placeholder_boxes`;
 `\dt` phải thấy `case_entry_qc_results` và KHÔNG còn `case_scan_packages`, `case_scan_files`,
-`case_paper_handoffs` (0021 đã xóa); `\d project_policies` không còn cột `export_profile` (0022).
+`case_paper_handoffs` (0021 đã xóa); `\d project_policies` không còn cột `export_profile` (0022);
+`select count(*) from project_cases where case_key like '::muc-luc/%'` chỉ còn hộp đã có PDF (0023), thường là 0.
 
 ## 5. Khởi động
 

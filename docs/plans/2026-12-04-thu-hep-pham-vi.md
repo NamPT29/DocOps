@@ -22,7 +22,7 @@ tới chỗ định nghĩa: xóa tính năng trước, gỡ engine và xóa bả
    GIỮ models_scan và bảng case_scan_* vì thống kê còn đọc (xóa ở T1).
 2. T3 Sổ giao nhận hồ sơ giấy: API/giao diện đã xóa từ TG1; chỉ còn model + bảng case_paper_handoffs, xóa ở migration T1.
 3. T4 Giao diện còn lại của bước Chỉnh lý: nút Bắt đầu/Hoàn tất ở tab Việc của tôi (chữ "chỉnh lý trước scan" khi tạo dự án đi cùng T5).
-4. T5 Mục lục: giữ/xóa hồ sơ theo "hộp đã có PDF" thay cho "hộp đã scan"; đổi chữ scan thành PDF. Hộp tạo từ mục lục trước khi có PDF (placeholder_box_key) VẪN GIỮ vì luồng "nhập mục lục trước, tải PDF sau" không cần bước Scan; bỏ hay không là việc của người dùng quyết.
+4. T5 Mục lục: giữ/xóa hồ sơ theo "hộp đã có PDF" thay cho "hộp đã scan"; đổi chữ scan thành PDF. Hộp tạo từ mục lục trước khi có PDF (placeholder_box_key) VẪN GIỮ vì luồng "nhập mục lục trước, tải PDF sau" không cần bước Scan; bỏ hay không là việc của người dùng quyết. (07/12/2026 người dùng chọn BỎ: lát X1, migration 0023.)
 5. T6 Thống kê: bỏ chỉ số scan (trang A4 scan, năng suất scan) ở project_dashboard, analytics, chấm công.
 6. T1 Engine: bỏ arrangement, scan, scan_qc khỏi STAGE_CATALOG; migration mới xóa cấu hình, trạng thái, thành viên
    của 3 bước và xóa bảng case_scan_* (và bảng sổ giao nhận nếu T3 để lại); demo chỉ còn tải PDF + mục lục.

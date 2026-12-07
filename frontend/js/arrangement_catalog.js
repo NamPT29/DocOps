@@ -81,8 +81,7 @@ function renderArrangementPreview(preview) {
             ['Sửa', preview.summary.updated, 'bg-primary'],
             ['Không đổi', preview.summary.unchanged, 'bg-secondary'],
             ['Xóa', preview.summary.removed, 'bg-danger'],
-            ['Giữ lại (hộp đã có PDF)', preview.summary.kept, 'bg-warning text-dark'],
-            ['Hộp mới', preview.summary.new_boxes, 'bg-info text-dark'],
+            ['Giữ lại (hộp đang có PDF)', preview.summary.kept, 'bg-warning text-dark'],
         ].forEach(([label, count, tone]) => {
             badges.appendChild(arrangementElement('span', `badge ${tone}`, `${label}: ${Number(count) || 0}`));
         });
@@ -101,8 +100,8 @@ function renderArrangementPreview(preview) {
             errors.map(error => [error.row, error.column, error.message]),
         ));
     }
-    appendArrangementList(container, 'Sẽ xóa (hộp chưa có PDF):', preview.removed);
-    appendArrangementList(container, 'Giữ lại và gắn cờ (hộp đã có PDF):', preview.kept);
+    appendArrangementList(container, 'Sẽ xóa (hộp không còn PDF):', preview.removed);
+    appendArrangementList(container, 'Giữ lại và gắn cờ (hộp đang có PDF):', preview.kept);
 }
 
 function renderArrangementBoxes(data) {
@@ -125,13 +124,7 @@ function renderArrangementBoxes(data) {
         const hasYear = box.box_year !== null && box.box_year !== undefined;
         row.appendChild(arrangementElement('td', hasYear ? 'fw-bold' : 'text-danger small', hasYear ? box.box_year : 'Chưa có năm'));
         row.appendChild(arrangementElement('td', 'fw-bold', box.box_number));
-        const folder = arrangementElement('td');
-        if (box.awaiting_pdf) {
-            folder.appendChild(arrangementElement('span', 'badge bg-secondary', 'Chờ PDF'));
-        } else {
-            folder.textContent = box.folder || '';
-        }
-        row.appendChild(folder);
+        row.appendChild(arrangementElement('td', '', box.folder || ''));
         row.appendChild(arrangementElement('td', 'text-center', box.dossier_count));
         row.appendChild(arrangementElement(
             'td',
@@ -266,6 +259,6 @@ async function importArrangementCatalog() {
     await loadArrangementCatalog();
     alert(
         `Đã ghi mục lục: thêm ${summary.added}, sửa ${summary.updated}, `
-        + `xóa ${summary.removed}, giữ lại ${summary.kept}, hộp mới ${summary.new_boxes}.`,
+        + `xóa ${summary.removed}, giữ lại ${summary.kept}.`,
     );
 }

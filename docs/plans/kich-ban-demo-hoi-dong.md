@@ -75,7 +75,7 @@ của hồ sơ; số hồ sơ đánh liên tục trong năm (QC-03, lát N1).
 | Dự án | Năm | Trạng thái | Dùng để |
 |---|---|---|---|
 | **DEMO – Đã bàn giao** | 2019 | 1 hộp, 1 hồ sơ, 2 văn bản đã nhập đúng, đã duyệt, chuẩn hóa, đóng gói và **khóa** | Cho xem kết quả cuối (thư mục bàn giao, metadata, biên bản) |
-| **DEMO – Phần lõi** | 2020 | Hộp 1 (hồ sơ 1–3) và hộp 2 (hồ sơ 4–6) có mục lục, chưa có PDF; hộp 3 (hồ sơ 7–8) đã có PDF, đã giao cho Nhân viên A | Dự phòng: nhập liệu ngay không cần tạo dự án; cho xem tải bổ sung PDF |
+| **DEMO – Phần lõi** | 2020 | Hộp 3 (hồ sơ 7–8) đã có PDF và mục lục, đã giao cho Nhân viên A; hộp 1 (hồ sơ 1–3), hộp 2 (hồ sơ 4–6) chưa tải PDF nên chưa có trong dự án (mục lục chỉ nhận hộp đã có PDF) | Dự phòng: nhập liệu ngay không cần tạo dự án; cho xem tải bổ sung PDF |
 
 ### B2. Bộ file tải lên: `D:\DocOpsDemo\csdl\bo_tai_len`
 

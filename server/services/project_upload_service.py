@@ -18,10 +18,7 @@ from server.models import (
     ProjectUploadSession,
 )
 from server.repositories.project_upload_repository import ProjectUploadRepository
-from server.services.arrangement_catalog_service import (
-    adopt_box_awaiting_pdf,
-    require_catalog_upload_structure,
-)
+from server.services.arrangement_catalog_service import require_catalog_upload_structure
 from server.services.project_assignment_service import assign_unassigned_project_cases
 from server.services.project_workspace_service import sync_project_assets_to_documents
 from server.services.project_manifest_service import (
@@ -474,11 +471,6 @@ def write_upload_chunk(
 
 def _get_or_create_case(db, repository, project, grouping):
     case_row = repository.find_case(project.id, grouping["case_key"])
-    if case_row:
-        return case_row
-    # A box imported from the arrangement catalogue before its scan existed
-    # keeps its identity (and pipeline state) when its folder arrives.
-    case_row = adopt_box_awaiting_pdf(db, project, grouping)
     if case_row:
         return case_row
     case_row = ProjectCase(

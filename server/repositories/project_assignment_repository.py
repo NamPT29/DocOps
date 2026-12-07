@@ -15,7 +15,6 @@ from server.models import (
     User,
 )
 from server.services import account_policy_service as account_policy
-from server.services.arrangement_catalog_parser import is_placeholder_box_key
 
 NON_DRAFT_STATUSES = ("rejected", "pending_review", "pending_input_confirmation", "completed")
 
@@ -295,10 +294,6 @@ class ProjectAssignmentRepository:
             .order_by(ProjectCase.case_key, ProjectCase.id)
             .all()
         )
-        if not cases:
-            return []
-
-        cases = [c for c in cases if not is_placeholder_box_key(c.case_key)]
         if not cases:
             return []
 

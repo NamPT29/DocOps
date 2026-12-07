@@ -21,7 +21,7 @@ from migrations.schema_0001 import SCHEMA
 
 
 BASELINE_REVISION = "0001_current_schema"
-HEAD_REVISION = "0022_remove_export_profile"
+HEAD_REVISION = "0023_remove_catalog_placeholder_boxes"
 _POSTGRES_MIGRATION_LOCK_ID = 761_004_001
 
 

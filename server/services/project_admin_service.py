@@ -10,7 +10,6 @@ from server.database import get_utc_now
 from server.models import CaseInputAssignment
 from server.repositories.project_admin_repository import ProjectAdminRepository
 from server.repositories.workflow_repository import WorkflowRepository
-from server.services.arrangement_catalog_parser import is_placeholder_box_key
 from server.services import export_job_service
 from server.services.project_policy_service import get_effective_policy
 from server.services.project_service import _validate_project_members
@@ -139,11 +138,7 @@ def update_project_members(
         input_user_ids=input_ids,
         reviewer_user_ids=reviewer_ids,
     )
-    # Boxes awaiting their PDFs (arrangement catalogue) get no members yet.
-    cases = [
-        case_row for case_row in repository.lock_cases(project.id)
-        if not is_placeholder_box_key(case_row.case_key)
-    ]
+    cases = list(repository.lock_cases(project.id))
     pdf_counts = repository.active_pdf_counts_by_case(project.id)
     submission_counts = repository.submission_counts_by_case(project.id)
     workflow_repo = WorkflowRepository(db)

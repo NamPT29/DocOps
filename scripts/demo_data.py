@@ -83,9 +83,9 @@ THEMES = (
 # không có số hộp; mục lục trùng số bị chặn lúc Xem trước (lát N1).
 DEMO_YEAR = 2020
 CORE_BOXES = {
-    1: (1, 2, 3),   # hộp 1: có mục lục, chờ tải PDF (bộ tải lên: bo_tai_len/DEMO_LOI)
-    2: (4, 5, 6),   # hộp 2: có mục lục, chờ tải PDF
-    3: (7, 8),      # hộp 3: đã tải PDF, đã giao nhập liệu cho Nhân viên A
+    1: (1, 2, 3),   # hộp 1: chưa tải PDF (bộ tải lên: bo_tai_len/DEMO_LOI)
+    2: (4, 5, 6),   # hộp 2: chưa tải PDF
+    3: (7, 8),      # hộp 3: đã tải PDF, đã có mục lục, đã giao nhập liệu cho Nhân viên A
 }
 HANDOVER_YEAR = 2019
 HANDOVER_BOXES = {1: (1,)}
@@ -407,6 +407,7 @@ def seed(root: Path, password: str) -> dict:
         return project
 
     def import_catalog(project, boxes, year):
+        """Mục lục chỉ nhận hộp đã có PDF (lát X1): gọi sau khi tải PDF của các hộp này."""
         content = catalog_bytes(boxes, year)
         today = date.today()
         token = catalog.preview_catalog(db, project_id=project.id, file_name="muc_luc.xlsx",
@@ -434,14 +435,14 @@ def seed(root: Path, password: str) -> dict:
 
     # Dự án 1: phần lõi, các hộp dừng ở những bước khác nhau.
     core = new_project("DEMO – Phần lõi", "DEMO_LOI")
-    core_cases = import_catalog(core, CORE_BOXES, DEMO_YEAR)
     upload_pdfs(core, DEMO_YEAR, 3, CORE_BOXES[3])
+    core_cases = import_catalog(core, {3: CORE_BOXES[3]}, DEMO_YEAR)
     assign_case_input(db, project_id=core.id, case_id=core_cases[3].id, user_id=nva.id, actor_user_id=admin.id)
 
     # Dự án 2: một hộp đi hết 4 bước, đã đóng gói và khóa bàn giao.
     done = new_project("DEMO – Đã bàn giao", "DEMO_BANGIAO")
-    done_case = import_catalog(done, HANDOVER_BOXES, HANDOVER_YEAR)[1]
     upload_pdfs(done, HANDOVER_YEAR, 1, HANDOVER_BOXES[1])
+    done_case = import_catalog(done, HANDOVER_BOXES, HANDOVER_YEAR)[1]
     assign_case_input(db, project_id=done.id, case_id=done_case.id, user_id=nva.id, actor_user_id=admin.id)
     # Nhập đúng theo đáp án (theo nhãn ô của biểu mẫu) để metadata và biên bản bàn giao có nội dung như thật.
     schema = json.loads(done.form_schema_json_snapshot or "[]")

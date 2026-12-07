@@ -34,10 +34,11 @@ def test_seed_builds_core_and_locked_handover_projects(tmp_path):
                             for name in ("DEMO – Phần lõi", "DEMO – Đã bàn giao"))
 
     def case_id(project_id, box):
-        # Hộp tạo theo thứ tự mục lục; tên hiển thị đổi theo thư mục khi tải PDF lên.
-        ids = [row[0] for row in db.execute(
-            "select id from project_cases where project_id = ? order by id", (project_id,))]
-        return ids[box - 1]
+        # Hộp chỉ có khi đã tải PDF (lát X1); khóa hộp là thư mục <Năm>/<Hộp>.
+        row, = db.execute(
+            "select id from project_cases where project_id = ? and case_key like ?",
+            (project_id, f"%{box:03d}")).fetchall()
+        return row[0]
 
     def stage(project_id, box, key):
         row = db.execute(
@@ -54,10 +55,12 @@ def test_seed_builds_core_and_locked_handover_projects(tmp_path):
     ).fetchone()[0] == 0
     assert {row[0] for row in db.execute("select stage_key from project_stages where project_id = ?", (core_id,))} \
         == {"data_entry", "entry_qc", "normalization", "handover"}
-    # Hộp 1, 2 có mục lục và chờ tải PDF; hộp 3 đã tải PDF và được giao nhập liệu.
+    # Lát X1: không còn hộp "Chờ PDF"; chỉ hộp 3 đã tải PDF, có mục lục và được giao nhập liệu.
     keys = [row[0] for row in db.execute(
         "select case_key from project_cases where project_id = ? order by id", (core_id,))]
-    assert [key.startswith("::muc-luc/") for key in keys] == [True, True, False]
+    assert keys == ["2020/003"]
+    assert [row[0] for row in db.execute(
+        "select distinct box_number from arrangement_dossiers where project_id = ?", (core_id,))] == [3]
     assert db.execute(
         "select count(*) from case_input_assignments where case_id = ? and ended_at is null",
         (case_id(core_id, 3),),
@@ -73,10 +76,11 @@ def test_seed_builds_core_and_locked_handover_projects(tmp_path):
         "on a.assigned_document_id = s.assigned_document_id where a.project_id = ?", (handover_id,))}
     assert statuses == {"completed"}
     # Số hồ sơ đánh liên tục trong năm (mã hồ sơ không có số hộp, QC-03): không trùng mã khi chuẩn hóa/đóng gói.
+    # Mục lục chỉ có hộp 3 (hộp đã tải PDF); hộp 1–2 giữ số 1–6 nên hộp 3 bắt đầu từ 7.
     numbers = [row[0] for row in db.execute(
         "select dossier_number from arrangement_dossiers where project_id = ? order by box_number, dossier_number",
         (core_id,))]
-    assert numbers == list(range(1, 9))
+    assert numbers == [7, 8]
     assert "core_project" in json.dumps(result.stdout) or "Đã dựng" in result.stdout
 
     # Một cơ quan giả cho mọi dự án demo; dự án đã bàn giao nhập đúng theo đáp án (metadata có nội dung như thật).

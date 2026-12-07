@@ -51,12 +51,6 @@ class ArrangementRepository(BaseRepository[ArrangementDossier]):
             ArrangementDossier.project_id == project_id
         ).first() is not None
 
-    def find_case_by_key(self, project_id: int, case_key: str) -> ProjectCase | None:
-        return self.session.query(ProjectCase).filter(
-            ProjectCase.project_id == project_id,
-            ProjectCase.case_key == case_key,
-        ).first()
-
     def dossiers_for_boxes(self, project_id: int, box_numbers) -> list[ArrangementDossier]:
         """Rows of these box numbers in every year (the service picks the years)."""
         numbers = sorted(set(box_numbers))
@@ -85,11 +79,6 @@ class ArrangementRepository(BaseRepository[ArrangementDossier]):
         self.session.flush()
         return entry
 
-    def add_case(self, case_row: ProjectCase) -> ProjectCase:
-        self.session.add(case_row)
-        self.session.flush()
-        return case_row
-
     def box_summaries(self, project_id: int) -> list[tuple]:
         """(year, box, case id, dossiers, bad-paper dossiers, kept-but-missing dossiers)."""
         return self.session.query(
@@ -116,13 +105,6 @@ class ArrangementRepository(BaseRepository[ArrangementDossier]):
             ArrangementDossier.box_number == box_number,
         ).order_by(
             ArrangementDossier.dossier_number, ArrangementDossier.dossier_suffix
-        ).all()
-
-    def legacy_case_dossiers(self, case_id: int) -> list[ArrangementDossier]:
-        """Rows of this box imported before the Năm column (no year yet)."""
-        return self.session.query(ArrangementDossier).filter(
-            ArrangementDossier.case_id == case_id,
-            ArrangementDossier.box_year.is_(None),
         ).all()
 
     def recent_imports(self, project_id: int, limit: int = 10) -> list[tuple]:

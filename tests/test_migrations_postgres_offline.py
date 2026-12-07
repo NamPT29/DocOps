@@ -72,6 +72,10 @@ def test_upgrade_to_head_generates_postgres_sql(offline_sql):
     assert sql.index("DROP CONSTRAINT ck_project_policies_export_profile") < sql.index(
         "ALTER TABLE project_policies DROP COLUMN export_profile"
     )
+    # 0023 (lát X1): xóa hộp "Chờ PDF" chưa có PDF, dòng gắn theo trước, hộp sau cùng.
+    placeholder = "WHERE case_key LIKE '::muc-luc/%'"
+    assert sql.index(f"DELETE FROM arrangement_dossiers WHERE case_id IN (SELECT id FROM project_cases {placeholder}") \
+        < sql.index("DELETE FROM project_cases WHERE id IN")
     # Dialect PostgreSQL thật, không phải SQLite.
     assert "TIMESTAMP WITHOUT TIME ZONE" in sql
     assert f"version_num='{HEAD_REVISION}'" in sql

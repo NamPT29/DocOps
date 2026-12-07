@@ -122,13 +122,14 @@ Giao diện: Tab **Dự án → Thao tác → Quy trình số hóa** (`frontend/
 - Xem trước rồi mới ghi (mã xem trước chống ghi đè khi dữ liệu đổi giữa hai bước). File còn lỗi thì
   không ghi gì. Chỉ các hộp có trong file bị ảnh hưởng: dòng bị bỏ → xóa nếu hộp chưa có PDF, giữ lại
   + gắn cờ nếu hộp đã có PDF (T5, 04/12: trước đây xét cả bước Scan).
-- Dự án tạo được khi chưa có PDF (nhập tên folder gốc). Hộp chưa có thư mục PDF được tạo dạng
-  "hộp chờ PDF" (khóa `::muc-luc/nam-<năm>/hop-N`; API trả `awaiting_pdf`/`has_pdf`), chưa tự giao người nhập/kiểm tra.
+- Mục lục chỉ nhận hộp đã có thư mục PDF trong dự án (lát X1, 07/12/2026): tải PDF trước, nhập mục lục
+  sau; hộp trong file chưa có PDF báo lỗi theo dòng (cột Hộp số) lúc Xem trước, không ghi gì. Mục lục không
+  tạo hộp. Đã bỏ "hộp chờ PDF" (khóa `::muc-luc/…`, trường `awaiting_pdf`); migration 0023 xóa hộp chờ PDF
+  cũ chưa có PDF cùng dòng mục lục của chúng. Dự án vẫn tạo được khi chưa có PDF (nhập tên folder gốc).
 - Cấp thư mục (QC-16): thư mục ở cấp `case_level` = Hộp (tên là số), cấp dưới = Hồ sơ, PDF nằm
   trong thư mục hồ sơ. Dự án có mục lục: upload sai cấp (PDF ngay trong thư mục cấp hồ sơ → cấp hồ sơ
   đang là HỒ SƠ; sâu hơn → có vẻ là PHÔNG; tên hộp không phải số; một hộp ở nhiều thư mục) bị từ chối
-  cả lần tải; upload đúng thì thư mục hộp gắn vào hộp chờ PDF cùng (năm, số). Import vào dự án đã có PDF
-  sai cấu trúc cũng bị từ chối.
+  cả lần tải. Import vào dự án đã có PDF sai cấu trúc cũng bị từ chối.
 - [ĐÃ XÓA ở T1] Bước Chỉnh lý (chặn Hoàn tất khi hộp chưa có mục lục). Chỉ Admin import mục lục.
 
 ## Ghi chú cho các nhiệm vụ sau
@@ -164,7 +165,7 @@ Giao diện: Tab **Dự án → Thao tác → Quy trình số hóa** (`frontend/
   + Cấu hình thành viên chuyển hộp: đóng dòng cũ (`end_reason='member_configuration'`), mở dòng mới với `due_at`
     tính lại từ lúc chuyển.
 - Danh sách "Hộp chờ giao nhập":
-  + Loại hộp chờ scan (`is_placeholder_box_key`) và hộp chưa có PDF.
+  + Loại hộp chưa có PDF.
   + Nếu `previous_enabled("data_entry", enabled)` là `None` (nhập liệu là bước đầu được bật) thì mọi hộp
     có PDF đều sẵn sàng. Nếu có bước trước thì bước đó phải ở trạng thái `done`.
   + Giao diện chọn người nhập tự động loại trừ người kiểm tra của chính hộp đó (BR-04).
