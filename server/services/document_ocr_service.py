@@ -281,11 +281,16 @@ def _ocr_page(page, scale, header_crop, left_crop, word_scores):
     with tesserocr.PyTessBaseAPI(path=model_directory().name, lang="vie", psm=tesserocr.PSM.AUTO) as engine:
         with closing(page.render(scale=scale, crop=header_crop)) as bitmap:
             raw, confidence = _tesseract(engine, bitmap.to_pil(), word_scores)
-    # Cột trái đọc như MỘT khối chữ (PSM 6): chế độ tự động hay bỏ mất dòng "Số: 05 /TCCB" khi giấy
-    # ố, có gạch ngang "-----" ngay trên (lát OCR5, đo trên mẫu giả lập kiểu cũ).
-    with tesserocr.PyTessBaseAPI(path=model_directory().name, lang="vie", psm=LEFT_PSM) as engine:
-        with closing(page.render(scale=scale, crop=left_crop)) as bitmap:
-            left_raw, _left_confidence = _tesseract(engine, bitmap.to_pil(), word_scores)
+    # Cột trái: chế độ tự động trước; không ra số ký hiệu (giấy ố, gạch "-----" sát dòng "Số:" làm mất dòng)
+    # thì đọc lại như MỘT khối chữ (PSM 6). Chỉ dùng PSM 6 thì văn bản thể thức mới đôi khi đọc sai ký hiệu
+    # ("55/IBB-BM"), nên không thay hẳn (lát OCR5, đo trên mẫu giả lập kiểu cũ và văn bản demo).
+    with closing(page.render(scale=scale, crop=left_crop)) as bitmap:
+        left_image = bitmap.to_pil()
+    for psm in (tesserocr.PSM.AUTO, LEFT_PSM):
+        with tesserocr.PyTessBaseAPI(path=model_directory().name, lang="vie", psm=psm) as engine:
+            left_raw, _left_confidence = _tesseract(engine, left_image, word_scores)
+        if first_code(left_raw):
+            break
     return raw, left_raw, confidence
 
 

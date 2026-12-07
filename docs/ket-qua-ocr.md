@@ -110,13 +110,13 @@ python scripts/ocr_eval.py --pdf-dir <thư mục>/pdf --answers <thư mục>/dap
 | Trường (số văn bản đúng/30) | cũ seed 1: trước | sau | cũ seed 2: trước | sau | mới seed 1: trước | sau | mới seed 2: trước | sau |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Tên loại | 18 | 29 | 20 | 30 | 30 | 30 | 30 | 30 |
-| Số, ký hiệu | 6 | 30 | 10 | 30 | 30 | 30 | 30 | 29 |
+| Số, ký hiệu | 6 | 30 | 10 | 30 | 30 | 30 | 30 | 30 |
 | Ngày ban hành | 29 | 30 | 28 | 28 | 30 | 30 | 29 | 29 |
 | Cơ quan ban hành | 1 | 26 | 0 | 26 | 28 | 28 | 30 | 30 |
 | Trích yếu | 12 | 27 | 3 | 24 | 24 | 25 | 25 | 27 |
-| Đúng cả 5 trường | 0 | 23 | 0 | 19 | 23 | 24 | 25 | 26 |
+| Đúng cả 5 trường | 0 | 23 | 0 | 19 | 23 | 24 | 25 | 27 |
 
-Đã sửa: cột trái đọc như một khối chữ (chế độ tự động hay bỏ mất dòng "Số:" khi giấy ố); nhận quốc hiệu "CỘNG HOÀ", "số:" chữ thường đầu dòng, chữ "tháng" bị đọc sai, tiêu đề "QUYẾT ĐỊNH CỦA BỘ TRƯỞNG"; trích yếu bỏ phần "Địa danh, ngày ... năm ..." bị ghép vào, dừng ở dòng mở đầu nội dung, nối năm đứng riêng dòng; tên cơ quan bỏ ký tự nhiễu và dòng rác. PDF có lớp chữ (do máy scan tự OCR) mà lớp chữ chỉ cho dưới 3 trường thì máy chủ đọc thêm ảnh và giữ kết quả nhiều trường hơn.
+Đã sửa: cột trái không ra số ký hiệu thì đọc lại như một khối chữ (chế độ tự động hay bỏ mất dòng "Số:" khi giấy ố; lượt đọc thêm chỉ chạy khi cần); nhận quốc hiệu "CỘNG HOÀ", "số:" chữ thường đầu dòng, chữ "tháng" bị đọc sai, tiêu đề "QUYẾT ĐỊNH CỦA BỘ TRƯỞNG"; trích yếu bỏ phần "Địa danh, ngày ... năm ..." bị ghép vào, dừng ở dòng mở đầu nội dung, nối năm đứng riêng dòng; tên cơ quan bỏ ký tự nhiễu và dòng rác. PDF có lớp chữ (do máy scan tự OCR) mà lớp chữ chỉ cho dưới 3 trường thì máy chủ đọc thêm ảnh và giữ kết quả nhiều trường hơn.
 
 Còn sai: Tesseract đọc sai chữ ("BỘ THỦ NGHIỆM", "ỦIYẾT ĐỊNH"), bộ tách trường không đoán thay được. Đây là số đo trên mẫu giả lập do script vẽ; cần đo lại trên bản scan thật có đáp án (để trong samples_local/, không commit). Chữ viết tay và con dấu đè chữ chưa xử lý.
 

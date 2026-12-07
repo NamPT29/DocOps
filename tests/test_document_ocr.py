@@ -317,7 +317,8 @@ def fake_engines(monkeypatch):
     class Engine:
         def __init__(self, **kwargs):
             self.image = None
-            calls.setdefault("psm", []).append(kwargs.get("psm"))
+            self.psm = kwargs.get("psm")
+            calls.setdefault("psm", []).append(self.psm)
 
         def __enter__(self):
             return self
@@ -331,6 +332,8 @@ def fake_engines(monkeypatch):
         def GetUTF8Text(self):
             if calls.get("image_text") is not None:
                 return calls["image_text"]
+            if self.image[2] != 0 and self.psm == 3 and calls.get("left_auto_text") is not None:
+                return calls["left_auto_text"]  # chế độ tự động làm mất dòng "Số:" ở cột trái
             return HEADER_TEXT if self.image[2] == 0 else LEFT_TEXT
 
         def MeanTextConf(self):
@@ -378,7 +381,17 @@ def test_image_path_recognizes_the_header_then_the_left_column(fake_engines):
     assert result["method"] == "tesseract"
     assert result["fields"]["code"] == "706/QĐ-SNV"
     assert result["page_confidence"] == 80
-    assert fake_engines["psm"] == [3, 6], "đầu trang PSM tự động, cột trái PSM 6 (một khối, lát OCR5)"
+    assert fake_engines["psm"] == [3, 3], "cột trái ra số ký hiệu ở chế độ tự động thì không đọc lại"
+
+
+def test_left_column_is_reread_as_one_block_when_auto_loses_the_code_line(fake_engines):
+    """Lát OCR5: giấy ố, gạch "-----" sát dòng "Số:" làm chế độ tự động bỏ mất dòng; đọc lại PSM 6."""
+    fake_engines["text_layer"] = False
+    fake_engines["left_auto_text"] = "SỞ NỘI VỤ\n-----\n"
+    result = document_ocr_service.recognize_document("a.pdf")
+    assert fake_engines["psm"] == [3, 3, 6]
+    assert len(fake_engines["render"]) == 2, "ảnh cột trái vẽ một lần, đọc hai lượt"
+    assert result["fields"]["code"] == "706/QĐ-SNV"
 
 
 def test_weak_text_layer_falls_back_to_the_image(fake_engines):
