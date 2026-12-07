@@ -62,16 +62,13 @@ def test_seed_builds_core_and_locked_handover_projects(tmp_path):
     assert keys == ["2020/003"]
     assert [row[0] for row in db.execute(
         "select distinct box_number from arrangement_dossiers where project_id = ?", (core_id,))] == [3]
-    # XH3: Admin giao từng bộ hồ sơ (hồ sơ 7, 8 của hộp 3): nhập cho Nhân viên A, kiểm cho Nhân viên B.
-    assignments = db.execute(
-        "select d.folder_key, d.role, u.username from dossier_assignments d join users u on u.id = d.user_id "
-        "where d.case_id = ? and d.ended_at is null order by d.folder_key, d.role",
-        (case_id(core_id, 3),),
-    ).fetchall()
-    assert [tuple(row) for row in assignments] == [
-        ("2020/003/07", "input", "nva"), ("2020/003/07", "reviewer", "nvb"),
-        ("2020/003/08", "input", "nva"), ("2020/003/08", "reviewer", "nvb"),
-    ]
+    # XH9: "DEMO – Phần lõi" không giao sẵn bộ nào (nhân viên tự xin khi demo).
+    assert db.execute("select count(*) from dossier_assignments where project_id = ?", (core_id,)).fetchone()[0] == 0
+    # Dự án bàn giao đi đúng luồng tự xin: Nhân viên A xin để nhập, Nhân viên B xin để kiểm.
+    history = db.execute(
+        "select h.assignment_role, h.reason, u.username from project_assignment_history h "
+        "join users u on u.id = h.to_user_id where h.project_id = ? order by h.id", (handover_id,)).fetchall()
+    assert [tuple(row) for row in history] == [("input", "self_request", "nva"), ("reviewer", "self_request", "nvb")]
 
     # Dự án bàn giao: đi hết các bước, đã đóng gói có mã băm và đã khóa.
     assert stage(handover_id, "normalization") == "done" and stage(handover_id, "handover") == "done"

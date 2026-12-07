@@ -8,7 +8,7 @@ Toàn bộ dữ liệu là giả lập, không có thông tin khách hàng: mộ
 văn bản hành chính tiếng Việt khớp mục lục (OCR đọc được), người ký "Nguyễn Văn A", "Trần Thị B".
 
 Dựng sẵn: 3 tài khoản (admin, nva, nvb); dự án "DEMO – Đã bàn giao" (năm 2019, đã đóng gói và khóa) và
-"DEMO – Phần lõi" (năm 2020, 3 hộp ở các bước khác nhau); bộ dữ liệu tải lên trong <thư mục>/bo_tai_len
+"DEMO – Phần lõi" (năm 2020, hộp 3 đã có PDF và mục lục, chưa giao bộ nào: nhân viên tự xin); bộ dữ liệu tải lên trong <thư mục>/bo_tai_len
 (thư mục PDF năm 2021, mục lục đúng, mục lục cố ý sai, phiếu đáp án nhập liệu). Kịch bản: docs/plans/kich-ban-demo-hoi-dong.md.
 """
 import argparse
@@ -85,7 +85,7 @@ DEMO_YEAR = 2020
 CORE_BOXES = {
     1: (1, 2, 3),   # hộp 1: chưa tải PDF (bộ tải lên: bo_tai_len/DEMO_LOI)
     2: (4, 5, 6),   # hộp 2: chưa tải PDF
-    3: (7, 8),      # hộp 3: đã tải PDF, đã có mục lục, đã giao từng hồ sơ: nhập Nhân viên A, kiểm Nhân viên B
+    3: (7, 8),      # hộp 3: đã tải PDF, đã có mục lục, chưa giao (XH9: Nhân viên A, B tự xin)
 }
 HANDOVER_YEAR = 2019
 HANDOVER_BOXES = {1: (1,)}
@@ -318,6 +318,8 @@ Các bước chính:
 - Bấm vào dự án mới > Cài đặt dự án > Mã cơ quan {organ_code} > Lưu cài đặt.
 - Bấm vào dự án > Mục lục hồ sơ > chọn muc_luc_CO_LOI.xlsx > Xem trước (thấy 2 lỗi) > chọn muc_luc_{root}.xlsx >
   Xem trước > Xác nhận ghi.
+- Không giao việc: Nhân viên A bấm "Xin hồ sơ mới" (mỗi lần 1 bộ hồ sơ, nộp duyệt xong mới xin tiếp);
+  Nhân viên B, tab "Việc của tôi", bấm "Xin hồ sơ để kiểm" (bộ đã nhập xong), kiểm, chốt Check nhập rồi xin tiếp.
 """
 
 
@@ -368,7 +370,9 @@ def seed(root: Path, password: str) -> dict:
     from server.services import project_upload_service as upload
     from server.services import workflow_service as workflow
     from server.services.handover_lock_service import lock_project
-    from server.services.dossier_assignment_service import assign_dossier, list_project_dossiers
+    from server.services.dossier_assignment_service import (
+        list_project_dossiers, request_input_dossier, request_review_dossier,
+    )
     from server.services.project_service import create_project
 
     upgrade_database(engine, base_dir=REPO, adopt_existing=True)
@@ -417,13 +421,6 @@ def seed(root: Path, password: str) -> dict:
         cases = db.query(ProjectCase).filter_by(project_id=project.id).order_by(ProjectCase.id).all()
         return dict(zip(boxes, cases))
 
-    def assign_all_dossiers(project):
-        """XH3: không tự chia; Admin giao từng bộ hồ sơ: nhập cho Nhân viên A, kiểm cho Nhân viên B."""
-        for dossier in list_project_dossiers(db, project_id=project.id)["dossiers"]:
-            for role, user in (("input", nva), ("reviewer", nvb)):
-                assign_dossier(db, project_id=project.id, case_id=dossier["case_id"],
-                               folder_key=dossier["folder_key"], role=role, user_id=user.id, actor_user_id=admin.id)
-
     def move(project, stage, action, who="admin"):
         # XH8 (D5): Chuẩn hóa, Bàn giao làm theo cả dự án.
         workflow.transition_project_stage(db, project_id=project.id, stage_key=stage, action=action,
@@ -445,13 +442,14 @@ def seed(root: Path, password: str) -> dict:
     core = new_project("DEMO – Phần lõi", "DEMO_LOI")
     upload_pdfs(core, DEMO_YEAR, 3, CORE_BOXES[3])
     import_catalog(core, {3: CORE_BOXES[3]}, DEMO_YEAR)
-    assign_all_dossiers(core)
+    # XH9: không giao sẵn; Nhân viên A bấm "Xin hồ sơ mới", Nhân viên B bấm "Xin hồ sơ để kiểm" khi có bộ nhập xong.
 
     # Dự án 2: một hộp đi hết 4 bước, đã đóng gói và khóa bàn giao.
     done = new_project("DEMO – Đã bàn giao", "DEMO_BANGIAO")
     upload_pdfs(done, HANDOVER_YEAR, 1, HANDOVER_BOXES[1])
     import_catalog(done, HANDOVER_BOXES, HANDOVER_YEAR)
-    assign_all_dossiers(done)
+    # XH9: đi đúng luồng tự xin: Nhân viên A xin bộ để nhập, nộp xong; Nhân viên B xin bộ đó để kiểm.
+    request_input_dossier(db, project_id=done.id, user_id=nva.id)
     # Nhập đúng theo đáp án (theo nhãn ô của biểu mẫu) để metadata và biên bản bàn giao có nội dung như thật.
     schema = json.loads(done.form_schema_json_snapshot or "[]")
     labels = {f["name"]: f.get("label", "") for group in schema for f in group.get("fields", [])}
@@ -468,6 +466,8 @@ def seed(root: Path, password: str) -> dict:
         request.status = "pending_review"
         submissions.api_update_submission(sid, request, lease, actor["nva"], db)
         submissions.api_release_submission_view(sid, current_user=actor["nva"], db=db)
+    request_review_dossier(db, project_id=done.id, user_id=nvb.id)
+    for sid, in db.query(Submission.id).filter_by(status="pending_review").order_by(Submission.id).all():
         lease = submissions.api_claim_submission_view(sid, current_user=actor["nvb"], db=db)["lease_token"]
         submissions.api_confirm_submission_review(sid, submissions.ReviewContentRequest(data={}), lease,
                                                   actor["nvb"], db)
