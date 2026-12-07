@@ -11,6 +11,7 @@ Cổng sang bước sau của một hộp: mọi bộ hồ sơ của hộp đã 
 nhận). Kết quả Check nhập theo hộp cũ (``case_entry_qc_results``) không tính (D8).
 """
 
+import logging
 from datetime import timezone
 
 from server.database import get_utc_now
@@ -19,12 +20,18 @@ from decimal import Decimal, ROUND_HALF_UP
 from fastapi import HTTPException
 
 from server.models_entry_qc import DossierEntryQcResult
+from server.models_workflow import CaseStageEvent
+from server.repositories.workflow_repository import WorkflowRepository
 from server.repositories.dossier_assignment_repository import DossierAssignmentRepository
 from server.repositories.entry_qc_repository import EntryQcRepository
 from server.services.dossier_assignment_service import _lock_project, project_dossiers
 from server.services.project_policy_service import get_effective_policy
 
+audit_logger = logging.getLogger("server.audit.dossier_entry_qc")
+
 REVIEW_DONE_STATUS = "completed"
+REOPEN_REASON_MAX_LENGTH = 300
+REOPEN_ACTION = "reopen_dossier"
 SELF_REVIEW_MESSAGE = "Người check nhập liệu không được trùng người nhập liệu (của bất kỳ PDF nào trong bộ hồ sơ)."
 
 
@@ -183,6 +190,9 @@ def get_dossier_entry_qc(db, *, project_id, case_id, folder_key, actor):
         "result": result_dict(result, users),
         "state": result_state(result),
         "can_finalize": block is None,
+        # XH6b: Admin mở lại bộ đã chốt (dự án chưa khóa bàn giao).
+        "can_reopen": bool(result is not None and actor.get("role") == "admin"
+                           and repository.get_project(project_id).handover_locked_at is None),
         "blocked_code": block[0] if block else None,
         "blocked_reason": block[1] if block else None,
     }
@@ -304,3 +314,58 @@ def list_reviewer_dossiers(db, *, project_id, user_id) -> list[dict]:
             "gate_code": "entry_qc_ready" if total and approved == total else "entry_qc_waiting_review",
         })
     return items
+
+
+def _reopen_log_text(label, reason, row, users) -> str:
+    """Nhật ký "Mở lại bộ": bộ, lý do và kết quả cũ (tỉ lệ, ngưỡng, người chốt, người xác nhận) để không mất dấu."""
+    old = (f"{float(row.rate_percent)}% / ngưỡng {float(row.threshold_percent)}%, "
+           f"{'đạt' if row.passed else 'không đạt'}, chốt bởi {_name(users.get(row.created_by_user_id)) or '?'} "
+           f"lúc {_utc_iso(row.created_at)}")
+    if row.acknowledged_at is not None:
+        old += f", xác nhận bởi {_name(users.get(row.acknowledged_by_user_id)) or '?'} lúc {_utc_iso(row.acknowledged_at)}"
+    return f"Mở lại bộ {label}: {reason} | Kết quả cũ: {old}"[:500]
+
+
+def reopen_dossier_entry_qc(db, *, project_id, case_id, folder_key, reason, actor):
+    """XH6b (D11): Admin mở lại bộ đã chốt để sửa; kết quả chốt mất hiệu lực, bộ phải chốt lại.
+
+    Bắt buộc lý do; kết quả cũ và lý do ghi vào nhật ký của hộp (case_stage_events, chỉ ghi thêm) và log audit.
+    """
+    if actor.get("role") != "admin":
+        raise HTTPException(status_code=403, detail={
+            "code": "forbidden", "message": "Chỉ Admin được mở lại bộ hồ sơ đã chốt Check nhập liệu."})
+    text = " ".join(str(reason or "").split())
+    if not text:
+        raise HTTPException(status_code=400, detail={"code": "reason_required", "message": "Cần nhập lý do mở lại bộ."})
+    if len(text) > REOPEN_REASON_MAX_LENGTH:
+        raise HTTPException(status_code=400, detail={
+            "code": "text_too_long", "message": f"Lý do tối đa {REOPEN_REASON_MAX_LENGTH} ký tự."})
+    repository = DossierAssignmentRepository(db)
+    _lock_project(repository, db, project_id)  # 404 dự án; 423 dự án đã khóa bàn giao (D9)
+    qc = EntryQcRepository(db)
+    row = qc.dossier_result(case_id, folder_key)
+    if row is None or row.project_id != project_id:
+        raise HTTPException(status_code=409, detail={
+            "code": "not_finalized", "message": "Bộ hồ sơ chưa chốt Check nhập liệu, không cần mở lại."})
+    dossier = project_dossiers(repository.active_assets(project_id)).get((case_id, folder_key))
+    label = dossier["label"] if dossier else folder_key
+    users = repository.users_by_ids([row.created_by_user_id, row.acknowledged_by_user_id])
+    previous = result_dict(row, users)
+    WorkflowRepository(db).add_event(CaseStageEvent(
+        project_id=project_id,
+        case_id=case_id,
+        stage_key="entry_qc",
+        action=REOPEN_ACTION,
+        from_status=result_state(row),
+        to_status="not_finalized",
+        actor_user_id=actor["id"],
+        reason=_reopen_log_text(label, text, row, users),
+    ))
+    qc.delete_result(row)
+    db.commit()
+    audit_logger.info(
+        "dossier_entry_qc_reopened project_id=%s case_id=%s folder_key=%s actor_user_id=%s previous_state=%s",
+        project_id, case_id, folder_key, actor["id"], previous["state"],
+    )
+    return {"label": label, "case_id": case_id, "folder_key": folder_key, "state": "not_finalized",
+            "previous": previous, "reason": text}

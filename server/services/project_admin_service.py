@@ -6,6 +6,7 @@ from pathlib import Path
 from fastapi import HTTPException
 
 from server.repositories.project_admin_repository import ProjectAdminRepository
+from server.services.dossier_lock_service import ensure_asset_editable
 from server.services import export_job_service
 from server.services.dossier_assignment_service import release_assignments_of_removed_members
 from server.services.project_service import _validate_project_members
@@ -272,6 +273,7 @@ def hard_delete_project_pdf(db, *, project_id, asset_id, deleted_by_user_id):
     asset = repository.lock_asset(project.id, asset_id)
     if not asset:
         raise HTTPException(status_code=404, detail="Không tìm thấy PDF trong dự án")
+    ensure_asset_editable(db, asset.id)  # XH6b (D11): PDF của bộ đã chốt Check nhập (kể cả bìa) không xóa được
     submission_count = repository.submission_count_for_document(asset.assigned_document_id)
     if submission_count:
         raise HTTPException(

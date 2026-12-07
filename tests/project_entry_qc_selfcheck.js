@@ -271,6 +271,44 @@ async function runTest() {
     assert.match(txt, /Chỉ người kiểm tra đang giữ bộ/);
     assert.ok(!buttonOf(overlay, 'Chốt kết quả'));
 
+    // (h) XH6b: bộ đã chốt, Admin có nút "Mở lại bộ" (bắt buộc lý do).
+    const { withTimeout } = require('./js_helpers');
+    const finalized = () => summary({ can_finalize: false, state: 'passed', can_reopen: true,
+        result: { round: 1, state: 'passed', passed: true, rate_percent: 1, threshold_percent: 5 } });
+    routes = { [GET_0008]: finalized };
+    ({ overlay } = await withTimeout(open('Hộp 3 / Hồ sơ 0008'), 'Mở bộ đã chốt'));
+    const reopenBtn = buttonOf(overlay, 'Mở lại bộ');
+    assert.ok(reopenBtn, 'Có nút Mở lại bộ khi can_reopen');
+    toasts = [];
+    alertMessages = [];
+    requests.length = 0;
+    promptResult = null;
+    await withTimeout(reopenBtn.listeners.click(), 'Hủy nhập lý do');
+    promptResult = '   ';
+    await withTimeout(reopenBtn.listeners.click(), 'Lý do rỗng');
+    assert.equal(requests.length, 0, 'Hủy hoặc lý do rỗng: không gọi API');
+    assert.deepEqual(alertMessages, ['Cần nhập lý do mở lại bộ.']);
+    routes[`POST ${API}/reopen`] = () => ({ _status: 423, _body: { status: 'error',
+        detail: { code: 'project_handed_over', message: 'Dự án đã bàn giao' } } });
+    promptResult = '  Sai số hồ sơ ';
+    refreshCount = 0;
+    await withTimeout(reopenBtn.listeners.click(), 'Mở lại lỗi');
+    assert.deepEqual(requests[0], { url: `${API}/reopen`, method: 'POST',
+        body: { case_id: 2, folder_key: '2020/003/0008', reason: 'Sai số hồ sơ' } });
+    assert.match(text(overlay), /Dự án đã bàn giao/);
+    assert.equal(reopenBtn.disabled, false);
+    assert.deepEqual(toasts, [], 'Lỗi: không báo thành công');
+    assert.equal(refreshCount, 0);
+    routes[`POST ${API}/reopen`] = () => ({ status: 'ok', data: { state: 'not_finalized' } });
+    await withTimeout(reopenBtn.listeners.click(), 'Mở lại');
+    assert.deepEqual(toasts, ['Đã mở lại Hộp 3 / Hồ sơ 0008; bộ cần chốt lại.']);
+    assert.equal(refreshCount, 1);
+    assert.equal(requests.filter(r => r.method === 'GET').length, 1, 'Mở lại xong thì tải lại hộp thoại');
+    routes = { [GET_0008]: () => summary({ can_finalize: false, state: 'passed', can_reopen: false,
+        result: { round: 1, state: 'passed', passed: true, rate_percent: 1, threshold_percent: 5 } }) };
+    ({ overlay } = await withTimeout(open('Hộp 3 / Hồ sơ 0008'), 'Không phải Admin'));
+    assert.ok(!buttonOf(overlay, 'Mở lại bộ'), 'can_reopen=false: không có nút');
+
     // Giờ: chuỗi đã có múi giờ giữ nguyên nghĩa; không có formatVietnamDateTime vẫn ra giờ Việt Nam (index.html).
     assert.equal(sandbox._entryQcTime('2026-10-07T07:29:58+00:00'), '2026-10-07 14:29');
     assert.equal(sandbox._entryQcTime(null), '—');

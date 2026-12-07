@@ -18,6 +18,7 @@ from server.models import (
     ProjectUploadSession,
 )
 from server.repositories.project_upload_repository import ProjectUploadRepository
+from server.services.dossier_lock_service import ensure_upload_paths_editable
 from server.services.arrangement_catalog_service import require_catalog_upload_structure
 from server.services.project_workspace_service import sync_project_assets_to_documents
 from server.services.project_manifest_service import (
@@ -168,6 +169,10 @@ def create_or_resume_upload_session(
         for row in assets
     ]
     required_items = select_required_project_uploads(prepared["items"], existing_assets)
+    # XH6b (D11): file mới / đổi nội dung rơi vào bộ đã chốt Check nhập thì từ chối cả lần tải.
+    ensure_upload_paths_editable(
+        db, project.id, [(item["relative_path"], item["case_key"]) for item in required_items]
+    )
 
     session = ProjectUploadSession(
         id=secrets.token_hex(24),
@@ -512,6 +517,13 @@ def finalize_upload_session(db, *, session_id):
     upload_files = repository.list_session_files(session.id)
     # A catalogue may have been imported after this session was opened.
     require_catalog_upload_structure(db, project, [item.relative_path for item in upload_files])
+    # XH6b: bộ có thể vừa được chốt Check nhập sau khi mở phiên tải.
+    ensure_upload_paths_editable(db, project.id, [
+        (item.relative_path, derive_project_group_keys(
+            item.relative_path, case_level=project.case_level, report_mode=project.report_mode,
+            report_level=project.report_level)["case_key"])
+        for item in upload_files
+    ])
     incomplete = [item.relative_path for item in upload_files if item.status != "uploaded"]
     if incomplete:
         raise HTTPException(

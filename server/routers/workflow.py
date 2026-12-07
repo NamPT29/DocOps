@@ -203,3 +203,23 @@ def api_acknowledge_dossier_entry_qc(
         "data": entry_qc_service.acknowledge_dossier_entry_qc(
             db, project_id=project_id, case_id=request.case_id, folder_key=request.folder_key, actor=current_user),
     }
+
+
+class DossierReopenRequest(DossierEntryQcRequest):
+    reason: str = Field(..., max_length=2000)
+
+
+@router.post("/dossiers/entry-qc/reopen")
+def api_reopen_dossier_entry_qc(
+    project_id: int,
+    request: DossierReopenRequest,
+    current_user: dict = Depends(get_admin_user),
+    db: Session = Depends(get_db),
+):
+    """XH6b (D11): Admin mở lại bộ đã chốt Check nhập (bắt buộc lý do); bộ phải chốt lại."""
+    return {
+        "status": "ok",
+        "data": entry_qc_service.reopen_dossier_entry_qc(
+            db, project_id=project_id, case_id=request.case_id, folder_key=request.folder_key,
+            reason=request.reason, actor=current_user),
+    }

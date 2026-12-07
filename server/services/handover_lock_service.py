@@ -28,8 +28,11 @@ def locked_document_ids(db, document_ids) -> set[int]:
 
 
 def ensure_document_editable(db, document_id) -> None:
+    """Mọi lệnh sửa bản nhập đi qua đây: khóa bàn giao (423) rồi khóa bộ hồ sơ đã chốt Check nhập (409, XH6b)."""
     if document_id is not None and locked_document_ids(db, {document_id}):
         raise locked_error()
+    from server.services.dossier_lock_service import ensure_documents_editable  # nhập muộn: tránh vòng import
+    ensure_documents_editable(db, {document_id})
 
 
 def ensure_submission_editable(db, submission) -> None:
@@ -38,8 +41,11 @@ def ensure_submission_editable(db, submission) -> None:
 
 def ensure_submissions_editable(db, submissions) -> None:
     """Một hồ sơ bị khóa thì chặn cả lệnh (gọi trước khi ghi bất kỳ thứ gì)."""
-    if locked_document_ids(db, {submission.assigned_document_id for submission in submissions}):
+    document_ids = {submission.assigned_document_id for submission in submissions}
+    if locked_document_ids(db, document_ids):
         raise locked_error()
+    from server.services.dossier_lock_service import ensure_documents_editable
+    ensure_documents_editable(db, document_ids)
 
 
 def ensure_project_editable(db, project_id: int) -> None:

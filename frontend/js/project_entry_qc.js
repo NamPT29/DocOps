@@ -177,6 +177,42 @@ async function openEntryQc(caseId, folderKey, label) {
             });
             footer.appendChild(chotBtn);
         }
+
+        // XH6b (D11): bộ đã chốt bị khóa sửa; Admin mở lại (bắt buộc lý do), bộ phải chốt lại.
+        if (data.can_reopen) {
+            const reopenBtn = _entryQcElement('button', 'btn btn-outline-danger ms-2', 'Mở lại bộ');
+            reopenBtn.addEventListener('click', async () => {
+                const answer = window.prompt(
+                    `Lý do mở lại ${name} (bắt buộc). Kết quả đã chốt sẽ mất hiệu lực, bộ phải chốt lại:`, '');
+                if (answer === null) return;
+                const reason = answer.trim();
+                if (!reason) {
+                    window.alert('Cần nhập lý do mở lại bộ.');
+                    return;
+                }
+                reopenBtn.disabled = true;
+                const res = await authFetch(`${_entryQcApi(projectId)}/reopen`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ case_id: Number(caseId), folder_key: folderKey, reason }),
+                });
+                if (!res) {
+                    reopenBtn.disabled = false;
+                    return;
+                }
+                const rData = await res.json().catch(() => ({}));
+                if (!res.ok || rData.status !== 'ok') {
+                    errorBox.textContent = _entryQcErrorText(rData, 'Lỗi khi mở lại bộ.');
+                    errorBox.classList.remove('d-none');
+                    reopenBtn.disabled = false;
+                } else {
+                    await render();
+                    if (typeof refreshProjectWorkflow === 'function') refreshProjectWorkflow();
+                    if (typeof showSuccessToast === 'function') showSuccessToast(`Đã mở lại ${name}; bộ cần chốt lại.`);
+                }
+            });
+            footer.appendChild(reopenBtn);
+        }
     }
 
     content.append(header, bodyContainer, footer);

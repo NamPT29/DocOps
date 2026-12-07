@@ -1,5 +1,7 @@
 from sqlalchemy import func, cast, Integer
 from server.models import (
+    ProjectCase,
+    ProjectDocumentAsset,
     Submission,
     SubmissionQualityAssessment,
 )
@@ -101,3 +103,47 @@ class EntryQcRepository:
     def add_result(self, row: DossierEntryQcResult) -> DossierEntryQcResult:
         self.session.add(row)
         return row
+
+    def delete_result(self, row: DossierEntryQcResult) -> None:
+        self.session.delete(row)
+
+    # XH6b (D11): khóa bộ hồ sơ đã chốt.
+    def document_locations(self, document_ids) -> list[tuple]:
+        """(case_id, case_key, tên hộp, đường dẫn PDF) của các văn bản (mọi trạng thái file)."""
+        rows = []
+        for chunk in _chunks(document_ids):
+            rows.extend(
+                self.session.query(
+                    ProjectDocumentAsset.case_id, ProjectCase.case_key, ProjectCase.display_name,
+                    ProjectDocumentAsset.relative_path,
+                )
+                .join(ProjectCase, ProjectCase.id == ProjectDocumentAsset.case_id)
+                .filter(ProjectDocumentAsset.assigned_document_id.in_(chunk))
+                .all()
+            )
+        return rows
+
+    def asset_location(self, asset_id) -> tuple | None:
+        return (
+            self.session.query(
+                ProjectDocumentAsset.case_id, ProjectCase.case_key, ProjectCase.display_name,
+                ProjectDocumentAsset.relative_path,
+            )
+            .join(ProjectCase, ProjectCase.id == ProjectDocumentAsset.case_id)
+            .filter(ProjectDocumentAsset.id == asset_id)
+            .first()
+        )
+
+    def project_cases(self, project_id) -> list[ProjectCase]:
+        return self.session.query(ProjectCase).filter(ProjectCase.project_id == project_id).all()
+
+    def finalized_keys(self, case_ids, round_no=1) -> set[tuple[int, str]]:
+        """(case_id, folder_key) của các bộ đã có kết quả chốt, trong các hộp cho trước."""
+        keys = set()
+        for chunk in _chunks(case_ids):
+            keys.update(
+                self.session.query(DossierEntryQcResult.case_id, DossierEntryQcResult.folder_key)
+                .filter(DossierEntryQcResult.case_id.in_(chunk), DossierEntryQcResult.round == round_no)
+                .all()
+            )
+        return {(case_id, folder_key) for case_id, folder_key in keys}
