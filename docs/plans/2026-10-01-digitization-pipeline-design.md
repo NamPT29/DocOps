@@ -7,6 +7,12 @@
 > Các mục đánh dấu **[ĐÃ XÓA]** dưới đây là lịch sử thiết kế, code tương ứng không còn
 > (Nộp S, Check scan, sổ giao nhận giấy, đối soát R1–R4, chi trả sản lượng). Bảng của chúng đã xóa ở
 > 0021 (scan, sổ giao nhận) hoặc còn giữ nhưng không đọc/ghi (chi trả: 0018, 0019).
+>
+> **Giao việc theo bộ hồ sơ (07/12/2026, lát XH1–XH9, kế hoạch `docs/plans/2026-12-07-giao-viec-theo-bo-ho-so.md`):**
+> đơn vị giao việc và Check nhập liệu là **bộ hồ sơ** (thư mục ngay dưới hộp), nhân viên **tự xin** từng bộ; Nhập liệu và
+> Check nhập bắt buộc ở mọi dự án; Chuẩn hóa, Bàn giao theo **cả dự án**. Thiết kế hiện hành ở mục
+> "Giao việc theo bộ hồ sơ (XH1–XH9)" gần cuối file. Các mục đánh dấu **[THAY THẾ]** (giao hộp, Check nhập theo hộp,
+> Admin duyệt hộp vượt ngưỡng) là lịch sử thiết kế.
 
 Quy trình đầy đủ của dịch vụ số hóa (bối cảnh): chỉnh lý → scan → check scan → nhập liệu → check nhập
 liệu → chuẩn hóa → bàn giao. Phần mềm chỉ quản lý 4 bước cuối.
@@ -19,15 +25,15 @@ nghiệp vụ lấy theo BA (mã FR/BR/NFR ghi trong ngoặc).
 
 | Chủ đề | Quyết định |
 |---|---|
-| Đơn vị theo dõi, giao việc | Thư mục cấp **hộp** (`ProjectCase`), như phần mềm hiện tại. Work Batch tùy ý để sau |
+| Đơn vị theo dõi, giao việc | Theo dõi tiến độ theo **hộp** (`ProjectCase`); **giao việc theo bộ hồ sơ** (thư mục ngay dưới hộp), nhân viên tự xin, Admin vẫn giao tay được (XH1–XH7, 07/12/2026). Work Batch tùy ý để sau |
 | Role | 3 role: Admin, Hành chính, CTV. WorkType tách khỏi Role (BA mục 3) |
-| Ai làm bước nào | Chuẩn hóa, bàn giao: chỉ Admin (PM). Nhập liệu: cả 3 role. Check nhập liệu: thành viên kiểm tra của dự án. (Chỉnh lý, scan, check scan: làm ngoài phần mềm từ 04/12/2026) |
+| Ai làm bước nào | Chuẩn hóa, bàn giao: chỉ Admin (PM), theo cả dự án (XH8). Nhập liệu: cả 3 role. Check nhập liệu: thành viên kiểm tra của dự án (không CTV). Nhập liệu, Check nhập bắt buộc ở mọi dự án (D15, XH7a). (Chỉnh lý, scan, check scan: làm ngoài phần mềm từ 04/12/2026) |
 | Không tự kiểm | Không ai check/duyệt việc của chính mình, **kể cả Admin** (BR-04) |
 | Chuẩn hóa | Làm sạch tên/đường dẫn + chuyển PDF/A + ký số từng PDF (ngoài hệ thống) + đóng gói SIP |
 | Bàn giao | Gói PDF/A đã ký + metadata + SHA-256 + biên bản tự sinh; nghiệm thu; khóa |
 | Chỉnh lý | Làm ngoài phần mềm. Excel mục lục (mỗi dòng một hồ sơ) vẫn được nhập làm nguồn thông tin hồ sơ; so khớp với gói scan (BR-01) đã bỏ cùng bước Scan (04/12/2026) |
 | Phân cấp thư mục | **Năm → Hộp → Hồ sơ → Văn bản** (03/12, PM): `<Năm>\<Hộp>\<Hồ sơ>\*.pdf`, ví dụ `1997\001\0001\*.pdf`. Mỗi năm đánh số hộp lại từ 001 nên một hộp là (năm, hộp). Mục lục có cột Năm bắt buộc; mọi dự án dùng mục lục có thư mục năm ngay trên hộp (cấp hộp ≥ 2); {Năm} trong mã hồ sơ và cây bàn giao là năm của hộp (QC-01 v0.3, migration 0020) |
-| Check nhập liệu | **Một vòng** (02/12, PM; Check scan đã bỏ khỏi phần mềm 04/12). Check nhập liệu xét ngưỡng lỗi của hộp (BR-07); không lấy mẫu, không check chéo vòng 2. QC-01 v0.2.1 bỏ tỷ lệ mẫu 30% và định mức CS-2, CN-2 |
+| Check nhập liệu | **Một vòng** (02/12, PM; Check scan đã bỏ khỏi phần mềm 04/12). Check nhập liệu xét ngưỡng lỗi **của từng bộ hồ sơ** (BR-07, từ XH5; trước đó theo hộp); không lấy mẫu, không check chéo vòng 2. QC-01 v0.2.1 bỏ tỷ lệ mẫu 30% và định mức CS-2, CN-2 |
 
 ## Kiến trúc nền (Phase 0, đã xong)
 
@@ -36,7 +42,9 @@ Bảng mới (revision `0005_workflow_stages`, chỉ thêm, không sửa bảng 
 - `project_stages` – bước nào được bật cho dự án. Dự án không có dòng nào chạy ở chế độ cũ.
 - [ĐÃ XÓA] `project_stage_members` – người được làm các bước không có pool riêng (bỏ ở T8, bảng xóa ở
   revision `0024_remove_unused_tables`, lát X2). Nhập liệu/check nhập liệu dùng `project_members` (`input`/`reviewer`).
-- `case_stage_states` – trạng thái từng hộp ở từng bước: `pending | in_progress | done | rejected`.
+- `case_stage_states` – trạng thái từng hộp ở từng bước: `pending | in_progress | done | rejected`. Từ XH8 (migration
+  `0026_project_stage_states`) Chuẩn hóa, Bàn giao lưu ở `project_stage_states` / `project_stage_events` (một dòng mỗi
+  dự án); dòng Chuẩn hóa / Bàn giao cũ theo hộp giữ lại để xem, không dùng nữa.
 - `case_stage_events` – nhật ký chuyển trạng thái, chỉ ghi thêm.
 
 Máy trạng thái thuần Python: `server/services/workflow_engine.py`.
@@ -149,7 +157,11 @@ Giao diện: Tab **Dự án → Thao tác → Quy trình số hóa** (`frontend/
 - 07/10 WorkLog/KPI (FR-KPI-01): thống kê nhân sự hiện bỏ qua tài khoản Admin
   (`personnel_statistics_repository`), nên sản lượng Admin tự nhập chưa được tính.
 
-## Giao / thu hồi hộp nhập liệu (04/10, nhiệm vụ 4a, FR-ENT-01, BR-06, revision `0010_case_input_assignment`)
+## [THAY THẾ] Giao / thu hồi hộp nhập liệu (04/10, nhiệm vụ 4a, FR-ENT-01, BR-06, revision `0010_case_input_assignment`)
+
+> Thay bằng giao theo bộ hồ sơ (XH2–XH4, mục "Giao việc theo bộ hồ sơ (XH1–XH9)"): `case_input_assignments` và cột
+> `project_cases.assigned_*_user_id` không còn được ghi hay đọc để quyết định quyền (giữ lại làm lịch sử, D8); không còn
+> tự giao khi tải PDF, không còn "Hộp chờ giao nhập" / "Hộp cần xử lý". Phần "An toàn kiểm tra (R5, R6)" dưới đây vẫn đúng.
 
 - Bảng `case_input_assignments`: theo dõi kỳ giao hộp cho người nhập (`assigned_at`, `due_at`, `deadline_days`,
   `ended_at`, `end_reason`). Index duy nhất một phần (`uq_case_input_assignments_active_case`) đảm bảo
@@ -256,7 +268,8 @@ migration `0011_scan_packages`), giao diện `frontend/js/project_scan_submit.js
 - Check scan cho ngày 10/10 (phương án a): người check kiểm ngoài hệ thống trước khi đưa lên máy chủ;
   hệ thống chỉ tự so khớp thư mục (BR-01) và người check bấm "Duyệt". Phương án (b) mở từng file
   trong hệ thống để sau 10/10. Khác BA v1.0.
-- **Check nhập hộp (BR-07)**:
+- **[THAY THẾ ở XH5–XH6] Check nhập hộp (BR-07)**: nay tính và chốt theo bộ hồ sơ; bộ không đạt trả về người nhập xác
+  nhận, bỏ "Admin duyệt kèm lý do" (D4). Đoạn dưới là thiết kế cũ theo hộp:
   + Chặn các bước tiếp theo (Chuẩn hóa, Bàn giao) nếu tỷ lệ trường lỗi của toàn hộp vượt ngưỡng cho phép.
   + "Trả lại cả hộp": hệ thống không tự đổi trạng thái của các báo cáo thành `rejected`, mà chỉ ĐÁNH DẤU hộp vượt ngưỡng. Admin sẽ quyết định "Duyệt" kèm lý do để cho phép hộp đi tiếp.
   + **Chỉ một vòng** (02/12, PM: check vòng 2 "không cần thiết"): người kiểm bấm "Chốt kết quả"; đạt ngưỡng thì hộp đi
@@ -284,10 +297,10 @@ Code: `server/services/timesheet_service.py`, `server/repositories/timesheet_rep
 - Sheet có tên người và năng suất nội bộ: file xuất gửi khách hàng thì xóa sheet này trước khi gửi.
 
 ## Việc của Hành chính (C3, 07/10)
-- GET /api/workflow/my-projects: (T8) dự án đã bật quy trình mà người dùng là reviewer (project_members); `stages` luôn rỗng vì không còn thành viên bước. Trả {project_id, name, stages, is_reviewer}. CTV luôn nhận [] (loại tài khoản đọc từ DB).
-- GET /api/projects/{pid}/workflow/my-work: (từ T1/T4, 04/12, không còn Chỉnh lý/Scan/Check scan) mục entry_qc cho reviewer khi hộp đã nhập xong và cổng Check nhập đang chặn (kèm gate_code).
+- GET /api/workflow/my-projects: (T8; XH7a: mọi dự án, vì Check nhập bắt buộc) dự án mà người dùng là reviewer (project_members); `stages` luôn rỗng vì không còn thành viên bước. Trả {project_id, name, stages, is_reviewer}. CTV luôn nhận [] (loại tài khoản đọc từ DB).
+- GET /api/projects/{pid}/workflow/my-work: (từ XH5) các bộ hồ sơ người kiểm đang giữ mà chưa chốt Check nhập (kèm gate_code, số PDF đã duyệt); tab "Việc của tôi" có thêm khung "Xin hồ sơ để kiểm" (XH7).
 - [ĐÃ XÓA ở T2] Nộp S, xem gói scan, duyệt Check scan khi lệch mục lục. Chọn thư mục máy chủ (GET /api/documents/server-folders) đã xóa ở R1 (05/12/2026) cùng toàn bộ API điều phối tài liệu cũ; `/api/documents` chỉ còn `/stats` và `/my-queue`.
-- Duyệt hộp vượt ngưỡng Check nhập: chỉ Admin.
+- [THAY THẾ ở XH6] Duyệt hộp vượt ngưỡng Check nhập: chỉ Admin. Nay bộ không đạt trả về người nhập xác nhận (D4).
 - Giao diện: tab "Việc của tôi" ở index.html (js/my_work.js). Người không có quyền nhập/kiểm tra: auth.js configureCapabilityUI gọi applyMyWorkVisibility() để hiện lại thanh tab và mở tab này.
 
 ## Bìa hồ sơ dùng chung theo thư mục (08/10, F1)
@@ -485,10 +498,47 @@ QC-01: kết quả đã tính lưu kèm giá trị tham số tại thời điể
 - Giao diện: trong hộp thoại Chi trả sản lượng có nút "Chốt kỳ đang chọn", bảng kỳ đã chốt (kỳ, tổng, số dòng, giờ chốt
   theo giờ Việt Nam, người chốt), "Tải Excel" từng kỳ, "Xóa" ở kỳ mới nhất.
 
+## Giao việc theo bộ hồ sơ (XH1–XH9, 07/12/2026)
+
+Yêu cầu và cách hiểu đã duyệt (Q1–Q10, D1–D15): `docs/plans/2026-12-07-giao-viec-theo-bo-ho-so.md`. Chi tiết từng lát,
+test và mutation: `docs/plans/STATUS.md` (XH1–XH9).
+
+- **Bộ hồ sơ** (D1): thư mục ngay dưới thư mục hộp chứa PDF, khóa `folder_key` = đường dẫn trong dự án (`2020/003/07`);
+  PDF nằm thẳng trong hộp thì cả hộp là một bộ (`server/utils/dossier_utils.py`). Bộ chỉ có khi có PDF; bộ chỉ có file bìa
+  là lỗi dữ liệu (D12): không giao, không xin, không chốt được, hiện ở "Hồ sơ cần xử lý".
+- **Bảng** (migration `0025_dossier_assignments`): `dossier_assignments` (một dòng hiệu lực mỗi (bộ, vai trò `input` /
+  `reviewer`), hạn `due_at` = lúc nhận + "Hạn giao" của dự án, lưu kèm `deadline_days`), `dossier_entry_qc_results`
+  (kết quả Check nhập theo bộ, lưu ngưỡng đã dùng, người/thời điểm xác nhận), cột `project_assignment_history.folder_key`.
+  Không chuyển phân công theo hộp cũ (D8).
+- **Quyền nhập / kiểm một PDF** lấy theo bộ chứa PDF: `sync_project_assets_to_documents` ghi người giữ bộ vào văn bản
+  (XH2). Không tự chia (D6): tải PDF, Lưu người tham gia không giao; người bị bỏ khỏi nhóm trả bộ về "chưa giao".
+- **Admin** (XH3): tab "Hồ sơ chờ giao" giao / thu hồi / chuyển giao từng bộ, cả hai vai; BR-04 theo bộ; CTV không làm
+  người kiểm (D10); dự án khóa bàn giao trả 423 (D9). "Hồ sơ cần xử lý": bộ chỉ có bìa, người giữ bị khóa / CTV hết hạn,
+  quá hạn mà chưa xong (người nhập chưa nộp xong; người kiểm chưa chốt).
+- **Người nhập tự xin** (XH4, `dossier_assignment_service.request_input_dossier`): mỗi lần 1 bộ nguyên vẹn theo Năm → Hộp →
+  Hồ sơ; chỉ khi mọi bộ đang giữ trong dự án đã nộp xong (mọi PDF văn bản có bản mới nhất Chờ duyệt / Đã duyệt, Q3) và đã
+  xác nhận các bộ không đạt (D4). Trang nhập: "Bộ hồ sơ đang giữ" và "Lịch sử" (D13).
+- **Check nhập theo bộ** (XH5): người kiểm đang giữ bộ hoặc Admin chốt (BR-04); tỉ lệ lỗi = ô bị sửa / ô đã kiểm của bộ, so
+  với `error_threshold_percent`. Không đạt (XH6, D4): trả về người nhập, file lỗi và ô đã sửa tô sáng (giá trị sai gạch
+  ngang, giá trị sửa tô sáng, D14, XH6d), người nhập bấm xác nhận thì bộ coi như qua. Bộ đã chốt bị khóa sửa / nộp lại /
+  tải thêm / xóa PDF (409, D11, XH6b); Admin "Mở lại bộ" bắt buộc lý do, kết quả cũ giữ trong nhật ký.
+- **Người kiểm tự xin** (XH7, `request_review_dossier`): nhận 1 bộ đã nhập xong, chưa có người kiểm, chưa chốt, không phải
+  bộ mình nhập hay có bản nhập của mình (BR-04); chốt Check nhập xong các bộ đang giữ mới xin tiếp (D2).
+- **Nhập liệu, Check nhập bắt buộc** ở mọi dự án (D15, XH7a: `workflow_engine.MANDATORY_STAGE_KEYS`).
+- **Chuẩn hóa, Bàn giao theo cả dự án** (D5, XH8, migration `0026_project_stage_states`): bảng `project_stage_states`,
+  `project_stage_events`; `workflow_service.get_project_stages`, `transition_project_stage` (chỉ Admin, khóa dòng dự án).
+  Bắt đầu Chuẩn hóa khi mọi bộ của dự án đã qua Check nhập (đạt, hoặc không đạt đã xác nhận), không thì 409 kèm danh sách
+  bộ chưa xong. Chuyển bước theo hộp với hai bước này trả 409 `project_level_stage`. Trạng thái cũ theo hộp được tính sang
+  dự án khi nâng CSDL (mọi hộp Xong → Xong; có hộp đã bắt đầu → Đang làm).
+- **Thống kê** (XH9a): "Bộ đang giữ" / "Quá hạn" theo bộ, cả hai vai (`open_dossier_work`); ô "Bộ hồ sơ quá hạn" đếm mỗi bộ
+  một lần.
+- **API**: `GET /api/projects/{id}/dossiers`, `POST …/dossiers/assign`, `POST …/dossiers/revoke`,
+  `GET /api/projects/action-needed-dossiers`, `GET|POST …/dossiers/request-input`, `GET|POST …/dossiers/request-review`,
+  `GET …/workflow/dossiers/entry-qc`, `POST …/workflow/dossiers/entry-qc/finalize`, `…/acknowledge`, `…/reopen`,
+  `GET …/workflow/stages`, `POST …/workflow/stages/{stage_key}/transition`.
+
 ## Việc sau 10/10
 
-- Luồng cũ (giao tài liệu lẻ, nhập thư mục máy chủ) vẫn chỉ nhận tài khoản thường làm người nhập;
-  cân nhắc mở cho Admin theo BA 3.3 (đã chốt giữ nguyên trước khi chạy thật).
 - Khóa dự án/hồ sơ sau bàn giao: đã làm ở K1 (khóa tay sau khi đóng gói xong); chưa tự khóa khi ký biên bản.
 - Bìa (như hệ thống mẫu): khung bìa riêng có nút "Lưu" bìa; Số tờ để trống thì tự cộng số tờ các
   văn bản đã lưu (cần biểu mẫu có cột số tờ của văn bản).
