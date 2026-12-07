@@ -47,6 +47,26 @@ Người dùng duyệt các mục dưới đây ngày 07/12/2026, sửa D4, D5, 
 - **D9. Dự án đã khóa bàn giao** thì không xin, không giao được.
 - **D10. CTV** xin được việc nhập (không được làm người kiểm tra, như hiện nay).
 
+## 2b. Bổ sung sau khi rà XH1–XH6 (người dùng chốt 07/12/2026)
+
+Rà lại `fa5a90c` thấy ba chỗ hở (tái hiện bằng test tạm): kết quả Check nhập của bộ không bị hủy khi bản nhập của bộ đổi
+hoặc có thêm PDF sau khi chốt; bộ chỉ có file bìa không giao được mà cũng không chốt được; khung "Bộ hồ sơ đang giữ"
+giữ mọi bộ từng nhận. Người dùng trả lời "1. A, 2. lỗi dữ liệu, 3. các bộ đã nhập lên thêm vào phần lịch sử".
+
+- **D11. Khóa bộ sau khi chốt Check nhập** (chọn A). Bộ đã có kết quả chốt (đạt, không đạt, đã xác nhận) thì không ai
+  được: sửa, nộp lại, mở lại ("Chuyển về Chờ duyệt"), xóa bản nhập của PDF thuộc bộ; tải thêm hoặc cập nhật PDF vào thư
+  mục của bộ; xóa PDF của bộ. Máy chủ chặn (409, lời ghi rõ bộ nào đã chốt); lần tải PDF có file rơi vào bộ đã chốt bị
+  từ chối cả lần (như kiểm cấu trúc mục lục hiện có), lời liệt kê các bộ. Muốn sửa thì **Admin bấm "Mở lại bộ"**: bắt buộc
+  nhập lý do (như mở khóa bàn giao); kết quả chốt mất hiệu lực, bộ phải chốt lại; kết quả cũ (tỉ lệ, ngưỡng, người chốt,
+  người xác nhận) và lý do mở lại được giữ trong nhật ký, không mất. Dự án đã khóa bàn giao thì không mở lại được (D9).
+- **D12. Bộ chỉ có bìa là lỗi dữ liệu.** Bộ hồ sơ có PDF nhưng không có PDF văn bản nào (chỉ file bìa) không được giao,
+  không được xin, không chốt được; hiện cho Admin ở "Hồ sơ cần xử lý" và tab "Hồ sơ chờ giao" với lời "Bộ hồ sơ chỉ có
+  file bìa, chưa có PDF văn bản: tải bổ sung hoặc xóa bìa". Cổng Chuẩn hóa của dự án (XH8) liệt kê bộ này như bộ chưa xong.
+- **D13. Lịch sử bộ đã nhập.** Khung trên trang nhập chia hai phần: **"Bộ hồ sơ đang giữ"** = bộ chưa nộp xong, hoặc
+  không đạt Check nhập đang chờ người nhập xác nhận; **"Lịch sử"** (mặc định thu gọn) = bộ đã nộp xong: chờ kiểm, đạt,
+  hoặc không đạt đã xác nhận, mỗi dòng ghi trạng thái. Bộ trong lịch sử bị người kiểm trả lại PDF thì quay về "đang giữ".
+  Điều kiện xin hồ sơ mới (Q3, D4) không đổi.
+
 ## 3. Thiết kế kỹ thuật (tóm tắt)
 
 - **Migration 0025** (không sửa schema 0001, không sửa migration cũ; chạy được SQLite và PostgreSQL):
@@ -76,9 +96,11 @@ Người dùng duyệt các mục dưới đây ngày 07/12/2026, sửa D4, D5, 
 | XH4 | Người nhập: "Bộ hồ sơ đang giữ" + nút **Xin hồ sơ mới** (Q3–Q6) | |
 | XH5 | Check nhập theo bộ hồ sơ (Q8, D2, D3): tính tỉ lệ, chốt theo bộ | |
 | XH6 | Bộ không đạt (D4): trả về người nhập, tô sáng file lỗi và ô đã sửa, người nhập xác nhận; bỏ "Duyệt kèm lý do" | cần XH5 |
+| XH6b | Khóa bộ sau khi chốt (D11): máy chủ chặn sửa/nộp lại/mở lại/xóa bản nhập, tải thêm/cập nhật/xóa PDF của bộ đã chốt; Admin "Mở lại bộ" có lý do, giữ kết quả cũ trong nhật ký | trước XH7, XH8 |
+| XH6c | Bộ chỉ có bìa là lỗi dữ liệu (D12); trang nhập tách "Bộ hồ sơ đang giữ" và "Lịch sử" (D13) | trước XH7 |
 | XH7 | Người kiểm tra: nút **Xin hồ sơ để kiểm** (Q7, D7) | cần XH5 |
 | XH8 | Chuẩn hóa và Bàn giao theo dự án (D5): bỏ cột theo hộp, chỉ chạy khi mọi bộ đã qua Check nhập | |
 | XH9 | Dọn: dữ liệu demo + kịch bản demo, thống kê/xuất Excel (người nhập theo bộ), tài liệu thiết kế, HANDOVER | |
 
-Ước lượng: 9 lát code, mỗi lát một phiên làm việc. Sau khi cập nhật máy chủ thật, phân công theo hộp cũ không còn
+Ước lượng: 11 lát code (thêm XH6b, XH6c), mỗi lát một phiên làm việc. Sau khi cập nhật máy chủ thật, phân công theo hộp cũ không còn
 hiệu lực (D8): nhân viên xin lại việc. Vẫn phải sao lưu CSDL trước khi cập nhật (runbook sẽ ghi).
