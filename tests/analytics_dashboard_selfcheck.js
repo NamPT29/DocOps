@@ -10,7 +10,7 @@ const source = fs.readFileSync(path.join(root, 'frontend', 'js', 'analytics_dash
 const html = fs.readFileSync(path.join(root, 'frontend', 'admin.html'), 'utf8');
 
 // ----------------------------------------------------------------- trang admin nạp đúng file
-assert.match(html, /src="js\/analytics_dashboard\.js\?v=1\.02"/);
+assert.match(html, /src="js\/analytics_dashboard\.js\?v=1\.03"/);
 assert.match(html, /href="css\/analytics\.css\?v=1\.00"/);
 assert.match(html, /id="analytics-tab"[^>]*data-bs-target="#analytics-pane"[^>]*data-admin-action="fetch-analytics"/);
 assert.ok(html.indexOf('js/analytics_dashboard.js') < html.indexOf('admin-page.js'), 'nạp trước admin-page.js');
@@ -160,13 +160,17 @@ assert.deepEqual(staffRows.map(r => r.name), ['Bình', 'An', 'Chi'], 'không đ�
 assert.equal(api.csvCell('a,b'), '"a,b"');
 assert.equal(api.csvCell('Nói "có"'), '"Nói ""có"""');
 assert.equal(api.csvCell(null), '');
-const csv = api.buildStaffCsv([{ name: 'Lê, Văn "A"', username: 'la', account_type: 'ctv', entered: 3, error_rate_percent: null }],
+const csv = api.buildStaffCsv([{ name: 'Lê, Văn "A"', username: 'la', account_type: 'ctv', entered: 3, error_rate_percent: null,
+    open_dossiers: 4, overdue_dossiers: 2 }],
     { start: '2026-11-01', end: '2026-11-30' });
 assert.ok(csv.startsWith('﻿'), 'BOM để Excel đọc đúng tiếng Việt');
 const csvLines = csv.slice(1).trim().split('\r\n');
 assert.equal(csvLines.length, 3);
 assert.match(csvLines[1], /^Nhân viên,Tài khoản,Loại,Bản nhập,/);
 assert.ok(csvLines[2].startsWith('"Lê, Văn ""A""",la,Cộng tác viên,3,'));
+// XH9: hai cột cuối theo bộ hồ sơ.
+assert.match(csvLines[1], /,Bộ đang giữ,Bộ quá hạn$/);
+assert.ok(csvLines[2].endsWith(',4,2'), csvLines[2]);
 
 assert.equal(api.buildUrl('2026-11-01', '2026-11-30', 7), '/api/analytics/dashboard?start=2026-11-01&end=2026-11-30&project_id=7');
 assert.equal(api.buildUrl('2026-11-01', '2026-11-30', null), '/api/analytics/dashboard?start=2026-11-01&end=2026-11-30');
@@ -181,7 +185,7 @@ function sample(overrides = {}) {
         kpi: {
             pdf_total: 6, entered_total: 4, entered_percent: 66.67, completed_total: 1, boxes_total: 3, boxes_completed: 1,
             entered_in_range: 3, reviewed_in_range: 1, error_rate_percent: 10, error_threshold_percent: 3,
-            pending_review: 1, awaiting_input_confirmation: 1, overdue_boxes: 1, active_staff: 3,
+            pending_review: 1, awaiting_input_confirmation: 1, overdue_dossiers: 1, active_staff: 3,
         },
         daily: ['09', '10', '11', '12', '13', '14', '15'].map((d, i) => ({
             date: `2026-11-${d}`, entered: [1, 0, 2, 0, 0, 0, 0][i], reviewed: [0, 0, 0, 1, 0, 0, 0][i],
@@ -200,13 +204,13 @@ function sample(overrides = {}) {
         staff: [
             { user_id: 2, name: 'Người nhập 1', username: 'hc1', account_type: 'staff', entered: 3, reviewed: 0,
               assessed_entries: 1, error_entries: 1, error_rate_percent: 10, active_days: 2, entered_per_day: 1.5,
-              open_boxes: 2, overdue_boxes: 1 },
+              open_dossiers: 2, overdue_dossiers: 1 },
             { user_id: 3, name: 'Người kiểm 2', username: 'hc2', account_type: 'staff', entered: 0, reviewed: 1,
               assessed_entries: 0, error_entries: 0, error_rate_percent: null, active_days: 1, entered_per_day: 0,
-              open_boxes: 0, overdue_boxes: 0 },
+              open_dossiers: 0, overdue_dossiers: 0 },
             { user_id: 4, name: 'Người thời vụ 3', username: 'ctv3', account_type: 'ctv', entered: 0, reviewed: 0,
               assessed_entries: 0, error_entries: 0, error_rate_percent: null, active_days: 3, entered_per_day: 0,
-              open_boxes: 0, overdue_boxes: 0 },
+              open_dossiers: 0, overdue_dossiers: 0 },
         ],
         ...overrides,
     };
@@ -258,7 +262,11 @@ const okResponse = data => Promise.resolve({ ok: true, status: 200, json: () => 
     assert.ok(errorTile.className.includes('analytics-kpi-critical'));
     assert.ok(textOf(errorTile).includes('Vượt ngưỡng'));
     assert.ok(textOf(errorTile).includes(`Ngưỡng ${vi(3, 2)}%`));
-    assert.ok(tileText('Hộp nhập quá hạn').includes('Cần xử lý'));
+    // XH9: quá hạn đếm theo bộ hồ sơ (người nhập chưa nộp xong, người kiểm chưa chốt), không còn theo hộp.
+    assert.ok(tileText('Bộ hồ sơ quá hạn').includes('Cần xử lý'));
+    const overdueTile = tiles.find(tile => tile.children[0].textContent === 'Bộ hồ sơ quá hạn');
+    assert.equal(overdueTile.children[1].textContent, '1', 'giá trị lấy từ kpi.overdue_dossiers');
+    assert.ok(!tiles.some(tile => /Hộp nhập quá hạn/.test(textOf(tile))));
     assert.ok(tileText('Dự báo nhập xong').includes('Còn 2 PDF'));
 
     // Biểu đồ theo ngày: 2 đường, chú giải, chú thích khi rê chuột.
@@ -328,6 +336,9 @@ const okResponse = data => Promise.resolve({ ok: true, status: 200, json: () => 
     const header = elements.analyticsStaffHead.children[0].children;
     assert.equal(header.length, 9, 'bỏ 2 cột Trang scan, Hộp scan');
     assert.ok(!textOf(elements.analyticsStaffHead).includes('scan'));
+    assert.deepEqual([header[7], header[8]].map(textOf).map(text => text.trim()), ['Bộ đang giữ', 'Quá hạn']);
+    const firstRow = elements.analyticsStaffRows.children[0].children;
+    assert.deepEqual([firstRow[7].textContent, firstRow[8].textContent], ['2', '1'], 'Bộ đang giữ, quá hạn của Người nhập 1');
     assert.equal(header[2].attributes['aria-sort'], 'descending');
     const sortBy = key => {
         const button = new FakeNode('button');

@@ -2,7 +2,6 @@
 from sqlalchemy import func
 
 from server.models import (
-    CaseInputAssignment,
     Project,
     ProjectDocumentAsset,
     Submission,
@@ -75,18 +74,4 @@ class AnalyticsRepository:
             ProjectDocumentAsset.project_id.in_(project_ids),
             ProjectDocumentAsset.status == "active",
             SubmissionQualityAssessment.assessed_at.isnot(None),
-        ).all()
-
-    def open_input_assignments(self, project_ids):
-        """Giao nhập còn hiệu lực: (project_id, case_id, user_id, due_at)."""
-        if not project_ids:
-            return []
-        return self.session.query(
-            CaseInputAssignment.project_id,
-            CaseInputAssignment.case_id,
-            CaseInputAssignment.user_id,
-            CaseInputAssignment.due_at,
-        ).filter(
-            CaseInputAssignment.project_id.in_(project_ids),
-            CaseInputAssignment.ended_at.is_(None),
         ).all()

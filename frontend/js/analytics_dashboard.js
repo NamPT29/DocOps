@@ -31,8 +31,8 @@
         { key: 'error_rate_percent', label: 'Tỉ lệ lỗi', type: 'number' },
         { key: 'active_days', label: 'Ngày làm việc', type: 'number' },
         { key: 'entered_per_day', label: 'Nhập TB/ngày', type: 'number' },
-        { key: 'open_boxes', label: 'Hộp đang giao', type: 'number' },
-        { key: 'overdue_boxes', label: 'Quá hạn', type: 'number' },
+        { key: 'open_dossiers', label: 'Bộ đang giữ', type: 'number' },
+        { key: 'overdue_dossiers', label: 'Quá hạn', type: 'number' },
     ];
     const WEEKDAYS = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'];
 
@@ -201,7 +201,7 @@
 
     function buildStaffCsv(rows, range) {
         const header = ['Nhân viên', 'Tài khoản', 'Loại', 'Bản nhập', 'Kiểm duyệt',
-            'Bản được kiểm', 'Bản có lỗi', 'Tỉ lệ lỗi (%)', 'Ngày làm việc', 'Nhập TB/ngày', 'Hộp đang giao', 'Hộp quá hạn'];
+            'Bản được kiểm', 'Bản có lỗi', 'Tỉ lệ lỗi (%)', 'Ngày làm việc', 'Nhập TB/ngày', 'Bộ đang giữ', 'Bộ quá hạn'];
         const lines = [
             [`Sản lượng nhân viên từ ${range.start} đến ${range.end}`].map(csvCell).join(','),
             header.map(csvCell).join(','),
@@ -210,7 +210,7 @@
             lines.push([
                 row.name, row.username, accountTypeLabel(row.account_type), row.entered, row.reviewed,
                 row.assessed_entries, row.error_entries,
-                row.error_rate_percent, row.active_days, row.entered_per_day, row.open_boxes, row.overdue_boxes,
+                row.error_rate_percent, row.active_days, row.entered_per_day, row.open_dossiers, row.overdue_dossiers,
             ].map(csvCell).join(','));
         });
         return '﻿' + lines.join('\r\n') + '\r\n';
@@ -319,10 +319,10 @@
                     : `Ngưỡng ${formatPercent(kpi.error_threshold_percent)} · trường bị sửa / trường đã kiểm`,
             }),
             kpiTile({
-                label: 'Hộp nhập quá hạn', value: formatNumber(kpi.overdue_boxes),
-                tone: kpi.overdue_boxes > 0 ? 'critical' : null,
-                status: kpi.overdue_boxes > 0 ? { key: 'bad', label: 'Cần xử lý' } : { key: 'ok', label: 'Không có hộp trễ hạn' },
-                sub: 'Đang giao nhập, đã qua hạn mà chưa nhập xong',
+                label: 'Bộ hồ sơ quá hạn', value: formatNumber(kpi.overdue_dossiers),
+                tone: kpi.overdue_dossiers > 0 ? 'critical' : null,
+                status: kpi.overdue_dossiers > 0 ? { key: 'bad', label: 'Cần xử lý' } : { key: 'ok', label: 'Không có bộ trễ hạn' },
+                sub: 'Đã qua hạn mà người nhập chưa nộp xong hoặc người kiểm chưa chốt Check nhập',
             }),
             kpiTile({ label: 'Dự báo nhập xong', value: forecastValue, sub: forecastSub }),
         ];
@@ -621,8 +621,8 @@
             tr.appendChild(errorTd);
             tr.appendChild(el('td', 'text-end', formatNumber(row.active_days)));
             tr.appendChild(el('td', 'text-end', formatNumber(row.entered_per_day, 1)));
-            tr.appendChild(el('td', 'text-end', formatNumber(row.open_boxes)));
-            tr.appendChild(el('td', `text-end${row.overdue_boxes ? ' analytics-critical-text fw-semibold' : ''}`, formatNumber(row.overdue_boxes)));
+            tr.appendChild(el('td', 'text-end', formatNumber(row.open_dossiers)));
+            tr.appendChild(el('td', `text-end${row.overdue_dossiers ? ' analytics-critical-text fw-semibold' : ''}`, formatNumber(row.overdue_dossiers)));
             return tr;
         }));
     }

@@ -10,7 +10,8 @@ from fastapi.testclient import TestClient
 from server.database import get_db, get_utc_now
 from server.models import (
     AssignedDocument,
-    CaseInputAssignment,
+    DossierAssignment,
+    DossierEntryQcResult,
     Project,
     ProjectCase,
     ProjectDocumentAsset,
@@ -99,11 +100,17 @@ def world(db):
         SubmissionQualityAssessment(submission_id=s2.id, input_user_id=hc1.id, baseline_data_json="{}",
                                     visible_field_count=10, changed_field_count=5, reviewer_user_id=hc2.id,
                                     assessed_at=None),
-        # c2 chưa nhập xong và quá hạn; c1 đã nhập xong nên hạn cũ không tính; giao đã kết thúc bỏ qua.
-        CaseInputAssignment(project_id=a.id, case_id=c2.id, user_id=hc1.id, due_at=UTC("2026-11-01T00:00")),
-        CaseInputAssignment(project_id=a.id, case_id=c1.id, user_id=hc1.id, due_at=UTC("2026-11-01T00:00")),
-        CaseInputAssignment(project_id=b.id, case_id=c3.id, user_id=hc2.id, due_at=UTC("2026-11-01T00:00"),
-                            ended_at=UTC("2026-11-02T00:00")),
+        # XH9: bộ hồ sơ (dự án không có cấp hồ sơ: cả hộp là một bộ, folder_key = khóa hộp).
+        # 002 chưa nộp xong và quá hạn; 001 đã nộp xong nên hạn cũ không tính; người kiểm 001 chưa tới hạn;
+        # giao đã kết thúc bỏ qua.
+        DossierAssignment(project_id=a.id, case_id=c2.id, folder_key="002", role="input", user_id=hc1.id,
+                          due_at=UTC("2026-11-01T00:00")),
+        DossierAssignment(project_id=a.id, case_id=c1.id, folder_key="001", role="input", user_id=hc1.id,
+                          due_at=UTC("2026-11-01T00:00")),
+        DossierAssignment(project_id=a.id, case_id=c1.id, folder_key="001", role="reviewer", user_id=hc2.id,
+                          due_at=UTC("2026-11-20T00:00")),
+        DossierAssignment(project_id=b.id, case_id=c3.id, folder_key="001", role="input", user_id=hc2.id,
+                          due_at=UTC("2026-11-01T00:00"), ended_at=UTC("2026-11-02T00:00")),
         ProjectPolicy(project_id=a.id, error_threshold_percent=Decimal("3")),
     ])
     db.commit()
@@ -134,7 +141,8 @@ def test_kpi_counts_only_active_pdfs_and_vn_day_range(db, world):
     assert kpi["error_threshold_percent"] == 3.0  # ngưỡng chặt nhất trong các dự án
     # Lát T6: bước Scan đã bỏ, không còn chỉ số trang scan.
     assert "scan_pages_in_range" not in kpi
-    assert kpi["overdue_boxes"] == 1
+    assert kpi["overdue_dossiers"] == 1
+    assert "overdue_boxes" not in kpi
     assert kpi["boxes_total"] == 3
     assert kpi["active_staff"] == 2              # người không có bản nhập/kiểm trong kỳ không tính
 
@@ -155,13 +163,49 @@ def test_staff_productivity(db, world):
     hc1, hc2 = staff["hc1"], staff["hc2"]
     assert (hc1["entered"], hc1["active_days"], hc1["entered_per_day"]) == (3, 2, 1.5)
     assert (hc1["assessed_entries"], hc1["error_entries"], hc1["error_rate_percent"]) == (1, 1, 10.0)
-    assert (hc1["open_boxes"], hc1["overdue_boxes"]) == (2, 1)
+    assert (hc1["open_dossiers"], hc1["overdue_dossiers"]) == (1, 1), "bộ 001 đã nộp xong không còn tính"
     assert hc1["name"] == "Người nhập 1" and hc1["account_type"] == "staff"
-    assert (hc2["reviewed"], hc2["entered"], hc2["error_rate_percent"], hc2["open_boxes"]) == (1, 0, None, 0)
+    assert (hc2["reviewed"], hc2["entered"], hc2["error_rate_percent"]) == (1, 0, None)
+    assert (hc2["open_dossiers"], hc2["overdue_dossiers"]) == (1, 0), "người kiểm giữ 001 chưa chốt, chưa tới hạn"
     # Người không nhập, không kiểm (sc, admin) không có dòng sản lượng; không còn cột scan.
     assert "sc" not in staff and "admin" not in staff
     assert not [key for row in staff.values() for key in row if key.startswith("scan")]
     assert [row["username"] for row in dashboard(db)["staff"]][0] == "hc1"
+
+
+def _qc_result(db, world, case, folder_key, *, passed):
+    db.add(DossierEntryQcResult(project_id=world["a"].id, case_id=case.id, folder_key=folder_key,
+                                threshold_percent=Decimal("3"), passed=passed))
+    db.commit()
+
+
+def test_open_and_overdue_dossiers_follow_both_roles(db, world):
+    """XH9: "Bộ đang giữ" / "Quá hạn" theo bộ hồ sơ, cả người nhập lẫn người kiểm (người dùng chọn 07/12/2026)."""
+    def counts():
+        data = dashboard(db)
+        staff = {row["username"]: row for row in data["staff"]}
+        return ((staff["hc1"]["open_dossiers"], staff["hc1"]["overdue_dossiers"]),
+                (staff["hc2"]["open_dossiers"], staff["hc2"]["overdue_dossiers"]),
+                data["kpi"]["overdue_dossiers"])
+
+    # Người kiểm quá hạn mà chưa chốt: quá hạn.
+    row = db.query(DossierAssignment).filter_by(role="reviewer").one()
+    row.due_at = UTC("2026-11-10T00:00")
+    db.commit()
+    assert counts() == ((1, 1), (1, 1), 2)
+    # Chốt Không đạt: người kiểm xong; người nhập phải xác nhận (đang giữ, không tính quá hạn vì đã nộp xong).
+    _qc_result(db, world, world["c1"], "001", passed=False)
+    assert counts() == ((2, 1), (0, 0), 1)
+    # Người nhập xác nhận: bộ xong ở cả hai vai.
+    result = db.query(DossierEntryQcResult).one()
+    result.acknowledged_at, result.acknowledged_by_user_id = UTC("2026-11-14T00:00"), world["hc1"].id
+    db.commit()
+    assert counts() == ((1, 1), (0, 0), 1)
+    # Một bộ quá hạn ở cả hai vai chỉ đếm một lần ở chỉ số chung.
+    db.add(DossierAssignment(project_id=world["a"].id, case_id=world["c2"].id, folder_key="002", role="reviewer",
+                             user_id=world["hc2"].id, due_at=UTC("2026-11-01T00:00")))
+    db.commit()
+    assert counts() == ((1, 1), (1, 1), 1)
 
 
 def test_stages_and_project_rows(db, world):
@@ -188,7 +232,7 @@ def test_project_filter(db, world):
     assert {row["name"] for row in data["projects"]} == {"Dự án A", "Dự án B"}
     assert data["kpi"]["pdf_total"] == 1
     assert data["kpi"]["entered_total"] == 0
-    assert data["kpi"]["overdue_boxes"] == 0
+    assert data["kpi"]["overdue_dossiers"] == 0
     assert data["staff"] == []
     with pytest.raises(HTTPException) as missing:
         dashboard(db, project_id=999)

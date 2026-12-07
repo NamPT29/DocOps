@@ -430,6 +430,49 @@ def list_action_needed_dossiers(db, *, project_id=None) -> list[dict]:
     return result
 
 
+def open_dossier_work(db, *, project_id, now=None) -> list[dict]:
+    """XH9 (thống kê): bộ hồ sơ mỗi người còn phải làm trong dự án, cả hai vai.
+
+    Người nhập: bộ chưa nộp xong (Q3) hoặc không đạt Check nhập chờ xác nhận (D4). Người kiểm: bộ chưa chốt Check nhập
+    (D2). "Quá hạn" theo đúng quy tắc của "Hồ sơ cần xử lý": quá hạn mà chưa xong (người nhập: chưa nộp xong; người kiểm:
+    chưa chốt). Trả [{case_id, folder_key, role, user_id, is_overdue}].
+    """
+    from server.repositories.entry_qc_repository import EntryQcRepository  # tránh vòng import
+    from server.services.entry_qc_service import result_state
+
+    repository = DossierAssignmentRepository(db)
+    rows = repository.active_for_project(project_id)
+    if not rows:
+        return []
+    now = now or get_utc_now()
+    dossiers = project_dossiers(repository.active_assets(project_id))
+    latest = repository.latest_statuses_by_document(
+        document_id for dossier in dossiers.values() for document_id in dossier["document_ids"]
+    )
+    qc_results = EntryQcRepository(db).dossier_results(project_id)
+    result = []
+    for row in rows:
+        key = (row.case_id, row.folder_key)
+        qc_row = qc_results.get(key)
+        if row.role == "input":
+            dossier = dossiers.get(key)
+            done = dossier is not None and input_done(dossier, latest)
+            is_open = not done or result_state(qc_row) == "failed"
+        else:
+            done = qc_row is not None
+            is_open = not done
+        if not is_open:
+            continue
+        result.append({
+            "case_id": row.case_id,
+            "folder_key": row.folder_key,
+            "role": row.role,
+            "user_id": row.user_id,
+            "is_overdue": bool(not done and row.due_at is not None and row.due_at < now),
+        })
+    return result
+
+
 # --- XH4: người nhập tự xin bộ hồ sơ (Q3–Q6, D8–D10) -------------------------------------------------------------
 
 

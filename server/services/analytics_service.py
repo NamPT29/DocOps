@@ -11,6 +11,7 @@ from fastapi import HTTPException
 from server.database import get_utc_now
 from server.repositories.analytics_repository import AnalyticsRepository
 from server.services import workflow_service
+from server.services.dossier_assignment_service import open_dossier_work
 from server.services.project_policy_service import get_effective_policy
 
 VN_OFFSET = timedelta(hours=7)
@@ -65,7 +66,6 @@ def get_dashboard(db, *, start=None, end=None, project_id=None, now=None):
     assets = repository.active_asset_counts(project_ids)
     submissions = repository.submissions(project_ids)
     assessments = repository.assessments(project_ids)
-    assignments = repository.open_input_assignments(project_ids)
 
     # --- Theo ngày -------------------------------------------------------------------------
     days = [start_day + timedelta(days=offset) for offset in range((end_day - start_day).days + 1)]
@@ -80,15 +80,11 @@ def get_dashboard(db, *, start=None, end=None, project_id=None, now=None):
     # --- Tiến độ quy trình theo dự án (dùng lại bảng trạng thái của trang Quy trình) --------
     stage_totals = {}
     project_rows = []
-    overdue_cases = set()
-    entry_done_cases = set()
+    open_work = []  # XH9: bộ hồ sơ còn phải làm (cả người nhập lẫn người kiểm), thay giao hộp cũ
     boxes_total = boxes_completed = 0
     for project in projects:
         overview = workflow_service.get_overview(db, project_id=project.id)
-        enabled, cases, matrix = workflow_service.case_status_matrix(db, project_id=project.id)
-        for case in cases:
-            if matrix.get(case.id, {}).get("data_entry", {}).get("status") == "done":
-                entry_done_cases.add(case.id)
+        open_work.extend(open_dossier_work(db, project_id=project.id, now=now))
         boxes_total += overview["cases_total"]
         boxes_completed += overview["completed_cases"]
         for stage in overview["stages"]:
@@ -126,15 +122,11 @@ def get_dashboard(db, *, start=None, end=None, project_id=None, now=None):
             "bottleneck": bottleneck,
         })
 
-    for row in assignments:
-        if row.due_at is not None and row.due_at < now and row.case_id not in entry_done_cases:
-            overdue_cases.add(row.case_id)
-
     # --- Nhân viên ------------------------------------------------------------------------
     staff = defaultdict(lambda: {
         "entered": 0, "reviewed": 0, "assessed_entries": 0, "error_entries": 0,
         "fields_visible": 0, "fields_changed": 0,
-        "active_days": set(), "open_boxes": 0, "overdue_boxes": 0,
+        "active_days": set(), "open_dossiers": 0, "overdue_dossiers": 0,
     })
     for row in submissions:
         if row.created_by_user_id is not None and in_range(row.created_at):
@@ -154,11 +146,10 @@ def get_dashboard(db, *, start=None, end=None, project_id=None, now=None):
             author["error_entries"] += 1 if row.is_error_report else 0
             author["fields_visible"] += int(row.visible_field_count or 0)
             author["fields_changed"] += int(row.changed_field_count or 0)
-    for row in assignments:
-        item = staff[row.user_id]
-        item["open_boxes"] += 1
-        if row.case_id in overdue_cases:
-            item["overdue_boxes"] += 1
+    for work in open_work:
+        item = staff[work["user_id"]]
+        item["open_dossiers"] += 1
+        item["overdue_dossiers"] += 1 if work["is_overdue"] else 0
 
     staff_rows = []
     for user_id, item in staff.items():
@@ -176,8 +167,8 @@ def get_dashboard(db, *, start=None, end=None, project_id=None, now=None):
             "error_rate_percent": _rate(item["fields_changed"], item["fields_visible"]),
             "active_days": active,
             "entered_per_day": round(item["entered"] / active, 1) if active else 0,
-            "open_boxes": item["open_boxes"],
-            "overdue_boxes": item["overdue_boxes"],
+            "open_dossiers": item["open_dossiers"],
+            "overdue_dossiers": item["overdue_dossiers"],
         })
     staff_rows.sort(key=lambda row: (-row["entered"], -row["reviewed"], row["name"]))
 
@@ -201,7 +192,8 @@ def get_dashboard(db, *, start=None, end=None, project_id=None, now=None):
         "error_threshold_percent": min(thresholds) if thresholds else None,
         "pending_review": sum(1 for row in submissions if row.status == "pending_review"),
         "awaiting_input_confirmation": sum(1 for row in submissions if row.status == "pending_input_confirmation"),
-        "overdue_boxes": len(overdue_cases),
+        # một bộ quá hạn ở cả hai vai chỉ đếm một lần
+        "overdue_dossiers": len({(work["case_id"], work["folder_key"]) for work in open_work if work["is_overdue"]}),
         "active_staff": sum(1 for row in staff_rows if row["active_days"]),
     }
 
