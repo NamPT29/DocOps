@@ -135,6 +135,21 @@ function renderEmployeeDossierItem(item) {
     return li;
 }
 
+// XH10: bộ đã bị thu hồi trong 3 ngày qua (Admin thu hồi, cập nhật PDF làm bộ không còn hoặc thay PDF trong bộ).
+function renderRevokedDossierNotice(item) {
+    const li = document.createElement('li');
+    li.className = 'text-warning-emphasis';
+    const name = document.createElement('strong');
+    name.textContent = item.label || item.folder_key || '';
+    const detail = document.createElement('span');
+    detail.className = 'ms-2';
+    const when = item.ended_at ? ` lúc ${formatDossierDue(item.ended_at)}` : '';
+    detail.textContent = `Đã bị thu hồi${when}: ${item.reason_label || 'Admin thu hồi'}. Bạn có thể xin bộ hồ sơ khác.`;
+    li.appendChild(name);
+    li.appendChild(detail);
+    return li;
+}
+
 function renderEmployeeDossiers(data) {
     const panel = document.getElementById('employeeDossierPanel');
     const list = document.getElementById('employeeDossierList');
@@ -150,6 +165,8 @@ function renderEmployeeDossiers(data) {
     const held = Array.isArray(data.held) ? data.held : [];
     const active = held.filter(item => item.section !== 'history');
     const history = held.filter(item => item.section === 'history');
+    const revoked = Array.isArray(data.revoked) ? data.revoked : [];
+    revoked.forEach(item => list.appendChild(renderRevokedDossierNotice(item)));
     active.forEach(item => list.appendChild(renderEmployeeDossierItem(item)));
     if (historyList) history.forEach(item => historyList.appendChild(renderEmployeeDossierItem(item)));
     if (historyCount) historyCount.textContent = String(history.length);

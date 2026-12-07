@@ -45,6 +45,24 @@ class DossierAssignmentRepository(BaseRepository[DossierAssignment]):
             .all()
         )
 
+    def case_by_id(self, case_id: int) -> ProjectCase | None:
+        return self.session.get(ProjectCase, case_id)
+
+    def ended_rows_of_user(self, project_id: int, user_id: int, role: str, since) -> list[DossierAssignment]:
+        """Phân công của người này đã kết thúc từ ``since`` (mới nhất trước)."""
+        return (
+            self.session.query(DossierAssignment)
+            .filter(
+                DossierAssignment.project_id == project_id,
+                DossierAssignment.user_id == user_id,
+                DossierAssignment.role == role,
+                DossierAssignment.ended_at.isnot(None),
+                DossierAssignment.ended_at >= since,
+            )
+            .order_by(DossierAssignment.ended_at.desc(), DossierAssignment.id.desc())
+            .all()
+        )
+
     def active_row(self, case_id: int, folder_key: str, role: str) -> DossierAssignment | None:
         return (
             self.session.query(DossierAssignment)

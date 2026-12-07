@@ -15,7 +15,7 @@ assert.match(html, /id="requestDossierButton" data-action="requestInputDossier"/
 assert.match(html, /<details id="employeeDossierHistory" class="[^"]*\bd-none\b[^"]*">/, 'Lịch sử mặc định thu gọn, ẩn khi trống');
 assert.match(html, /id="employeeDossierHistoryList"/);
 assert.match(html, /id="employeeDossierHistoryCount"/);
-assert.match(html, /js\/project_workspace\.js\?v=1\.06/);
+assert.match(html, /js\/project_workspace\.js\?v=1\.07/);
 assert.match(html, /index-page\.js\?v=1\.06/);
 assert.match(indexPage, /requestInputDossier: \(\) => requestInputDossier\(\)/);
 assert.doesNotMatch(workspaceJs, /innerHTML/);
@@ -225,6 +225,21 @@ function fakeElement(tag) {
     ctx.renderEmployeeDossiers({ held: [], can_request: true, blocked_reason: null, available_count: 1 });
     assert.equal(elements.employeeDossierHistoryList.children.length, 0);
     assert.equal(elements.employeeDossierHistory.classList.contains('d-none'), true);
+
+    // XH10: bộ bị thu hồi (Admin cập nhật PDF làm bộ không còn / thay PDF) hiện đầu khung, trước bộ đang giữ.
+    ctx.renderEmployeeDossiers({
+        held: [{ folder_key: '2020/003/0009', label: 'Hộp 3 / Hồ sơ 0009', document_count: 1, submitted_count: 0, done: false }],
+        revoked: [{ folder_key: '2020/003/0008', label: 'Hộp 3 / Hồ sơ 0008', end_reason: 'pdf_replaced',
+                    reason_label: 'Admin thay PDF trong bộ hồ sơ', ended_at: '2026-12-09T01:00:00+00:00' }],
+        can_request: true, blocked_reason: null, available_count: 2,
+    });
+    const revokedItems = elements.employeeDossierList.children;
+    assert.equal(revokedItems.length, 2);
+    assert.equal(revokedItems[0].children[0].textContent, 'Hộp 3 / Hồ sơ 0008');
+    assert.equal(revokedItems[0].children[1].textContent,
+        'Đã bị thu hồi lúc 09/12 08:00: Admin thay PDF trong bộ hồ sơ. Bạn có thể xin bộ hồ sơ khác.');
+    assert.equal(revokedItems[1].children[0].textContent, 'Hộp 3 / Hồ sơ 0009');
+    assert.equal(elements.requestDossierButton.disabled, false);
 
     console.log('Employee dossier request self-check: OK');
 })().catch(error => {

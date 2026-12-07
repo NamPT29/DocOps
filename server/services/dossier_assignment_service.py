@@ -364,6 +364,73 @@ def _cover_only_items(repository, project_id) -> list[dict]:
     return items
 
 
+# XH10: Admin cập nhật PDF. Bộ không còn PDF nào: kết thúc mọi phân công của bộ; Admin thay PDF trong bộ (tải lại
+# cùng đường dẫn, nội dung khác): người nhập bị thu hồi, bộ về "chưa giao" (người dùng chọn 07/12/2026).
+REVOKE_NOTICE_DAYS = 3
+END_REASON_LABELS = {
+    **VALID_REASONS,
+    "member_removed": "Bạn không còn trong nhóm của dự án",
+    "dossier_removed": "Admin cập nhật PDF, bộ hồ sơ không còn trong dự án",
+    "pdf_replaced": "Admin thay PDF trong bộ hồ sơ",
+}
+
+
+def release_assignments_after_pdf_update(db, *, project_id, replaced_keys=(), actor_user_id=None) -> dict:
+    """Kết thúc phân công của bộ không còn PDF (cả hai vai) và người nhập của bộ có PDF bị thay."""
+    repository = DossierAssignmentRepository(db)
+    db.flush()
+    existing = set(project_dossiers(repository.active_assets(project_id)))
+    replaced = set(replaced_keys)
+    now = get_utc_now()
+    released = {"dossier_removed": 0, "pdf_replaced": 0}
+    for row in repository.active_for_project(project_id):
+        key = (row.case_id, row.folder_key)
+        if key not in existing:
+            reason = "dossier_removed"
+        elif key in replaced and row.role == "input":
+            reason = "pdf_replaced"
+        else:
+            continue
+        row.ended_at = now
+        row.ended_by_user_id = actor_user_id
+        row.end_reason = reason
+        repository.add_history(project_id=project_id, case_id=row.case_id, folder_key=row.folder_key,
+                               role=row.role, from_user_id=row.user_id, to_user_id=None,
+                               changed_by_user_id=actor_user_id, reason=reason)
+        released[reason] += 1
+    db.flush()
+    return released
+
+
+def _end_reason_label(end_reason) -> str:
+    """Mã lý do hệ thống -> nhãn; thu hồi tay của Admin lưu sẵn nhãn (kèm ghi chú) nên hiện nguyên văn."""
+    if end_reason in END_REASON_LABELS:
+        return END_REASON_LABELS[end_reason]
+    return f"Admin thu hồi: {end_reason}" if end_reason else "Admin thu hồi"
+
+
+def _revoked_notices(repository, *, project_id, user_id, held_keys) -> list[dict]:
+    """Bộ của người nhập bị thu hồi trong REVOKE_NOTICE_DAYS ngày qua (bỏ bộ họ đang giữ lại)."""
+    since = get_utc_now() - timedelta(days=REVOKE_NOTICE_DAYS)
+    notices, seen = [], set(held_keys)
+    for row in repository.ended_rows_of_user(project_id, user_id, "input", since):
+        key = (row.case_id, row.folder_key)
+        if key in seen:
+            continue
+        seen.add(key)
+        case_row = repository.case_by_id(row.case_id)
+        notices.append({
+            "case_id": row.case_id,
+            "folder_key": row.folder_key,
+            "label": (dossier_label(case_row.display_name, case_row.case_key, row.folder_key)
+                      if case_row else row.folder_key),
+            "end_reason": row.end_reason,
+            "reason_label": _end_reason_label(row.end_reason),
+            "ended_at": _iso(row.ended_at),
+        })
+    return notices
+
+
 def list_action_needed_dossiers(db, *, project_id=None) -> list[dict]:
     """Bộ hồ sơ cần xử lý: bộ chỉ có file bìa (lỗi dữ liệu, D12, lên đầu); người giữ bị khóa / CTV hết hạn,
     hoặc quá hạn mà chưa xong.
@@ -543,7 +610,9 @@ def _input_request_state(db, repository, *, project, user_id) -> dict:
                   f"{names}.")
     elif not candidates:
         reason = "Dự án hết bộ hồ sơ chờ nhập."
-    return {"held": held, "pending": pending, "candidates": candidates, "reason": reason}
+    revoked = _revoked_notices(repository, project_id=project.id, user_id=user_id,
+                               held_keys={(item["case_id"], item["folder_key"]) for item in held})
+    return {"held": held, "pending": pending, "candidates": candidates, "reason": reason, "revoked": revoked}
 
 
 def input_request_status(db, *, project_id, user_id) -> dict:
@@ -561,6 +630,7 @@ def input_request_status(db, *, project_id, user_id) -> dict:
         "can_request": state["reason"] is None,
         "blocked_reason": state["reason"],
         "available_count": len(state["candidates"]),
+        "revoked": state["revoked"],  # XH10: bộ bị thu hồi trong 3 ngày qua
     }
 
 

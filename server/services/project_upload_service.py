@@ -18,9 +18,11 @@ from server.models import (
     ProjectUploadSession,
 )
 from server.repositories.project_upload_repository import ProjectUploadRepository
+from server.services.dossier_assignment_service import release_assignments_after_pdf_update
 from server.services.dossier_lock_service import ensure_upload_paths_editable
 from server.services.arrangement_catalog_service import require_catalog_upload_structure
 from server.services.project_workspace_service import sync_project_assets_to_documents
+from server.utils.dossier_utils import dossier_folder_key
 from server.services.project_manifest_service import (
     ProjectManifestError,
     derive_project_group_keys,
@@ -537,6 +539,7 @@ def finalize_upload_session(db, *, session_id):
     storage_root = _storage_root()
     storage_root.mkdir(parents=True, exist_ok=True)
     moved_files = []
+    replaced_dossiers = set()
     imported_files = 0
     reused_files = 0
     try:
@@ -571,10 +574,13 @@ def finalize_upload_session(db, *, session_id):
                 reused_files += 1
                 continue
 
-            repository.mark_other_active_path_assets_replaced(
+            if repository.mark_other_active_path_assets_replaced(
                 project.id,
                 upload_file.normalized_relative_path,
-            )
+            ):
+                # XH10: thay PDF trong bộ hồ sơ -> người nhập của bộ bị thu hồi.
+                replaced_dossiers.add(
+                    (case_row.id, dossier_folder_key(upload_file.relative_path, case_row.case_key)))
             storage_filename = f"project-{project.id}-{uuid.uuid4().hex}.pdf"
             destination = storage_root / storage_filename
             os.replace(staging_path, destination)
@@ -596,6 +602,10 @@ def finalize_upload_session(db, *, session_id):
             )
             imported_files += 1
 
+        released = release_assignments_after_pdf_update(
+            db, project_id=project.id, replaced_keys=replaced_dossiers,
+            actor_user_id=session.created_by_user_id,
+        )
         # D6 (XH3): không tự chia; Admin giao từng bộ hồ sơ hoặc nhân viên tự xin.
         workspace_counts = sync_project_assets_to_documents(
             db,
@@ -621,4 +631,5 @@ def finalize_upload_session(db, *, session_id):
     result["imported_files"] = imported_files
     result["reused_files"] = reused_files
     result["workspace_counts"] = workspace_counts
+    result["released_dossiers"] = released  # XH10: số phân công kết thúc do bộ không còn / bị thay PDF
     return result

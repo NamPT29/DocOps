@@ -8,7 +8,10 @@ from fastapi import HTTPException
 from server.repositories.project_admin_repository import ProjectAdminRepository
 from server.services.dossier_lock_service import ensure_asset_editable
 from server.services import export_job_service
-from server.services.dossier_assignment_service import release_assignments_of_removed_members
+from server.services.dossier_assignment_service import (
+    release_assignments_after_pdf_update,
+    release_assignments_of_removed_members,
+)
 from server.services.project_service import _validate_project_members
 from server.services.project_workspace_service import sync_project_assets_to_documents
 
@@ -297,6 +300,8 @@ def hard_delete_project_pdf(db, *, project_id, asset_id, deleted_by_user_id):
         repository.add_pdf_deletion_audit(asset, deleted_by_user_id)
         relative_path = asset.relative_path
         repository.delete_asset_graph(asset)
+        # XH10: xóa PDF cuối cùng của bộ hồ sơ -> phân công của bộ kết thúc, người nhập thấy đã bị thu hồi.
+        release_assignments_after_pdf_update(db, project_id=project.id, actor_user_id=deleted_by_user_id)
         db.commit()
     except Exception:
         db.rollback()
