@@ -195,3 +195,14 @@ run_server.py trên PostgreSQL dừng ở 0022 -> 0023: `value too long for type
 ## Thông báo lưu thành công (người dùng yêu cầu 07/12/2026: "bấm lưu cấu hình sẽ có log lưu thành công hiện ra, check dự án các phần khác cũng vậy")
 Rà phần dự án: các thao tác Lưu nhân sự, Lưu cài đặt, Ghi mục lục, Thu hồi hộp, Xóa PDF, Xóa dự án, Tạo dự án/tải PDF, Khóa/mở khóa và đóng gói bàn giao đã báo kết quả. Sáu chỗ lưu xong im lặng. Người dùng chọn: thông báo nổi góc màn hình, tự tắt, làm cả sáu chỗ.
 - [x] TB1 Hàm dùng chung showSuccessToast(message) trong auth.js (nạp ở cả admin.html và index.html, không thêm thẻ script): vùng #appToastContainer dùng toast-container của Bootstrap 5.3 (z-index 1090, nổi trên hộp thoại 1055), góc phải dưới, chữ bằng textContent, role="status", tự gỡ sau 3 giây. Chỗ gọi đều kiểm typeof showSuccessToast. Gọi khi thành công ở: (1) Lưu cấu hình quy trình; (2) Giao hộp ("Đã giao hộp X cho <họ tên>"); (3) chuyển bước (Đã bắt đầu/hoàn tất/mở lại bước <tên bước> của hộp X; workflowTransition nhận thêm tên bước, tên hộp); (4) Check nhập: Chốt kết quả, Duyệt kèm lý do; (5) đổi trạng thái dự án; (6) Báo cáo dự án: Xác nhận kiểm duyệt, Chuyển về Chờ duyệt, Xóa hồ sơ. Lỗi giữ cách báo cũ, không hiện thông báo thành công. auth.js v102.11, project_workflow.js v1.17, project_entry_qc.js v1.10, project_management.js v2.30, project_reports.js v1.10 (sửa số ghim trong 8 selfcheck). Test: tests/success_toast_selfcheck.js mới; thêm kiểm thông báo vào case_assignment_selfcheck.js, project_entry_qc_selfcheck.js. Chạy trình duyệt thật (Chromium, dữ liệu demo): bấm Lưu cấu hình quy trình hiện "Đã lưu cấu hình quy trình." trên hộp thoại, tự tắt sau 3 giây, không lỗi JS; các chỗ (2)-(6) chỉ kiểm bằng selfcheck. Mutation: (a) bỏ hẹn giờ tự tắt -> 1 selfcheck FAIL; (b) textContent thành innerHTML -> 1; (c) bỏ toast-container, đổi góc -> 1; (d) bỏ báo ở Lưu cấu hình quy trình -> 1; (e) báo giao hộp trước khi biết kết quả -> 1; (f) complete hiện "Đã bắt đầu" -> 1; (g) báo thành công ở nhánh lỗi Duyệt kèm lý do -> 1; (h) bỏ báo đổi trạng thái dự án -> 1; (i) báo xóa hồ sơ trước khi biết kết quả -> 1.
+
+## Giao việc theo bộ hồ sơ, nhân viên tự xin việc (người dùng yêu cầu 07/12/2026; kế hoạch docs/plans/2026-12-07-giao-viec-theo-bo-ho-so.md)
+Mọi dự án; mỗi lần xin nhận 1 bộ hồ sơ (hộp có 1–3 bộ); người nhập nộp xong mới xin tiếp; người kiểm tra xin bộ đã nhập xong, kiểm xong mới xin tiếp; Check nhập liệu, giao/thu hồi, hạn đều theo bộ hồ sơ. Chờ người dùng duyệt mục 2 (cách hiểu D1–D10) trước khi làm XH1.
+- [x] XH0 Kế hoạch (chỉ tài liệu)
+- [ ] XH1 Migration 0025 (dossier_assignments, dossier_entry_qc_results, project_assignment_history.folder_key) + chuyển dữ liệu
+- [ ] XH2 Đồng bộ văn bản, quyền nhập/duyệt theo bộ hồ sơ
+- [ ] XH3 Admin giao/thu hồi theo bộ; bỏ tự chia
+- [ ] XH4 Người nhập: Xin hồ sơ mới
+- [ ] XH5 Check nhập theo bộ hồ sơ
+- [ ] XH6 Người kiểm tra: Xin hồ sơ để kiểm
+- [ ] XH7 Dọn: demo, thống kê, tài liệu
