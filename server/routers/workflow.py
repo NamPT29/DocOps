@@ -188,3 +188,18 @@ def api_finalize_dossier_entry_qc(
         "data": entry_qc_service.finalize_dossier_entry_qc(
             db, project_id=project_id, case_id=request.case_id, folder_key=request.folder_key, actor=current_user),
     }
+
+
+@router.post("/dossiers/entry-qc/acknowledge")
+def api_acknowledge_dossier_entry_qc(
+    project_id: int,
+    request: DossierEntryQcRequest,
+    current_user: dict = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """XH6: người nhập xác nhận đã xem bộ hồ sơ không đạt Check nhập."""
+    return {
+        "status": "ok",
+        "data": entry_qc_service.acknowledge_dossier_entry_qc(
+            db, project_id=project_id, case_id=request.case_id, folder_key=request.folder_key, actor=current_user),
+    }

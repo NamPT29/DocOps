@@ -377,13 +377,19 @@ def list_action_needed_dossiers(db, *, project_id=None) -> list[dict]:
 
 def _input_request_state(db, repository, *, project, user_id) -> dict:
     """Bộ người nhập đang giữ trong dự án, bộ còn chưa nộp xong, bộ có thể nhận và lý do không xin được (nếu có)."""
-    dossiers = project_dossiers(repository.active_assets(project.id))
+    from server.repositories.entry_qc_repository import EntryQcRepository  # tránh vòng import
+    from server.services.entry_qc_service import dossier_error_files, result_dict, result_state
+
+    assets = repository.active_assets(project.id)
+    dossiers = project_dossiers(assets)
+    assets_by_document = {asset.assigned_document_id: asset for asset, _case in assets}
     rows = {(row.case_id, row.folder_key, row.role): row for row in repository.active_for_project(project.id)}
     latest = repository.latest_statuses_by_document(
         document_id for dossier in dossiers.values() for document_id in dossier["document_ids"]
     )
+    qc_results = EntryQcRepository(db).dossier_results(project.id)
     now = get_utc_now()
-    held, pending, candidates = [], [], []
+    held, pending, unacknowledged, candidates = [], [], [], []
     for (case_id, folder_key), dossier in dossiers.items():
         input_row = rows.get((case_id, folder_key, "input"))
         reviewer_row = rows.get((case_id, folder_key, "reviewer"))
@@ -402,9 +408,16 @@ def _input_request_state(db, repository, *, project, user_id) -> dict:
                 "due_at": _iso(input_row.due_at),
                 "is_overdue": bool(not done and input_row.due_at is not None and input_row.due_at < now),
             }
+            # XH6 (D4): kết quả Check nhập của bộ; không đạt thì kèm file có lỗi để người nhập xem lại.
+            qc_row = qc_results.get((case_id, folder_key))
+            item["entry_qc"] = result_dict(qc_row)
+            item["error_files"] = (dossier_error_files(db, dossier, assets_by_document)
+                                   if qc_row is not None and not qc_row.passed else [])
             held.append(item)
             if not done:
                 pending.append(item)
+            if result_state(qc_row) == "failed":
+                unacknowledged.append(item)
         elif input_row is None and not done and not (reviewer_row is not None and reviewer_row.user_id == user_id):
             # D8: bộ nhập dở (có nháp của người khác) vẫn nhận được; bộ đã nộp xong chờ người kiểm tra (XH7).
             candidates.append(dossier)
@@ -420,6 +433,10 @@ def _input_request_state(db, repository, *, project, user_id) -> dict:
     elif pending:
         names = ", ".join(item["label"] for item in pending[:3]) + (" …" if len(pending) > 3 else "")
         reason = f"Nộp duyệt xong {len(pending)} bộ hồ sơ đang giữ rồi mới xin bộ mới: {names}."
+    elif unacknowledged:
+        names = ", ".join(item["label"] for item in unacknowledged[:3]) + (" …" if len(unacknowledged) > 3 else "")
+        reason = (f"Xem lại và xác nhận {len(unacknowledged)} bộ hồ sơ không đạt Check nhập liệu rồi mới xin bộ mới: "
+                  f"{names}.")
     elif not candidates:
         reason = "Dự án hết bộ hồ sơ chờ nhập."
     return {"held": held, "pending": pending, "candidates": candidates, "reason": reason}
@@ -434,7 +451,9 @@ def input_request_status(db, *, project_id, user_id) -> dict:
     state = _input_request_state(db, repository, project=project, user_id=user_id)
     return {
         "project_id": project.id,
-        "held": sorted(state["held"], key=lambda item: item["done"]),  # bộ đang nhập lên trước
+        # bộ không đạt chờ xác nhận lên đầu, rồi bộ đang nhập
+        "held": sorted(state["held"], key=lambda item: (
+            (item["entry_qc"] or {}).get("state") != "failed", item["done"])),
         "can_request": state["reason"] is None,
         "blocked_reason": state["reason"],
         "available_count": len(state["candidates"]),

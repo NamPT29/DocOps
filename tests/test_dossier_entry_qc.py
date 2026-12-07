@@ -1,4 +1,4 @@
-"""XH5: Check nhập liệu theo bộ hồ sơ (Q8, D2, D3).
+"""XH5: Check nhập liệu theo bộ hồ sơ (Q8, D2, D3). XH6: bộ không đạt trả về người nhập, xác nhận (D4).
 
 Người dùng chọn 07/12/2026: chốt được khi mọi PDF văn bản (không tính bìa) của bộ đã duyệt; cổng Chuẩn hóa của hộp
 đổi ngay sang "mọi bộ của hộp đã qua Check nhập"; bỏ "Admin duyệt kèm lý do" (D4). Người chốt: người kiểm tra đang giữ
@@ -29,9 +29,10 @@ from server.models import (
     User,
 )
 from server.models_entry_qc import CaseEntryQcResult, DossierEntryQcResult
-from server.routers.projects import api_list_project_dossiers
+from server.routers.projects import api_input_request_status, api_list_project_dossiers, api_request_input_dossier
 from server.routers.workflow import (
     DossierEntryQcRequest,
+    api_acknowledge_dossier_entry_qc,
     api_finalize_dossier_entry_qc,
     api_get_dossier_entry_qc,
     api_workflow_my_work,
@@ -356,3 +357,108 @@ def test_admin_dossier_list_and_action_needed_show_result(db, w):
     db.commit()
     overdue = {item["folder_key"] for item in list_action_needed_dossiers(db, project_id=w["project"].id)}
     assert overdue == {D07, BOX4}
+
+
+# --- XH6 (D4): bộ không đạt trả về người nhập; người đang giữ vai nhập xác nhận đã xem ---------------------------
+
+
+def _hold_input(db, w, folder_key, user=None, box="box3"):
+    db.add(DossierAssignment(project_id=w["project"].id, case_id=w[box].id, folder_key=folder_key, role="input",
+                             user_id=(user or w["nhap"]).id, assigned_by_user_id=w["admin"].id))
+    db.commit()
+
+
+def _ack(db, w, folder_key, user, box="box3"):
+    request = DossierEntryQcRequest(case_id=w[box].id, folder_key=folder_key)
+    return api_acknowledge_dossier_entry_qc(w["project"].id, request, current_user=_actor(user), db=db)["data"]
+
+
+def _input_status(db, w, user=None):
+    return api_input_request_status(w["project"].id, current_user=_actor(user or w["nhap"]), db=db)["data"]
+
+
+def test_failed_dossier_is_returned_to_input_holder_with_error_files(db, w):
+    _hold_input(db, w, D07)
+    _submit(db, w, "a", total=50, errors=0)
+    _submit(db, w, "b", total=50, errors=5)
+    _finalize(db, w, D07, w["kiem"])  # 5/100 = 5%: không đạt
+    held = {item["folder_key"]: item for item in _input_status(db, w)["held"]}
+    item = held[D07]
+    assert (item["entry_qc"]["state"], item["entry_qc"]["rate_percent"]) == ("failed", 5.0)
+    assert [(f["name"], f["changed_field_count"], f["relative_path"]) for f in item["error_files"]] == [
+        ("b.pdf", 5, "2020/003/0007/b.pdf")], "chỉ file có ô người kiểm đã sửa (bản nhập mới nhất)"
+    status = _input_status(db, w)
+    assert status["can_request"] is False
+    assert "xác nhận 1 bộ hồ sơ không đạt" in status["blocked_reason"] and "Hồ sơ 0007" in status["blocked_reason"]
+    assert status["held"][0]["folder_key"] == D07, "bộ chờ xác nhận lên đầu"
+    assert _code(lambda: api_request_input_dossier(w["project"].id, current_user=_actor(w["nhap"]), db=db)) == (
+        409, status["blocked_reason"])
+    assert entry_qc_service.check_entry_qc_gate(db, w["project"].id, w["box3"].id)["blocked"]
+
+    data = _ack(db, w, D07, w["nhap"])
+    assert (data["state"], data["acknowledged_by_name"]) == ("acknowledged", "Tên nhap-xh5")
+    row = db.query(DossierEntryQcResult).filter_by(folder_key=D07).one()
+    assert row.acknowledged_by_user_id == w["nhap"].id and row.acknowledged_at is not None
+    assert row.passed is False and float(row.rate_percent) == 5.0, "kết quả không đạt vẫn lưu để thống kê"
+    status = _input_status(db, w)
+    assert status["can_request"] is True and status["blocked_reason"] is None
+    assert status["held"][0]["entry_qc"]["state"] == "acknowledged"
+    assert status["held"][0]["error_files"], "đã xác nhận vẫn xem lại được file lỗi"
+    assert _code(lambda: _ack(db, w, D07, w["nhap"])) == (409, "already_acknowledged")
+    # Bộ 0007 đã qua; hộp 3 còn bộ 0008 chưa chốt.
+    gate = entry_qc_service.check_entry_qc_gate(db, w["project"].id, w["box3"].id)
+    assert gate["code"] == "entry_qc_not_finalized" and "1/2" in gate["message"]
+
+
+def test_passed_dossier_needs_no_acknowledgement(db, w):
+    _hold_input(db, w, D08)
+    _submit(db, w, "c", total=100, errors=1)
+    assert _code(lambda: _ack(db, w, D08, w["nhap"])) == (409, "not_finalized")
+    _finalize(db, w, D08, w["kiem"])
+    item = _input_status(db, w)["held"][0]
+    assert (item["entry_qc"]["state"], item["error_files"]) == ("passed", [])
+    assert _input_status(db, w)["can_request"] is True
+    assert _code(lambda: _ack(db, w, D08, w["nhap"])) == (409, "not_failed")
+
+
+def test_only_the_current_input_holder_may_acknowledge(db, w):
+    other = _user(db, "nhap2-xh5")
+    db.add(ProjectMember(project_id=w["project"].id, user_id=other.id, member_role="input"))
+    _hold_input(db, w, D08)
+    _submit(db, w, "c", total=100, errors=9)
+    _finalize(db, w, D08, w["kiem"])
+    # Người kiểm, Admin (D4: không duyệt thay), người nhập khác không giữ bộ: 403.
+    for user in (w["kiem"], w["admin"], other):
+        assert _error(lambda: _ack(db, w, D08, user)).status_code == 403
+    assert db.query(DossierEntryQcResult).filter_by(folder_key=D08).one().acknowledged_at is None
+    # Chuyển giao vai nhập (XH3): người mới xác nhận được, người cũ thì không.
+    row = db.query(DossierAssignment).filter_by(folder_key=D08, role="input").one()
+    row.ended_at = datetime(2026, 12, 7)
+    db.flush()
+    _hold_input(db, w, D08, user=other)
+    assert _error(lambda: _ack(db, w, D08, w["nhap"])).status_code == 403
+    assert _ack(db, w, D08, other)["acknowledged_by_name"] == "Tên nhap2-xh5"
+    assert _error(lambda: _ack(db, w, "2020/003/0099", other)).status_code == 404
+
+
+def test_acknowledge_is_refused_on_handover_locked_project(db, w):
+    _hold_input(db, w, D08)
+    _submit(db, w, "c", total=100, errors=9)
+    _finalize(db, w, D08, w["kiem"])
+    w["project"].handover_locked_at = datetime(2026, 12, 1)
+    db.commit()
+    assert _error(lambda: _ack(db, w, D08, w["nhap"])).status_code == 423
+    assert db.query(DossierEntryQcResult).filter_by(folder_key=D08).one().acknowledged_at is None
+
+
+def test_dossier_waiting_for_acknowledgement_is_listed_first(db, w):
+    _hold_input(db, w, D07)
+    _hold_input(db, w, D08)
+    _submit(db, w, "a", total=50, errors=0)
+    _submit(db, w, "b", total=50, errors=0)
+    _submit(db, w, "c", total=10, errors=5)
+    _finalize(db, w, D07, w["kiem"])
+    _finalize(db, w, D08, w["kiem"])
+    held = _input_status(db, w)["held"]
+    assert [(item["folder_key"], item["entry_qc"]["state"]) for item in held] == [
+        (D08, "failed"), (D07, "passed")], "bộ không đạt chờ xác nhận lên trước bộ đứng trước theo thứ tự"

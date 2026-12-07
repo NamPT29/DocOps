@@ -124,7 +124,14 @@ const select = index => withTimeout(vm.runInContext(`selectFileFromQueue(${index
         .filter(line => line.includes('selectFileFromQueue(') && !line.includes('function selectFileFromQueue'))
         .filter(line => !line.includes('allowSubmissionNavigation: false'))
         .map(line => line.trim());
-    assert.deepEqual(navigatingCalls, ['btn.onclick = () => selectFileFromQueue(index);'], 'chỉ btn.onclick được mở bản nhập');
+    // XH6: bấm tên file lỗi trong khung "Bộ hồ sơ đang giữ" cũng là cú bấm của người dùng (mở bản nhập, ô đã sửa tô sáng).
+    assert.deepEqual(navigatingCalls, [
+        'btn.onclick = () => selectFileFromQueue(index);',
+        "if (typeof selectFileFromQueue === 'function') selectFileFromQueue(index);",
+    ], 'chỉ btn.onclick và nút file lỗi được mở bản nhập');
+    assert.match(fs.readFileSync('frontend/js/project_workspace.js', 'utf8'),
+        /button\.addEventListener\('click', \(\) => openDossierErrorFile\(file\)\);/,
+        'openDossierErrorFile chỉ chạy khi người dùng bấm nút file lỗi');
 
     // 6) Hàng chờ dự án mang mã bản nhập từ máy chủ.
     const workspace = fs.readFileSync('frontend/js/project_workspace.js', 'utf8');

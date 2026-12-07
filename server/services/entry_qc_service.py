@@ -3,13 +3,17 @@
 Tỉ lệ lỗi và đạt / không đạt tính cho từng bộ hồ sơ (thư mục hồ sơ dưới thư mục hộp, D1). Chốt được khi mọi PDF văn
 bản (không tính bìa) của bộ có bản nhập mới nhất đã duyệt (người dùng chọn 07/12/2026). Người chốt: người kiểm tra đang
 giữ bộ, hoặc Admin (D3); không ai chốt bộ có bản nhập của chính mình (BR-04). Một vòng; kết quả lưu kèm ngưỡng đã dùng.
-Bộ không đạt chờ người nhập xác nhận (XH6, D4); không còn "Admin duyệt kèm lý do".
+Bộ không đạt được trả về người nhập (XH6, D4; người dùng chọn 07/12/2026): người đang giữ vai nhập của bộ thấy file có
+lỗi (mở lại bản nhập với ô người kiểm đã sửa tô sáng) và bấm xác nhận đã xem; xác nhận xong bộ coi như qua Check nhập.
+Chưa xác nhận thì người đó không xin được bộ mới. Không còn "Admin duyệt kèm lý do".
 
 Cổng sang bước sau của một hộp: mọi bộ hồ sơ của hộp đã qua Check nhập (đạt, hoặc không đạt đã được người nhập xác
 nhận). Kết quả Check nhập theo hộp cũ (``case_entry_qc_results``) không tính (D8).
 """
 
 from datetime import timezone
+
+from server.database import get_utc_now
 from decimal import Decimal, ROUND_HALF_UP
 
 from fastapi import HTTPException
@@ -218,6 +222,55 @@ def finalize_dossier_entry_qc(db, *, project_id, case_id, folder_key, actor):
     ))
     db.commit()
     data = result_dict(row, repository.users_by_ids([actor["id"]]))
+    data["label"] = dossier["label"]
+    return data
+
+
+def dossier_error_files(db, dossier, assets_by_document) -> list[dict]:
+    """File có lỗi của bộ: bản nhập mới nhất có ô người kiểm đã sửa (thứ tự đường dẫn)."""
+    latest = EntryQcRepository(db).latest_assessments(dossier["all_document_ids"])
+    files = []
+    for document_id in dossier["all_document_ids"]:
+        submission, assessment = latest.get(document_id, (None, None))
+        if submission is None or assessment is None or not int(assessment.changed_field_count or 0):
+            continue
+        asset = assets_by_document.get(document_id)
+        files.append({
+            "document_id": document_id,
+            "submission_id": submission.id,
+            "name": asset.original_filename if asset else str(document_id),
+            "relative_path": asset.relative_path if asset else None,
+            "changed_field_count": int(assessment.changed_field_count or 0),
+            "visible_field_count": int(assessment.visible_field_count or 0),
+        })
+    return sorted(files, key=lambda item: str(item["relative_path"] or item["name"]).casefold())
+
+
+def acknowledge_dossier_entry_qc(db, *, project_id, case_id, folder_key, actor):
+    """D4: người đang giữ vai nhập của bộ xác nhận đã xem kết quả không đạt; bộ coi như qua Check nhập."""
+    repository = DossierAssignmentRepository(db)
+    if repository.get_project(project_id) is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy dự án")
+    _lock_project(repository, db, project_id)
+    dossier = _dossier_or_404(repository, project_id, case_id, folder_key)
+    holder = repository.active_row(case_id, folder_key, "input")
+    if holder is None or holder.user_id != actor["id"]:
+        raise HTTPException(status_code=403, detail={
+            "code": "forbidden", "message": "Chỉ người đang giữ vai nhập của bộ hồ sơ được xác nhận."})
+    qc = EntryQcRepository(db)
+    row = qc.dossier_result(case_id, folder_key)
+    state = result_state(row)
+    if state != "failed":
+        message = {
+            "not_finalized": ("not_finalized", "Bộ hồ sơ chưa chốt kết quả Check nhập liệu."),
+            "passed": ("not_failed", "Bộ hồ sơ đạt Check nhập, không cần xác nhận."),
+            "acknowledged": ("already_acknowledged", "Bộ hồ sơ đã được xác nhận."),
+        }[state]
+        raise HTTPException(status_code=409, detail={"code": message[0], "message": message[1]})
+    row.acknowledged_at = get_utc_now()
+    row.acknowledged_by_user_id = actor["id"]
+    db.commit()
+    data = result_dict(row, repository.users_by_ids([row.created_by_user_id, actor["id"]]))
     data["label"] = dossier["label"]
     return data
 

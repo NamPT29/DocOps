@@ -1,4 +1,5 @@
 // XH4: trang nhập hiện "Bộ hồ sơ đang giữ" và nút "Xin hồ sơ mới" (Q2–Q6).
+// XH6 (D4): bộ không đạt Check nhập: file có lỗi (mở lại bản nhập) và nút xác nhận đã xem.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
@@ -10,7 +11,7 @@ const workspaceJs = fs.readFileSync('frontend/js/project_workspace.js', 'utf8');
 
 assert.match(html, /id="employeeDossierPanel"/);
 assert.match(html, /id="requestDossierButton" data-action="requestInputDossier"/);
-assert.match(html, /js\/project_workspace\.js\?v=1\.04/);
+assert.match(html, /js\/project_workspace\.js\?v=1\.05/);
 assert.match(html, /index-page\.js\?v=1\.06/);
 assert.match(indexPage, /requestInputDossier: \(\) => requestInputDossier\(\)/);
 assert.doesNotMatch(workspaceJs, /innerHTML/);
@@ -24,6 +25,8 @@ function fakeElement(tag) {
         title: '',
         disabled: false,
         children: [],
+        listeners: {},
+        addEventListener(type, handler) { this.listeners[type] = handler; },
         classList: { add: c => classes.add(c), remove: c => classes.delete(c), contains: c => classes.has(c) },
         appendChild(child) { this.children.push(child); return child; },
         replaceChildren(...items) { this.children = items; },
@@ -36,16 +39,31 @@ function fakeElement(tag) {
         .forEach(id => { elements[id] = fakeElement(id === 'requestDossierButton' ? 'button' : 'div'); });
     const calls = [];
     const toasts = [];
+    const alerts = [];
+    const opened = [];
+    let confirmAnswer = false;
     let reply = null;
     const ctx = vm.createContext({
         console, Intl, Date, Number, String, Array,
         document: { getElementById: id => elements[id] || null, createElement: fakeElement },
         localStorage: { getItem: () => null, setItem() {} },
         showSuccessToast: message => toasts.push(message),
+        alert: message => alerts.push(message),
+        confirm: () => confirmAnswer,
+        selectFileFromQueue: index => opened.push(index),
+        uploadedFilesQueue: [
+            { relative_path: '2020/003/0006/a.pdf', submission_id: 70 },
+            { relative_path: '2020/003/0006/b.pdf', submission_id: 71 },
+        ],
     });
     ctx.window = ctx;
     vm.runInContext(workspaceJs, ctx);
-    ctx.apiCall = async (url, options) => { calls.push({ url, method: (options && options.method) || 'GET' }); return reply(url, options); };
+    ctx.apiCall = async (url, options) => {
+        const call = { url, method: (options && options.method) || 'GET' };
+        if (options && options.body) call.body = JSON.parse(options.body);
+        calls.push(call);
+        return reply(url, options);
+    };
     let workspaceLoads = 0;
     ctx.loadEmployeeProjectWorkspace = async () => { workspaceLoads += 1; return true; };
 
@@ -98,6 +116,71 @@ function fakeElement(tag) {
     reply = () => null;
     await withTimeout(ctx.requestInputDossier(), 'Xin hồ sơ mất kết nối bị treo');
     assert.equal(elements.requestDossierButton.disabled, false);
+
+    // XH6: kết quả Check nhập của từng bộ đang giữ.
+    const texts = node => [node.textContent, ...(node.children || []).flatMap(texts)];
+    const buttons = node => (node.children || []).flatMap(child =>
+        (child.tagName === 'BUTTON' ? [child] : []).concat(buttons(child)));
+    const FAILED = {
+        case_id: 7, folder_key: '2020/003/0006', label: 'Hộp 3 / Hồ sơ 0006', document_count: 2, submitted_count: 2,
+        done: true,
+        entry_qc: { state: 'failed', passed: false, rate_percent: 9, threshold_percent: 5 },
+        error_files: [{ name: 'b.pdf', relative_path: '2020/003/0006/b.pdf', submission_id: 71, changed_field_count: 3 },
+                      { name: 'mat.pdf', relative_path: '2020/003/0006/mat.pdf', submission_id: 99, changed_field_count: 1 }],
+    };
+    const PASSED = { case_id: 7, folder_key: '2020/003/0005', label: 'Hộp 3 / Hồ sơ 0005', document_count: 1,
+        submitted_count: 1, done: true, entry_qc: { state: 'passed', passed: true, rate_percent: 1, threshold_percent: 5 },
+        error_files: [] };
+    const ACKED = Object.assign({}, FAILED, { folder_key: '2020/003/0004', label: 'Hộp 3 / Hồ sơ 0004',
+        entry_qc: { state: 'acknowledged', passed: false, rate_percent: 9, threshold_percent: 5 } });
+    const ACK_BLOCKED = { held: [FAILED, PASSED, ACKED], can_request: false, available_count: 2,
+        blocked_reason: 'Xem lại và xác nhận 1 bộ hồ sơ không đạt Check nhập liệu rồi mới xin bộ mới: Hộp 3 / Hồ sơ 0006.' };
+    ctx.renderEmployeeDossiers(ACK_BLOCKED);
+    const [failedLi, passedLi, ackedLi] = elements.employeeDossierList.children;
+    assert.ok(texts(failedLi).includes('Check nhập: Không đạt, tỷ lệ lỗi 9% (ngưỡng 5%). Xem lại các file có lỗi (ô người kiểm đã sửa được tô sáng) rồi bấm xác nhận.'));
+    assert.deepEqual(buttons(failedLi).map(b => b.textContent), ['b.pdf (3 ô đã sửa)', 'mat.pdf (1 ô đã sửa)', 'Đã xem, xác nhận']);
+    assert.ok(texts(passedLi).includes('Check nhập: Đạt, tỷ lệ lỗi 1% (ngưỡng 5%).'));
+    assert.deepEqual(buttons(passedLi), [], 'Bộ đạt: không có file lỗi, không có nút xác nhận');
+    assert.ok(texts(ackedLi).includes('Check nhập: Không đạt, tỷ lệ lỗi 9% (ngưỡng 5%). Bạn đã xác nhận đã xem.'));
+    assert.deepEqual(buttons(ackedLi).map(b => b.textContent), ['b.pdf (3 ô đã sửa)', 'mat.pdf (1 ô đã sửa)'], 'Đã xác nhận: không còn nút xác nhận');
+    assert.equal(elements.requestDossierButton.disabled, true);
+    assert.equal(elements.employeeDossierStatus.textContent, ACK_BLOCKED.blocked_reason);
+
+    // Bấm file lỗi: mở đúng tệp trong hàng chờ (bản nhập mở lại, ô đã sửa tô sáng); không có trong hàng chờ: báo.
+    const [fileBtn, missingBtn, ackBtn] = buttons(failedLi);
+    fileBtn.listeners.click();
+    assert.deepEqual(opened, [1]);
+    missingBtn.listeners.click();
+    assert.deepEqual(opened, [1]);
+    assert.equal(alerts.length, 1);
+
+    // Xác nhận: hủy hộp hỏi thì không gọi; đồng ý thì POST đúng bộ, tải lại khung, báo thành công.
+    calls.length = 0;
+    toasts.length = 0;
+    await withTimeout(ackBtn.listeners.click(), 'Xác nhận bị treo');
+    assert.equal(calls.length, 0, 'Không đồng ý thì không gửi');
+    confirmAnswer = true;
+    reply = (url, options) => (options && options.method === 'POST'
+        ? { status: 'ok', data: {} }
+        : { status: 'ok', data: { held: [PASSED], can_request: true, blocked_reason: null, available_count: 2 } });
+    await withTimeout(ackBtn.listeners.click(), 'Xác nhận bị treo');
+    assert.deepEqual(calls, [
+        { url: '/api/projects/5/workflow/dossiers/entry-qc/acknowledge', method: 'POST',
+          body: { case_id: 7, folder_key: '2020/003/0006' } },
+        { url: '/api/projects/5/dossiers/request-input', method: 'GET' },
+    ]);
+    assert.deepEqual(toasts, ['Đã xác nhận Hộp 3 / Hồ sơ 0006.']);
+    assert.equal(elements.requestDossierButton.disabled, false, 'Tải lại khung theo máy chủ');
+
+    // Máy chủ từ chối: không báo thành công, bật lại nút.
+    ctx.renderEmployeeDossiers(ACK_BLOCKED);
+    const retryBtn = buttons(elements.employeeDossierList.children[0]).at(-1);
+    calls.length = 0;
+    reply = () => null;
+    await withTimeout(retryBtn.listeners.click(), 'Xác nhận lỗi bị treo');
+    assert.equal(calls.length, 1);
+    assert.equal(toasts.length, 1);
+    assert.equal(retryBtn.disabled, false);
 
     console.log('Employee dossier request self-check: OK');
 })().catch(error => {

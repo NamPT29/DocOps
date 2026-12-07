@@ -48,6 +48,25 @@ class EntryQcRepository:
             )
         return total
 
+    def latest_assessments(self, document_ids) -> dict:
+        """{document_id: (bản nhập mới nhất, đánh giá chất lượng hoặc None)}."""
+        result = {}
+        for chunk in _chunks(document_ids):
+            latest_ids = (
+                self.session.query(func.max(Submission.id))
+                .filter(Submission.assigned_document_id.in_(chunk))
+                .group_by(Submission.assigned_document_id)
+            )
+            rows = (
+                self.session.query(Submission, SubmissionQualityAssessment)
+                .outerjoin(SubmissionQualityAssessment, SubmissionQualityAssessment.submission_id == Submission.id)
+                .filter(Submission.id.in_(latest_ids))
+                .all()
+            )
+            for submission, assessment in rows:
+                result[submission.assigned_document_id] = (submission, assessment)
+        return result
+
     def has_submission_by_user(self, document_ids, user_id) -> bool:
         for chunk in _chunks(document_ids):
             row = (

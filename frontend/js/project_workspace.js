@@ -1,4 +1,4 @@
-/* global uploadedFilesQueue:writable, iframeCurrentIndex:writable, activeQueueFolderKey:writable, activeDocumentFolderPath:writable */
+/* global selectFileFromQueue, uploadedFilesQueue:writable, iframeCurrentIndex:writable, activeQueueFolderKey:writable, activeDocumentFolderPath:writable */
 
 window.activeProjectId = null;
 window.activeProjectWorkspace = null;
@@ -132,6 +132,7 @@ function renderEmployeeDossiers(data) {
             : `${progress}${item.due_at ? ` · hạn ${formatDossierDue(item.due_at)}` : ''}${item.is_overdue ? ' · quá hạn' : ''}`;
         li.appendChild(name);
         li.appendChild(detail);
+        renderDossierEntryQcResult(li, item);
         list.appendChild(li);
     });
     if (status) {
@@ -147,6 +148,77 @@ function renderEmployeeDossiers(data) {
         button.disabled = !data.can_request;
         button.title = data.blocked_reason || 'Nhận 1 bộ hồ sơ kế tiếp (theo Năm → Hộp → Hồ sơ)';
     }
+}
+
+// XH6 (D4): kết quả Check nhập của bộ. Không đạt: trả về người nhập, liệt kê file có lỗi (bấm mở lại bản nhập,
+// ô người kiểm đã sửa được tô sáng) và nút xác nhận đã xem; xác nhận xong bộ coi như qua Check nhập.
+function renderDossierEntryQcResult(li, item) {
+    const result = item.entry_qc;
+    if (!result) return;
+    const box = document.createElement('div');
+    box.className = 'small ms-3';
+    const summary = document.createElement('div');
+    const rate = `${result.rate_percent}% (ngưỡng ${result.threshold_percent}%)`;
+    if (result.state === 'passed') {
+        summary.className = 'text-success';
+        summary.textContent = `Check nhập: Đạt, tỷ lệ lỗi ${rate}.`;
+    } else if (result.state === 'acknowledged') {
+        summary.className = 'text-muted';
+        summary.textContent = `Check nhập: Không đạt, tỷ lệ lỗi ${rate}. Bạn đã xác nhận đã xem.`;
+    } else {
+        summary.className = 'text-danger fw-bold';
+        summary.textContent = `Check nhập: Không đạt, tỷ lệ lỗi ${rate}. Xem lại các file có lỗi (ô người kiểm đã sửa được tô sáng) rồi bấm xác nhận.`;
+    }
+    box.appendChild(summary);
+    if (result.state !== 'passed') {
+        const files = Array.isArray(item.error_files) ? item.error_files : [];
+        files.forEach(file => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'btn btn-sm btn-link text-danger p-0 me-3';
+            button.textContent = `${file.name} (${Number(file.changed_field_count || 0)} ô đã sửa)`;
+            button.addEventListener('click', () => openDossierErrorFile(file));
+            box.appendChild(button);
+        });
+    }
+    if (result.state === 'failed') {
+        const confirmButton = document.createElement('button');
+        confirmButton.type = 'button';
+        confirmButton.className = 'btn btn-sm btn-outline-danger d-block mt-1';
+        confirmButton.textContent = 'Đã xem, xác nhận';
+        confirmButton.addEventListener('click', () => acknowledgeDossierEntryQc(item, confirmButton));
+        box.appendChild(confirmButton);
+    }
+    li.appendChild(box);
+}
+
+function openDossierErrorFile(file) {
+    const index = uploadedFilesQueue.findIndex(entry =>
+        (file.submission_id && Number(entry.submission_id) === Number(file.submission_id))
+        || (file.relative_path && entry.relative_path === file.relative_path));
+    if (index < 0) {
+        alert('Không tìm thấy file này trong danh sách tài liệu được giao. Bấm tải lại danh sách rồi thử lại.');
+        return;
+    }
+    if (typeof selectFileFromQueue === 'function') selectFileFromQueue(index);
+}
+
+async function acknowledgeDossierEntryQc(item, button) {
+    const projectId = Number(window.activeProjectId);
+    if (!projectId) return;
+    if (!window.confirm(`Xác nhận đã xem kết quả Check nhập không đạt của ${item.label}?`)) return;
+    if (button) button.disabled = true;
+    const response = await apiCall(`/api/projects/${projectId}/workflow/dossiers/entry-qc/acknowledge`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ case_id: Number(item.case_id), folder_key: item.folder_key }),
+    });
+    if (!response) {
+        if (button) button.disabled = false;
+        return;
+    }
+    await loadEmployeeDossiers(projectId);
+    if (typeof showSuccessToast === 'function') showSuccessToast(`Đã xác nhận ${item.label}.`);
 }
 
 async function loadEmployeeDossiers(projectId) {
