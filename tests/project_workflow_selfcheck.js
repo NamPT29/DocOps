@@ -141,7 +141,7 @@ vm.runInContext('this.__testTransition = async (caseId, stageKey, action) => awa
     fetches = [];
     sandbox._mockCode = null;
     await buttons(handRow)[0].listeners.click();
-    await withTimeout(new Promise(resolve => setImmediate(resolve)), 1000, 'click');
+    await withTimeout(new Promise(resolve => setImmediate(resolve)), 'bấm Hoàn tất bước dự án');
     assert.equal(fetches.length, 1);
     assert.equal(fetches[0].url, '/api/stages/handover/transition', 'Gọi API bước cả dự án');
     assert.deepEqual(JSON.parse(fetches[0].options.body), { action: 'complete', reason: null });
