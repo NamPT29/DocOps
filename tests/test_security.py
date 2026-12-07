@@ -42,7 +42,7 @@ class StaticDb:
         self.committed = False
         self.rolled_back = False
 
-    def query(self, model):
+    def query(self, *models):  # XH6b: khóa bộ hồ sơ truy vấn nhiều cột (văn bản -> hộp, đường dẫn)
         return StaticQuery(self.value)
 
     def add(self, value):

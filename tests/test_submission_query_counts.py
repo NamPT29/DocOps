@@ -213,14 +213,16 @@ def test_bulk_submit_select_count_is_bounded():
     ten = _bulk_submit_selects(10)
     assert ten <= one + 2
     # 15 -> 16 (R-API1): thêm đúng một truy vấn cố định lấy bản nháp cùng thư mục hồ sơ.
-    assert ten <= 16
+    # 16 -> 17 (XH6b): thêm đúng một truy vấn cố định tìm bộ hồ sơ của các văn bản (khóa bộ đã chốt Check nhập).
+    assert ten <= 17
 
 
 def test_bulk_delete_select_count_is_bounded():
     one = _bulk_delete_selects(1)
     ten = _bulk_delete_selects(10)
     assert ten <= one + 1
-    assert ten <= 6
+    # 6 -> 7 (XH6b): thêm đúng một truy vấn cố định tìm bộ hồ sơ của các văn bản (khóa bộ đã chốt Check nhập).
+    assert ten <= 7
 
 
 def test_duplicate_candidate_scan_does_not_query_per_candidate():
