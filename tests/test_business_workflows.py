@@ -213,6 +213,68 @@ def test_deleting_user_with_historical_project_reference_returns_conflict(db):
     assert db.get(Project, project_id) is not None
 
 
+@pytest.mark.parametrize("reference", [
+    "assignee", "assigned_by", "ended_by", "qc_created_by", "qc_acknowledged_by",
+])
+def test_deleting_user_referenced_by_dossier_records_returns_conflict(db, reference):
+    """XH1: phân công / kết quả Check nhập theo bộ hồ sơ là lịch sử, chặn xóa tài khoản."""
+    from datetime import datetime
+
+    from server.models import DossierAssignment
+    from server.models_entry_qc import DossierEntryQcResult
+
+    admin = _add_user(db, "admin-dossier", role="admin")
+    target = _add_user(db, "dossier-worker")
+    template = Template(name="Biểu mẫu bộ", filename="dossier-form.xlsx")
+    db.add(template)
+    db.flush()
+    project = Project(
+        name="Dự án bộ hồ sơ",
+        root_folder_name="du-an-bo",
+        template_id=template.id,
+        template_name_snapshot=template.name,
+        template_filename_snapshot=template.filename,
+        case_level=2,
+        report_mode="pdf",
+        created_by_user_id=admin.id,
+    )
+    db.add(project)
+    db.flush()
+    case = ProjectCase(project_id=project.id, case_key="2020/003", display_name="Hộp 3")
+    db.add(case)
+    db.flush()
+    now = datetime(2026, 12, 7, 9, 0)
+    if reference.startswith("qc_"):
+        acknowledged = reference == "qc_acknowledged_by"
+        db.add(DossierEntryQcResult(
+            project_id=project.id, case_id=case.id, folder_key="2020/003/0007", round=1,
+            reports_total=1, reports_assessed=1, error_reports=1, total_fields=10, error_fields=1,
+            rate_percent=10, threshold_percent=5, passed=False,
+            created_by_user_id=admin.id if acknowledged else target.id,
+            acknowledged_at=now if acknowledged else None,
+            acknowledged_by_user_id=target.id if acknowledged else None,
+        ))
+        expected = "kết quả Check nhập liệu theo bộ hồ sơ"
+    else:
+        db.add(DossierAssignment(
+            project_id=project.id, case_id=case.id, folder_key="2020/003/0007", role="input",
+            user_id=target.id if reference == "assignee" else admin.id,
+            assigned_by_user_id=target.id if reference == "assigned_by" else admin.id,
+            ended_at=now if reference == "ended_by" else None,
+            ended_by_user_id=target.id if reference == "ended_by" else None,
+        ))
+        expected = "phân công bộ hồ sơ"
+    db.commit()
+    target_id = target.id
+
+    with pytest.raises(HTTPException) as error:
+        auth.api_delete_user(target_id, current_user=_current_user(admin), db=db)
+
+    assert error.value.status_code == 409
+    assert expected in error.value.detail
+    assert db.get(User, target_id) is not None
+
+
 def test_admin_cannot_delete_own_account(db):
     admin = _add_user(db, "admin", role="admin")
     db.commit()

@@ -102,18 +102,21 @@ Chỉ đọc, không sửa gì, không in mật khẩu. Dòng cuối phải là 
 Hai cách, chọn một:
 
 - **Tự động:** khởi động ở bước 5; cửa sổ host in dòng
-  `Database migration: <cũ> -> 0024_remove_unused_tables` (hoặc revision mới nhất của bản bàn giao).
+  `Database migration: <cũ> -> 0025_dossier_assignments` (hoặc revision mới nhất của bản bàn giao).
 - **Chạy riêng để xem kết quả trước:** `python scripts/migrate_database.py`. In ra
   `Database upgraded: <cũ> -> <mới>`.
 
 Nếu thấy `KHÔNG THỂ MIGRATE DATABASE` thì dừng, không thử lại nhiều lần, chuyển sang bước 7.
 
 Kiểm sau khi nâng: chạy lại `python scripts/preflight.py`, dòng `Migration` phải là `[ĐẠT]`.
-Hoặc trong psql: `select version_num from alembic_version` phải là `0024_remove_unused_tables`;
+Hoặc trong psql: `select version_num from alembic_version` phải là `0025_dossier_assignments`;
 `\dt` phải thấy `case_entry_qc_results` và KHÔNG còn `case_scan_packages`, `case_scan_files`,
 `case_paper_handoffs` (0021 đã xóa); `\d project_policies` không còn cột `export_profile` (0022);
 `select count(*) from project_cases where case_key like '::muc-luc/%'` chỉ còn hộp đã có PDF (0023), thường là 0;
-`\dt` không còn `notifications`, `tasks`, `payroll_periods`, `project_stage_members` (0024).
+`\dt` không còn `notifications`, `tasks`, `payroll_periods`, `project_stage_members` (0024);
+`\dt` có `dossier_assignments`, `dossier_entry_qc_results` (0025, rỗng: không chuyển phân công theo hộp cũ sang)
+và `\d project_assignment_history` có cột `folder_key` (trống ở các dòng cũ). 0025 chỉ thêm bảng/cột, không xóa
+hay sửa dữ liệu; hạ về 0024 thì mất dữ liệu trong hai bảng và cột này.
 
 ## 5. Khởi động
 
@@ -154,6 +157,17 @@ khôi phục cả CSDL lẫn mã.
 6. Ghi lại lỗi gặp phải (ảnh chụp cửa sổ host, thời điểm) gửi người phụ trách kỹ thuật.
 
 ## Đã kiểm trên PostgreSQL thật
+
+07/12/2026, PostgreSQL 16.15 (sandbox), mã lát XH1 (head `0025_dossier_assignments`), dữ liệu giả lập:
+- CSDL trống: `scripts/migrate_database.py` lên `0025`; mọi bảng/cột trong model khớp CSDL (0 khác biệt);
+  có `uq_dossier_assignments_active ... (case_id, folder_key, role) WHERE (ended_at IS NULL)`,
+  `uq_dossier_entry_qc_round`, các ràng buộc CHECK và khóa ngoại `ON DELETE CASCADE` theo hộp/dự án.
+- CSDL đang ở `0024` có dự án, 2 hộp, phân công hộp, lịch sử phân công: `scripts/migrate_database.py` lên `0025`;
+  phân công và lịch sử cũ giữ nguyên (`folder_key` trống), hai bảng mới rỗng. Phân công thứ hai đang hiệu lực
+  cùng bộ/vai trò bị chặn (UniqueViolation), dòng đã kết thúc và vai trò kiểm cùng bộ được nhận; vai trò sai,
+  hạn 0 ngày, trùng vòng, tỉ lệ > 100, xác nhận thiếu người bị chặn; xóa hộp thì phân công theo bộ của hộp mất theo.
+- Hạ về `0024`: hai bảng và cột `folder_key` bị bỏ, phân công/lịch sử cũ giữ nguyên. Nâng lại `head`: thành công,
+  0 khác biệt.
 
 05/12/2026, PostgreSQL 16, mã tại commit `c06037c` (head `0021_remove_scan_stages`), CSDL thử có dữ liệu
 giả lập (không phải dữ liệu khách hàng):

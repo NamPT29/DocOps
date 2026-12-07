@@ -87,6 +87,20 @@ def test_upgrade_to_head_generates_postgres_sql(offline_sql):
     for column in ("sample_rate_percent", "entry_qc_round2_enabled", "bad_paper_factor", "overtime_factor",
                    "sunday_factor"):
         assert f"ALTER TABLE project_policies DROP COLUMN {column}" in sql, column
+    # 0025 (lát XH1): giao việc và Check nhập theo bộ hồ sơ, chỉ thêm bảng/cột.
+    assert "CREATE TABLE dossier_assignments" in sql
+    assert re.search(
+        r"CREATE UNIQUE INDEX uq_dossier_assignments_active ON dossier_assignments "
+        r"\(case_id, folder_key, role\) WHERE ended_at IS NULL",
+        sql,
+    )
+    assert "FOREIGN KEY(case_id) REFERENCES project_cases (id) ON DELETE CASCADE" in sql[
+        sql.index("CREATE TABLE dossier_assignments"):
+    ]
+    assert "CREATE TABLE dossier_entry_qc_results" in sql
+    assert "CONSTRAINT uq_dossier_entry_qc_round UNIQUE (case_id, folder_key, round)" in sql
+    assert "CONSTRAINT ck_dossier_entry_qc_acknowledged CHECK" in sql
+    assert "ALTER TABLE project_assignment_history ADD COLUMN folder_key VARCHAR(1024)" in sql
     # Dialect PostgreSQL thật, không phải SQLite.
     assert "TIMESTAMP WITHOUT TIME ZONE" in sql
     assert f"version_num='{HEAD_REVISION}'" in sql
@@ -102,6 +116,11 @@ def test_upgrade_sql_has_no_sqlite_only_syntax(offline_sql):
 def test_downgrade_from_head_generates_postgres_sql(offline_sql):
     sql = offline_sql("downgrade", f"head:{OFFLINE_BASE}")
 
+    # 0025 xuống bỏ cột lịch sử và hai bảng theo bộ hồ sơ.
+    assert "ALTER TABLE project_assignment_history DROP COLUMN folder_key" in sql
+    assert "DROP INDEX uq_dossier_assignments_active" in sql
+    assert sql.index("DROP TABLE dossier_entry_qc_results") < sql.index("DROP TABLE dossier_assignments")
+    assert sql.index("DROP TABLE dossier_assignments") < sql.index("CREATE TABLE notifications")
     # 0024 xuống tạo lại bảng gốc 0001 và bảng thành viên bước, rỗng.
     assert "CREATE TABLE notifications" in sql and "CREATE TABLE user_capabilities" in sql
     assert "CREATE TABLE project_stage_members" in sql

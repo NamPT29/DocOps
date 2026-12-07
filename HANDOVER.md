@@ -66,7 +66,7 @@ File: kho PDF, thư mục biểu mẫu (TEMPLATE_STORAGE_PATH), thư mục bàn 
 | `server/services/` | 36 service (xem mục 4.4) |
 | `server/repositories/` | Truy vấn; có test chặn `commit`/`rollback` ở đây |
 | `server/utils/template_storage.py` | Đường dẫn biểu mẫu theo `TEMPLATE_STORAGE_PATH` (lát F1) |
-| `migrations/versions/` | Alembic 0001 → 0024 |
+| `migrations/versions/` | Alembic 0001 → 0025 |
 | `migrations/schema_0001.py` | Ảnh chụp lược đồ gốc, **đóng băng** (gate kiểm không đổi) |
 | `frontend/` | `admin.html` (Admin), `index.html` (nhân viên), `login.html`, `js/` 21 module, `vendor/` |
 | `scripts/gate.py` | Cổng kiểm tra bắt buộc |
@@ -281,19 +281,19 @@ Toàn bộ chức năng mục 2.2. Lát mới nhất: X0 (`6490c57`), X1 (`a7392
 ## 7. DATABASE VÀ API
 
 ### 7.1 Cấu trúc [XN trên `0a8f25f`]
-- **35 bảng**, migration **0001 → 0024**, `HEAD_REVISION = "0024_remove_unused_tables"`.
+- **37 bảng** [XN XH1: đếm trên SQLite ở head], migration **0001 → 0025**, `HEAD_REVISION = "0025_dossier_assignments"`.
 
 | Nhóm | Bảng |
 |---|---|
 | Tài khoản, phiên | `users`, `user_login_sessions`, `user_lock_events`, `api_rate_limit_buckets` |
 | Biểu mẫu, từ điển | `templates`, `dictionaries`, `dictionary_items` |
 | Dự án | `projects`, `project_policies`, `project_members`, `project_stages` |
-| Hộp, quy trình | `project_cases`, `case_stage_states`, `case_stage_events`, `case_input_assignments`, `project_assignment_history` |
+| Hộp, quy trình | `project_cases`, `case_stage_states`, `case_stage_events`, `case_input_assignments`, `project_assignment_history`, `dossier_assignments` (XH1, chưa dùng) |
 | Mục lục | `arrangement_imports`, `arrangement_dossiers` |
 | PDF, tải lên | `project_report_units`, `project_document_assets`, `project_upload_sessions`, `project_upload_files`, `project_pdf_deletion_audit` |
 | Tài liệu gắn PDF | `assigned_documents`, `assigned_document_paths`, `assigned_document_folders`, `assigned_document_review_assignments` |
 | Bản nhập, kiểm duyệt | `submissions`, `submission_quality_assessments`, `submission_review_histories`, `submission_review_field_histories`, `submission_review_seen`, `submission_review_assignments`, `submission_view_presence` |
-| Check nhập | `case_entry_qc_results` |
+| Check nhập | `case_entry_qc_results`, `dossier_entry_qc_results` (XH1, chưa dùng) |
 
 ### 7.2 Quan hệ chính [XN]
 - `projects` 1–n `project_cases` (hộp, `case_key` = thư mục, ví dụ `2020/003`).
@@ -310,6 +310,7 @@ Toàn bộ chức năng mục 2.2. Lát mới nhất: X0 (`6490c57`), X1 (`a7392
 | 0022 | Xóa cột `project_policies.export_profile` (khối Đảng) |
 | 0023 | Xóa hộp "Chờ PDF" (`case_key LIKE '::muc-luc/%'`) chưa có đơn vị báo cáo/PDF, cùng dòng gắn theo; bước xuống không làm gì |
 | 0024 | Xóa 12 bảng (chi trả 3, check vòng 2 2, thông báo 2, nhập thư mục máy chủ 2, `project_stage_members`, `tasks`, `user_capabilities`) và 5 cột chính sách; bước xuống tạo lại rỗng |
+| 0025 | XH1: thêm `dossier_assignments` (giao theo bộ hồ sơ, một dòng hiệu lực mỗi (bộ, vai trò)), `dossier_entry_qc_results` (Check nhập theo bộ, có người/thời điểm xác nhận), cột `project_assignment_history.folder_key`; chỉ thêm, không chuyển dữ liệu (D8), chưa đổi hành vi |
 - Lưu ý khi đổi CSDL: migration mới + nâng `HEAD_REVISION`; không import `server.*`; test cả SQLite (`PRAGMA foreign_keys=ON` khi xóa dữ liệu)
   lẫn SQL PostgreSQL ngoại tuyến (`tests/test_migrations_postgres_offline.py`); thêm câu cảnh báo vào runbook nếu xóa dữ liệu.
 - CSDL ở head **thiếu 6 bảng gốc so với `schema_0001`** (đúng thiết kế). `validate_existing_database` chỉ dùng khi adopt CSDL chưa có `alembic_version`.
@@ -420,7 +421,7 @@ Phiên trước còn ghi thêm (chưa kiểm lại trong phiên này): `HANDOVER
 ## DANH SÁCH QUAN TRỌNG NHẤT (đọc nếu chỉ có 1 phút)
 1. Phần mềm chỉ còn **4 bước**: Nhập liệu → Check nhập liệu (một vòng, ngưỡng mặc định 5%) → Chuẩn hóa → Bàn giao; **chỉ khối Nhà nước**.
 2. Làm trên **`main`** (`0a8f25f`), theo **lát** ghi ở `docs/plans/STATUS.md`; commit **trước**, rồi `python scripts/gate.py` phải in **"KẾT QUẢ CỔNG: ĐẠT"**, rồi mới push.
-3. **Schema 0001 đóng băng**; thay đổi CSDL = migration mới (head hiện `0024_remove_unused_tables`), không import `server.*`, test cả SQLite (bật khóa ngoại) và SQL PostgreSQL.
+3. **Schema 0001 đóng băng**; thay đổi CSDL = migration mới (head hiện `0025_dossier_assignments`), không import `server.*`, test cả SQLite (bật khóa ngoại) và SQL PostgreSQL.
 4. Migration 0021/0023/0024 **xóa dữ liệu** và máy chủ tự nâng khi khởi động → **sao lưu CSDL trước** khi cập nhật máy chủ thật.
 5. **Tải PDF trước, nhập mục lục sau** (X1); số hồ sơ đánh liên tục trong năm; hộp = (năm, hộp); mã hồ sơ `{Mã cơ quan}.{Năm}.{Số HS}`.
 6. Tách tầng router → service → repository (repository không commit; router/service không `.query(`); frontend JS thuần theo CSP, nâng `?v=`.

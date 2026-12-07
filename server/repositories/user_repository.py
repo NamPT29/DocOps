@@ -4,6 +4,8 @@ from sqlalchemy.orm import aliased
 from server.models import (
     AssignedDocument,
     AssignedDocumentReviewAssignment,
+    DossierAssignment,
+    DossierEntryQcResult,
     Project,
     ProjectAssignmentHistory,
     ProjectCase,
@@ -176,6 +178,23 @@ class UserRepository(BaseRepository[User]):
                     ProjectAssignmentHistory.from_user_id == user_id,
                     ProjectAssignmentHistory.to_user_id == user_id,
                     ProjectAssignmentHistory.changed_by_user_id == user_id,
+                ),
+            ),
+            (
+                "phân công bộ hồ sơ",
+                DossierAssignment.id,
+                or_(
+                    DossierAssignment.user_id == user_id,
+                    DossierAssignment.assigned_by_user_id == user_id,
+                    DossierAssignment.ended_by_user_id == user_id,
+                ),
+            ),
+            (
+                "kết quả Check nhập liệu theo bộ hồ sơ",
+                DossierEntryQcResult.id,
+                or_(
+                    DossierEntryQcResult.created_by_user_id == user_id,
+                    DossierEntryQcResult.acknowledged_by_user_id == user_id,
                 ),
             ),
             (

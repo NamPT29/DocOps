@@ -11,6 +11,7 @@ from server.database import Base, get_utc_now
 USER_ACCOUNT_REVISION = {"revision": "0006_user_account_type"}
 USER_LOCK_REVISION = {"revision": "0007_user_lock"}
 CASE_INPUT_ASSIGNMENT_REVISION = {"revision": "0010_case_input_assignment"}
+DOSSIER_ASSIGNMENT_REVISION = {"revision": "0025_dossier_assignments"}
 
 
 class User(Base):
@@ -776,6 +777,8 @@ class ProjectAssignmentHistory(Base):
     changed_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     reason = Column(String(255), nullable=True)
     created_at = Column(DateTime, nullable=False, default=get_utc_now, index=True)
+    # Bộ hồ sơ được giao/thu hồi (XH1); trống với dòng cũ ghi theo hộp.
+    folder_key = Column(String(1024), nullable=True, info=DOSSIER_ASSIGNMENT_REVISION)
 
     __table_args__ = (
         CheckConstraint(
@@ -824,6 +827,46 @@ class CaseInputAssignment(Base):
     )
 
 
+class DossierAssignment(Base):
+    """Người nhập / người kiểm đang giữ một bộ hồ sơ (XH1, giao việc theo bộ hồ sơ).
+
+    Bộ hồ sơ = thư mục hồ sơ ngay dưới thư mục hộp, khóa ``folder_key`` (ví dụ ``2020/003/0007``); dự án không có
+    cấp hồ sơ thì cả hộp là một bộ. Mỗi (bộ, vai trò) chỉ một dòng đang hiệu lực (``ended_at`` trống); dòng đã kết
+    thúc giữ lại làm lịch sử. Hạn riêng từng bộ: ``due_at`` tính lúc nhận, lưu kèm ``deadline_days`` đã dùng.
+    """
+
+    __tablename__ = "dossier_assignments"
+
+    id = Column(Integer, primary_key=True)
+    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    case_id = Column(Integer, ForeignKey("project_cases.id", ondelete="CASCADE"), nullable=False, index=True)
+    folder_key = Column(String(1024), nullable=False)
+    role = Column(String(16), nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    assigned_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    assigned_at = Column(DateTime, nullable=False, default=get_utc_now)
+    due_at = Column(DateTime, nullable=True)
+    deadline_days = Column(Integer, nullable=True)
+    ended_at = Column(DateTime, nullable=True)
+    ended_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    end_reason = Column(String(255), nullable=True)
+
+    __table_args__ = (
+        CheckConstraint("role IN ('input', 'reviewer')", name="ck_dossier_assignments_role"),
+        CheckConstraint("deadline_days IS NULL OR deadline_days > 0", name="ck_dossier_assignments_deadline"),
+        Index(
+            "uq_dossier_assignments_active",
+            "case_id",
+            "folder_key",
+            "role",
+            unique=True,
+            sqlite_where=text("ended_at IS NULL"),
+            postgresql_where=text("ended_at IS NULL"),
+        ),
+        {"info": DOSSIER_ASSIGNMENT_REVISION},
+    )
+
+
 class ProjectPdfDeletionAudit(Base):
     """Keeps a minimal audit trail after the managed PDF is hard-deleted."""
 
@@ -848,5 +891,6 @@ from server.models_workflow import (  # noqa: E402,F401
 
 from server.models_entry_qc import (  # noqa: E402,F401
     CaseEntryQcResult,
+    DossierEntryQcResult,
 )
 

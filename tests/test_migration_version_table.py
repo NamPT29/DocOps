@@ -30,8 +30,9 @@ def _revisions():
 
 def test_every_revision_fits_version_column():
     revisions = _revisions()
-    assert len(revisions) >= 24
+    assert len(revisions) >= 25
     assert HEAD_REVISION in revisions.values()
+    assert "0025_dossier_assignments" in revisions.values()
     assert "0023_remove_catalog_placeholder_boxes" in revisions.values()
     too_long = {name: rev for name, rev in revisions.items() if len(rev) > VERSION_NUM_LENGTH}
     assert too_long == {}

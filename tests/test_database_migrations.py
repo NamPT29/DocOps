@@ -1225,3 +1225,157 @@ def test_remove_unused_tables_drops_features_no_longer_in_the_product():
         assert connection.execute(text("PRAGMA foreign_key_check")).fetchall() == []
         command.upgrade(config, "head")
         assert current_database_revision(connection) == HEAD_REVISION
+
+
+def test_dossier_assignments_revision_is_additive():
+    """0025 (lát XH1): thêm bảng giao việc / Check nhập theo bộ hồ sơ; không chuyển dữ liệu (D8); xuống bỏ sạch."""
+    pytest.importorskip("alembic")
+    from alembic import command
+    from sqlalchemy.exc import IntegrityError
+
+    from server.migration_runner import _alembic_config
+
+    source = (ROOT / "migrations" / "versions" / "0025_dossier_assignments.py").read_text(encoding="utf-8")
+    assert "from server" not in source and "import server" not in source
+    new_tables = {"dossier_assignments", "dossier_entry_qc_results"}
+
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    config = _alembic_config(ROOT)
+    with engine.begin() as connection:
+        connection.execute(text("PRAGMA foreign_keys=ON"))
+        config.attributes["connection"] = connection
+        command.upgrade(config, "0024_remove_unused_tables")
+        assert not new_tables & set(inspect(connection).get_table_names())
+        connection.execute(text(
+            "INSERT INTO users (id, username, password, full_name, role, max_concurrent_sessions) "
+            "VALUES (1, 'pm', 'x', 'PM', 'admin', 1), (2, 'u2', 'x', 'U2', 'user', 1), "
+            "(3, 'u3', 'x', 'U3', 'user', 1)"
+        ))
+        connection.execute(text("INSERT INTO templates (id, name, filename) VALUES (1, 't', 't.xlsx')"))
+        connection.execute(text(
+            "INSERT INTO projects (id, name, root_folder_name, template_id, "
+            "template_name_snapshot, template_filename_snapshot, case_level, report_mode, "
+            "status, created_by_user_id, created_at, updated_at) "
+            "VALUES (1, 'P', 'p', 1, 't', 't.xlsx', 2, 'pdf', 'new', 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        ))
+        connection.execute(text(
+            "INSERT INTO project_cases (id, project_id, case_key, display_name, assigned_input_user_id, "
+            "created_at, updated_at) VALUES "
+            "(1, 1, '2020/003', 'Hộp 3', 2, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP), "
+            "(2, 1, '2020/004', 'Hộp 4', NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        ))
+        connection.execute(text(
+            "INSERT INTO case_input_assignments (project_id, case_id, user_id, assigned_at) "
+            "VALUES (1, 1, 2, CURRENT_TIMESTAMP)"
+        ))
+        connection.execute(text(
+            "INSERT INTO project_assignment_history (id, project_id, case_id, assignment_role, to_user_id, "
+            "changed_by_user_id, created_at) VALUES (1, 1, 1, 'input', 2, 1, CURRENT_TIMESTAMP)"
+        ))
+
+        command.upgrade(config, "0025_dossier_assignments")
+        assert current_database_revision(connection) == "0025_dossier_assignments"
+        inspector = inspect(connection)
+        assert new_tables <= set(inspector.get_table_names())
+        # D8: không chuyển dữ liệu — phân công theo hộp cũ giữ nguyên, bảng mới rỗng.
+        for table in new_tables:
+            assert connection.execute(text(f"SELECT COUNT(*) FROM {table}")).scalar() == 0, table
+        assert connection.execute(text(
+            "SELECT case_id, user_id, ended_at FROM case_input_assignments"
+        )).fetchall() == [(1, 2, None)]
+        assert connection.execute(text(
+            "SELECT id, to_user_id, folder_key FROM project_assignment_history"
+        )).fetchall() == [(1, 2, None)]
+        history_column = next(
+            c for c in inspector.get_columns("project_assignment_history") if c["name"] == "folder_key"
+        )
+        assert history_column["nullable"] is True
+        active_index = next(
+            i for i in inspector.get_indexes("dossier_assignments") if i["name"] == "uq_dossier_assignments_active"
+        )
+        assert active_index["column_names"] == ["case_id", "folder_key", "role"]
+        assert active_index["unique"]
+
+        def assign(case_id, folder_key, role, user_id, ended=False, deadline_days="NULL"):
+            connection.execute(text(
+                "INSERT INTO dossier_assignments (project_id, case_id, folder_key, role, user_id, "
+                "assigned_by_user_id, assigned_at, deadline_days, ended_at) VALUES "
+                f"(1, {case_id}, '{folder_key}', '{role}', {user_id}, 1, CURRENT_TIMESTAMP, {deadline_days}, "
+                f"{'CURRENT_TIMESTAMP' if ended else 'NULL'})"
+            ))
+
+        # Mỗi (bộ, vai trò) chỉ một dòng đang hiệu lực.
+        assign(1, "2020/003/0007", "input", 2)
+        with pytest.raises(IntegrityError), connection.begin_nested():
+            assign(1, "2020/003/0007", "input", 3)
+        # Dòng đã kết thúc không chặn; vai trò kiểm, bộ khác, hộp khác là độc lập.
+        assign(1, "2020/003/0007", "input", 3, ended=True)
+        assign(1, "2020/003/0007", "reviewer", 3)
+        assign(1, "2020/003/0008", "input", 3)
+        assign(2, "2020/003/0007", "input", 3)
+        for bad in (
+            lambda: assign(1, "2020/003/0009", "checker", 2),
+            lambda: assign(1, "2020/003/0010", "input", 2, deadline_days=0),
+            lambda: assign(1, "2020/003/0011", "input", 99),
+            lambda: assign(99, "2020/003/0012", "input", 2),
+        ):
+            with pytest.raises(IntegrityError), connection.begin_nested():
+                bad()
+
+        def qc_result(case_id, folder_key, round_no, rate="1.5", ack_at="NULL", ack_by="NULL"):
+            connection.execute(text(
+                "INSERT INTO dossier_entry_qc_results (project_id, case_id, folder_key, round, reports_total, "
+                "reports_assessed, error_reports, total_fields, error_fields, rate_percent, threshold_percent, "
+                "passed, created_by_user_id, acknowledged_at, acknowledged_by_user_id) VALUES "
+                f"(1, {case_id}, '{folder_key}', {round_no}, 2, 2, 1, 20, 1, {rate}, 5, 1, 1, {ack_at}, {ack_by})"
+            ))
+
+        qc_result(1, "2020/003/0007", 1)
+        qc_result(1, "2020/003/0007", 2, ack_at="CURRENT_TIMESTAMP", ack_by=2)
+        qc_result(1, "2020/003/0008", 1)
+        assert connection.execute(text(
+            "SELECT created_at IS NOT NULL FROM dossier_entry_qc_results WHERE round = 2"
+        )).scalar() == 1
+        for bad in (
+            lambda: qc_result(1, "2020/003/0007", 1),
+            lambda: qc_result(1, "2020/003/0009", 0),
+            lambda: qc_result(1, "2020/003/0009", 1, rate="100.5"),
+            lambda: qc_result(1, "2020/003/0009", 1, ack_at="CURRENT_TIMESTAMP"),
+            lambda: qc_result(1, "2020/003/0009", 1, ack_by=2),
+        ):
+            with pytest.raises(IntegrityError), connection.begin_nested():
+                bad()
+        assert connection.execute(text("PRAGMA foreign_key_check")).fetchall() == []
+
+        # Xóa hộp thì phân công và kết quả theo bộ của hộp đó mất theo (CASCADE).
+        connection.execute(text("DELETE FROM project_cases WHERE id = 2"))
+        assert connection.execute(text(
+            "SELECT COUNT(*) FROM dossier_assignments WHERE case_id = 2"
+        )).scalar() == 0
+        assert connection.execute(text("SELECT COUNT(*) FROM dossier_assignments")).scalar() == 4
+        connection.execute(text("DELETE FROM project_assignment_history"))
+        connection.execute(text("DELETE FROM case_input_assignments"))
+        connection.execute(text("DELETE FROM project_cases WHERE id = 1"))
+        for table in new_tables:
+            assert connection.execute(text(f"SELECT COUNT(*) FROM {table}")).scalar() == 0, table
+
+        connection.execute(text(
+            "INSERT INTO project_cases (id, project_id, case_key, display_name, created_at, updated_at) "
+            "VALUES (3, 1, '2020/005', 'Hộp 5', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        ))
+        connection.execute(text(
+            "INSERT INTO project_assignment_history (project_id, case_id, assignment_role, to_user_id, "
+            "changed_by_user_id, created_at, folder_key) VALUES (1, 3, 'input', 2, 1, CURRENT_TIMESTAMP, '2020/005/0001')"
+        ))
+        assign(3, "2020/005/0001", "input", 2)
+
+        command.downgrade(config, "0024_remove_unused_tables")
+        inspector = inspect(connection)
+        assert not new_tables & set(inspector.get_table_names())
+        assert "folder_key" not in {c["name"] for c in inspector.get_columns("project_assignment_history")}
+        assert connection.execute(text(
+            "SELECT case_id, to_user_id FROM project_assignment_history"
+        )).fetchall() == [(3, 2)], "lịch sử cũ giữ nguyên khi xuống"
+        assert connection.execute(text("PRAGMA foreign_key_check")).fetchall() == []
+        command.upgrade(config, "head")
+        assert current_database_revision(connection) == HEAD_REVISION

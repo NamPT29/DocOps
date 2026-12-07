@@ -8,6 +8,7 @@ from server.models import (
     AssignedDocumentPath,
     AssignedDocumentReviewAssignment,
     CaseInputAssignment,
+    DossierAssignment,
     Project,
     ProjectAssignmentHistory,
     ProjectCase,
@@ -22,7 +23,7 @@ from server.models import (
     SubmissionReviewAssignment,
     SubmissionReviewHistory,
 )
-from server.models_entry_qc import CaseEntryQcResult
+from server.models_entry_qc import CaseEntryQcResult, DossierEntryQcResult
 
 
 class ProjectAdminRepository:
@@ -354,6 +355,13 @@ class ProjectAdminRepository:
         
         counts["entry_qc_results"] = self.session.query(CaseEntryQcResult).filter(
             CaseEntryQcResult.project_id == project_id,
+        ).delete(synchronize_session=False)
+        # Giao việc theo bộ hồ sơ (XH1): xóa rõ ràng, không trông vào ON DELETE CASCADE (SQLite chạy không bật khóa ngoại).
+        counts["dossier_entry_qc_results"] = self.session.query(DossierEntryQcResult).filter(
+            DossierEntryQcResult.project_id == project_id,
+        ).delete(synchronize_session=False)
+        counts["dossier_assignments"] = self.session.query(DossierAssignment).filter(
+            DossierAssignment.project_id == project_id,
         ).delete(synchronize_session=False)
 
         counts["cases"] = self.session.query(ProjectCase).filter(

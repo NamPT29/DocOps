@@ -231,3 +231,80 @@ def test_delete_submission_by_another_input_user_is_forbidden(fk_client, fk_db):
 
     assert fk_db.get(Submission, sub_id) is not None
 
+
+
+def test_delete_project_removes_dossier_assignments_and_results(fk_client, fk_db):
+    """XH1: xóa dự án xóa phân công và kết quả Check nhập theo bộ hồ sơ; dự án khác giữ nguyên."""
+    from server.models import DossierAssignment, User, Template
+    from server.models_entry_qc import DossierEntryQcResult
+    admin = User(username="admin", full_name="Admin", role="admin", password="")
+    worker = User(username="worker", full_name="Worker", role="user", password="")
+    t1 = Template(name="T1", filename="t1")
+    fk_db.add_all([admin, worker, t1])
+    fk_db.commit()
+    projects = []
+    for name in ("P1", "P2"):
+        project = Project(name=name, root_folder_name=name, template_id=t1.id, template_name_snapshot="T1",
+                          template_filename_snapshot="t1", case_level=2, report_mode="pdf",
+                          created_by_user_id=admin.id)
+        fk_db.add(project)
+        fk_db.commit()
+        case = ProjectCase(project_id=project.id, case_key="2020/003", display_name="Hộp 3")
+        fk_db.add(case)
+        fk_db.commit()
+        fk_db.add_all([
+            DossierAssignment(project_id=project.id, case_id=case.id, folder_key="2020/003/0007", role="input",
+                              user_id=worker.id, assigned_by_user_id=admin.id),
+            DossierAssignment(project_id=project.id, case_id=case.id, folder_key="2020/003/0007",
+                              role="reviewer", user_id=admin.id, assigned_by_user_id=admin.id),
+            DossierEntryQcResult(project_id=project.id, case_id=case.id, folder_key="2020/003/0007", round=1,
+                                 reports_total=1, reports_assessed=1, error_reports=1, total_fields=10,
+                                 error_fields=1, rate_percent=10, threshold_percent=5, passed=False,
+                                 created_by_user_id=admin.id),
+        ])
+        fk_db.commit()
+        projects.append(project)
+    p1_id, p2_id = projects[0].id, projects[1].id
+    setup_headers(fk_client.app.dependency_overrides, {"id": admin.id, "username": admin.username, "role": admin.role})
+
+    res = fk_client.delete(f"/api/projects/{p1_id}")
+    assert res.status_code == 200, res.text
+    fk_db.expire_all()
+    assert fk_db.query(DossierAssignment).filter_by(project_id=p1_id).count() == 0
+    assert fk_db.query(DossierEntryQcResult).filter_by(project_id=p1_id).count() == 0
+    assert fk_db.query(DossierAssignment).filter_by(project_id=p2_id).count() == 2
+    assert fk_db.query(DossierEntryQcResult).filter_by(project_id=p2_id).count() == 1
+    assert fk_db.get(Project, p1_id) is None
+
+
+def test_delete_project_graph_counts_dossier_rows(fk_db):
+    """Repository tự xóa bảng theo bộ hồ sơ (không trông vào CASCADE) và trả số dòng đã xóa."""
+    from server.models import DossierAssignment, User, Template
+    from server.models_entry_qc import DossierEntryQcResult
+    admin = User(username="admin", full_name="Admin", role="admin", password="")
+    t1 = Template(name="T1", filename="t1")
+    fk_db.add_all([admin, t1])
+    fk_db.commit()
+    project = Project(name="P1", root_folder_name="P1", template_id=t1.id, template_name_snapshot="T1",
+                      template_filename_snapshot="t1", case_level=2, report_mode="pdf", created_by_user_id=admin.id)
+    fk_db.add(project)
+    fk_db.commit()
+    case = ProjectCase(project_id=project.id, case_key="2020/003", display_name="Hộp 3")
+    fk_db.add(case)
+    fk_db.commit()
+    fk_db.add_all([
+        DossierAssignment(project_id=project.id, case_id=case.id, folder_key=f"2020/003/000{i}", role="input",
+                          user_id=admin.id)
+        for i in (1, 2, 3)
+    ] + [
+        DossierEntryQcResult(project_id=project.id, case_id=case.id, folder_key="2020/003/0001", round=r,
+                             reports_total=1, reports_assessed=1, error_reports=0, total_fields=1, error_fields=0,
+                             rate_percent=0, threshold_percent=5, passed=True, created_by_user_id=admin.id)
+        for r in (1, 2)
+    ])
+    fk_db.commit()
+
+    repository = ProjectAdminRepository(fk_db)
+    counts = repository.delete_project_graph(project, repository.project_delete_manifest(project.id))
+    assert counts["dossier_assignments"] == 3
+    assert counts["dossier_entry_qc_results"] == 2
