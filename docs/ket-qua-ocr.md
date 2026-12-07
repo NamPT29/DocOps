@@ -95,3 +95,28 @@ Chọn cấu hình trên bộ giả lập seed 1 (số ký hiệu đúng trên 3
 | Đúng cả 5 trường | 13/30 | 23/30 | 16/30 | 25/30 |
 
 Thời gian tăng khoảng 0,08 s mỗi văn bản (p50 0,51 s → 0,59 s). Lưu ý: bộ giả lập do script vẽ theo bố cục thể thức chuẩn, nên vùng cắt cột trái cần kiểm lại trên bản scan thật (lề, khổ giấy, văn bản khối Đảng có bố cục khác).
+
+### Văn bản kiểu cũ và lớp chữ kém (lát OCR5, pipeline docops-vie-header-v3)
+
+Tài liệu lưu trữ thật phần lớn là văn bản trước 2000: đánh máy, giấy ố, thể thức cũ. Bộ giả lập kiểu cũ tạo bằng:
+
+```
+python scripts/make_ocr_samples.py --out <thư mục ngoài repo> --kieu cu --seed 1
+python scripts/ocr_eval.py --pdf-dir <thư mục>/pdf --answers <thư mục>/dap_an.csv --out <thư mục kết quả> --from-image
+```
+
+(cần font đơn cách có tiếng Việt: cour.ttf trên Windows, FreeMono/LiberationMono/DejaVuSansMono trên Linux, hoặc chỉ định --typewriter-font). Mỗi bộ 30 văn bản, đọc từ ảnh; seed 1 dùng để chỉnh bộ tách trường, seed 2 chỉ dùng để kiểm chéo.
+
+| Trường (số văn bản đúng/30) | cũ seed 1: trước | sau | cũ seed 2: trước | sau | mới seed 1: trước | sau | mới seed 2: trước | sau |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Tên loại | 18 | 29 | 20 | 30 | 30 | 30 | 30 | 30 |
+| Số, ký hiệu | 6 | 30 | 10 | 30 | 30 | 30 | 30 | 29 |
+| Ngày ban hành | 29 | 30 | 28 | 28 | 30 | 30 | 29 | 29 |
+| Cơ quan ban hành | 1 | 26 | 0 | 26 | 28 | 28 | 30 | 30 |
+| Trích yếu | 12 | 27 | 3 | 24 | 24 | 25 | 25 | 27 |
+| Đúng cả 5 trường | 0 | 23 | 0 | 19 | 23 | 24 | 25 | 26 |
+
+Đã sửa: cột trái đọc như một khối chữ (chế độ tự động hay bỏ mất dòng "Số:" khi giấy ố); nhận quốc hiệu "CỘNG HOÀ", "số:" chữ thường đầu dòng, chữ "tháng" bị đọc sai, tiêu đề "QUYẾT ĐỊNH CỦA BỘ TRƯỞNG"; trích yếu bỏ phần "Địa danh, ngày ... năm ..." bị ghép vào, dừng ở dòng mở đầu nội dung, nối năm đứng riêng dòng; tên cơ quan bỏ ký tự nhiễu và dòng rác. PDF có lớp chữ (do máy scan tự OCR) mà lớp chữ chỉ cho dưới 3 trường thì máy chủ đọc thêm ảnh và giữ kết quả nhiều trường hơn.
+
+Còn sai: Tesseract đọc sai chữ ("BỘ THỦ NGHIỆM", "ỦIYẾT ĐỊNH"), bộ tách trường không đoán thay được. Đây là số đo trên mẫu giả lập do script vẽ; cần đo lại trên bản scan thật có đáp án (để trong samples_local/, không commit). Chữ viết tay và con dấu đè chữ chưa xử lý.
+

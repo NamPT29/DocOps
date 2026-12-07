@@ -279,6 +279,8 @@ def fake_engines(monkeypatch):
             calls["bounded"].append((left, bottom, right, top))
             if not calls["text_layer"]:
                 return ""
+            if calls.get("layer_text") is not None:  # lớp chữ kém do máy scan tự OCR (lát OCR5)
+                return calls["layer_text"]
             return LEFT_TEXT if right < width else HEADER_TEXT
 
     class Bitmap(_Closable):
@@ -315,6 +317,7 @@ def fake_engines(monkeypatch):
     class Engine:
         def __init__(self, **kwargs):
             self.image = None
+            calls.setdefault("psm", []).append(kwargs.get("psm"))
 
         def __enter__(self):
             return self
@@ -326,6 +329,8 @@ def fake_engines(monkeypatch):
             self.image = image
 
         def GetUTF8Text(self):
+            if calls.get("image_text") is not None:
+                return calls["image_text"]
             return HEADER_TEXT if self.image[2] == 0 else LEFT_TEXT
 
         def MeanTextConf(self):
@@ -354,7 +359,7 @@ def test_text_layer_also_reads_the_left_column(fake_engines):
     ]
     assert fake_engines["render"] == [], "có lớp chữ thì không nhận dạng ảnh"
     assert result["method"] == "text_layer"
-    assert result["pipeline"] == "docops-vie-header-v2"
+    assert result["pipeline"] == "docops-vie-header-v3"
     assert result["fields"]["code"] == "706/QĐ-SNV"
     assert (result["fields"]["codeNumber"], result["fields"]["codeNotation"]) == ("706", "/QĐ-SNV")
     assert result["fields"]["organName"] == "SỞ NỘI VỤ"
@@ -373,6 +378,44 @@ def test_image_path_recognizes_the_header_then_the_left_column(fake_engines):
     assert result["method"] == "tesseract"
     assert result["fields"]["code"] == "706/QĐ-SNV"
     assert result["page_confidence"] == 80
+    assert fake_engines["psm"] == [3, 6], "đầu trang PSM tự động, cột trái PSM 6 (một khối, lát OCR5)"
+
+
+def test_weak_text_layer_falls_back_to_the_image(fake_engines):
+    """Lớp chữ có nhưng chỉ cho 1 trường (máy scan OCR kém): đọc thêm ảnh, giữ bên nhiều trường hơn (lát OCR5)."""
+    fake_engines["layer_text"] = "Tinh Mau, ngay 3 thang 4 nam 1990\n~~ ;; ..\n"
+    result = document_ocr_service.recognize_document("a.pdf")
+    assert len(fake_engines["render"]) == 2, "lớp chữ kém thì nhận dạng ảnh"
+    assert result["method"] == "tesseract"
+    assert result["fields"]["code"] == "706/QĐ-SNV"
+    assert result["fields"]["organName"] == "SỞ NỘI VỤ"
+    assert result["raw"] == HEADER_TEXT.strip()
+
+
+def test_weak_text_layer_is_kept_when_the_image_is_not_better(fake_engines):
+    fake_engines["layer_text"] = "Số: 12/UB\nngày 3 tháng 4 năm 1990\n"
+    fake_engines["image_text"] = "~~ ;; ..\n"
+    result = document_ocr_service.recognize_document("a.pdf")
+    assert len(fake_engines["render"]) == 2
+    assert result["method"] == "text_layer"
+    assert (result["fields"]["code"], result["fields"]["issuedDate"]) == ("12/UB", "03/04/1990")
+    assert result["page_confidence"] is None
+
+
+def test_text_layer_with_enough_fields_never_renders(fake_engines):
+    fake_engines["layer_text"] = "SỞ NỘI VỤ\nSố: 12/UB\nngày 3 tháng 4 năm 1990\n"
+    result = document_ocr_service.recognize_document("a.pdf")
+    assert result["fields"]["organName"] == "SỞ NỘI VỤ"
+    assert fake_engines["render"] == [], "đủ 3 trường thì không nhận dạng ảnh"
+    assert result["method"] == "text_layer"
+
+
+def test_weak_text_layer_without_tesseract_keeps_the_layer(fake_engines, monkeypatch):
+    monkeypatch.setitem(sys.modules, "tesserocr", None)  # import tesserocr -> ImportError
+    fake_engines["layer_text"] = "Số: 12/UB\n"
+    result = document_ocr_service.recognize_document("a.pdf")
+    assert fake_engines["render"] == []
+    assert (result["method"], result["fields"]["code"]) == ("text_layer", "12/UB")
 
 
 def test_code_notation_keeps_the_leading_slash():
@@ -382,3 +425,67 @@ def test_code_notation_keeps_the_leading_slash():
     assert split("") == ("", "")
     assert split("125") == ("125", ""), "không có ký hiệu thì để trống, không để mỗi dấu /"
     assert split("125/") == ("125", "")
+
+
+# Văn bản kiểu cũ trước 2000 (máy chữ, giấy ố), chữ lấy từ kết quả Tesseract thật trên mẫu giả lập --kieu cu (lát OCR5).
+OLD_DECISION = (
+    "ỦY BAN NHÂN DÂN TỈNH MẪU _ CỘNG HOÀ XÃ HỘI CHỦ NGHĨA VIỆT NAM\n"
+    "u Độc lập - Tự do - Hạnh phúc\n"
+    "Số: 281 /TC : - T n\n"
+    "Tỉnh Mẫu, ngày 22 thánỢ`5 năm 1999\n"
+    "QUYẾT ĐỊNH CỦA BỘ TRƯỞNG\n"
+    "Về việc thành lập Hội đồng xác định giá trị\n"
+    "- tài liệu\n"
+    "Thực hiện chỉ thị của cấp trên về công tác năm nay,\n"
+)
+
+
+def test_old_style_decision_title_with_issuer_and_plain_header():
+    fields = extract_fields(OLD_DECISION)
+    assert fields == {
+        "typeName": "Quyết định",          # "QUYẾT ĐỊNH CỦA BỘ TRƯỞNG"
+        "code": "281/TC",                  # "Số: 281 /TC" có khoảng trắng trước dấu /
+        "issuedDate": "22/05/1999",        # "thánỢ`5": chữ "tháng" đọc sai
+        "organName": "ỦY BAN NHÂN DÂN TỈNH MẪU",  # quốc hiệu cũ "CỘNG HOÀ", ký tự "_" nhiễu
+        "subject": "Về việc thành lập Hội đồng xác định giá trị tài liệu",  # dừng ở "Thực hiện"
+    }
+
+
+def test_old_style_letter_subject_merged_with_place_and_date():
+    fields = extract_fields(
+        "_ SỞ Y TẾ TỈNH MẪU „“=CỘNG HOÀ XÃ HỘI CHỦ NGHĨA VIỆT NAM\n"
+        "----- Độc lập - Tự do — Hạnh phúc\n"
+        "số: 360 /NV m\n"
+        "Trích yếu: V/v cử cán bộ đi Hà nội, ngày 15 tháng 5 năm 1996\n"
+        "công tác nước ngoài.\n"
+        "KÍNH GỬI: Các đơn vị trực thuộc\n"
+    )
+    assert fields["typeName"] == "Công văn"
+    assert fields["subject"] == "cử cán bộ đi công tác nước ngoài", "bỏ địa danh, ngày; giữ chữ 'đi' đứng trước"
+    assert fields["organName"] == "SỞ Y TẾ TỈNH MẪU"
+    assert fields["code"] == "360/NV", "'số:' chữ thường đầu dòng vẫn là số ký hiệu"
+    assert fields["issuedDate"] == "15/05/1996"
+
+
+def test_old_style_letter_subject_continues_with_a_bare_year_and_skips_noise_organ_line():
+    fields = extract_fields(
+        "BỘ THỬ NGHIỆM CỘNG HOÀ XÃ HỘI CHỦ NGHĨA VIỆT NAM\n"
+        "ÑẲẾẼ Độc lập - Tự do - Hạnh phúc\n"
+        "Số: 61 /VS\n"
+        "V/V báo cáo tình hình thực hiện kế hoạch năm\n"
+        "1999.\n"
+        "KÍNH GỬI: Các đơn vị trực thuộc\n"
+    )
+    assert fields["organName"] == "BỘ THỬ NGHIỆM", "dòng rác 'ÑẲẾẼ' không nối vào tên cơ quan"
+    assert fields["subject"] == "báo cáo tình hình thực hiện kế hoạch năm 1999"
+
+
+def test_lowercase_so_inside_the_body_is_not_a_code():
+    fields = extract_fields("BỘ THỬ NGHIỆM\nCăn cứ Nghị định số 30/2020/NĐ-CP\n")
+    assert fields["code"] == ""
+
+
+def test_noise_word_detection():
+    noise = document_ocr_service._looks_noise
+    assert [noise(word) for word in ("ÑẲẾẼ", "Ÿ", "AEIOU")] == [True, True, True]
+    assert [noise(word) for word in ("HUYỆN", "ĐẢNG", "ỦY", "NGHĨA", "VÀ DU LỊCH")] == [False] * 5

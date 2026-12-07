@@ -31,14 +31,32 @@ ORGAN_START = re.compile(
 )
 # "Số: 125/QĐ-UBND", có thể có ký tự nhiễu đứng trước; ký hiệu có thể nhiều đoạn (12/2020/NĐ-CP).
 # Chữ S viết hoa: "căn cứ Nghị định số 30/2020/NĐ-CP" trong phần nội dung không phải số của văn bản.
-CODE = re.compile(r"(?<!\w)S[ốôoỐÔO]\s*[:.]?\s*(\d+(?:\s*/\s*[\wĐđ-]+)+)")
+# Chữ "số" thường chỉ nhận khi đứng đầu dòng (OCR đọc "Số:" thành "số:", lát OCR5).
+CODE = re.compile(r"(?:(?<!\w)S|^[\W_]*s)[ốôoỐÔO]\s*[:.]?\s*(\d+(?:\s*/\s*[\wĐđ-]+)+)")
 LETTER_SUBJECT = re.compile(r"(?<!\w)V\s*/\s*v\s*[:.]?\s*(.+)", re.I)
 HEADER_LINES = 12
+# "ngày 7 tháng 7 năm 1985"; chữ "tháng" hay bị OCR đọc sai ("thánỢ`7"), chỉ cần bắt đầu bằng "th" (lát OCR5).
+DATE = re.compile(r"ngày\s+(\d{1,2})\s+th\S*?\s*(\d{1,2})\s+năm\s+(\d{4})", re.I)
+# Địa danh, ngày tháng ở cột phải bị OCR ghép vào giữa trích yếu cột trái ("đi Hà nội, ngày 15 tháng 5 năm 1996 công").
+PLACE_DATE = re.compile(r"((?:[^\W\d_]+\s+){0,2}[^\W\d_]+),\s*ngày\s+\S+\s+th\S*\s*\S*\s+năm\s+\S+")
+
+
+def _drop_place_date(match):
+    """Bỏ "Hà nội, ngày ... năm ...", giữ các từ chữ thường đứng trước địa danh (thuộc trích yếu)."""
+    words = match[1].split()
+    kept = []
+    while words and not words[0][0].isupper():
+        kept.append(words.pop(0))
+    return f" {' '.join(kept)} "
+# Câu mở đầu phần nội dung (viết hoa chữ đầu, phân biệt hoa thường): hết trích yếu. Dòng nối của trích yếu
+# bắt đầu bằng chữ thường ("thực hiện kế hoạch năm") nên không bị cắt (lát OCR5).
+BODY_START = re.compile(r"^(Thực hiện|Hiện nay|Theo |Nay |Để |Trong |Ngày \d)")
 
 
 def _left_part(line):
     """Phần bên trái của dòng đầu trang (bỏ quốc hiệu, tiêu ngữ OCR ghép cùng dòng)."""
-    return re.split(r"CỘNG\s+H[ÒO]A|Độc\s+lập", line, flags=re.I)[0].strip(" |-.:;,`'^ˆ¡")
+    # "CỘNG HÒA" hoặc cách bỏ dấu cũ "CỘNG HOÀ" (văn bản trước 2000, lát OCR5).
+    return re.split(r"CỘNG\s+H(?:ÒA|OÀ|OA)|Độc\s+lập", line, flags=re.I)[0].strip(" |-.:;,`'^ˆ¡_„“”\"=—–")
 
 
 def _starts_lower(text):
@@ -59,9 +77,39 @@ def _organ_name(lines, stop):
             continue
         if ORGAN_START.match(left):
             blocks.append([left])
-        elif blocks and left == left.upper() and any(char.isalpha() for char in left) and not CODE.search(left):
+        elif (blocks and left == left.upper() and not CODE.search(left)
+              and any(sum(char.isalpha() for char in word) >= 2 for word in left.split())
+              and not _looks_noise(left)):
             blocks[-1].append(left)
-    return " ".join(blocks[-1]) if blocks else ""
+    return _trim_organ(" ".join(blocks[-1])) if blocks else ""
+
+
+def _looks_noise(text):
+    """Dòng rác OCR ("ÑẲẾẼ"): từ dài mà nhiều dấu chồng / ký tự lạ, không có nguyên âm thường gặp."""
+    words = [word for word in text.split() if any(char.isalpha() for char in word)]
+    if len(words) != 1:
+        return False
+    word = unicodedata.normalize("NFD", words[0].casefold())
+    marks = "".join(char for char in word if unicodedata.combining(char))
+    letters = "".join(char for char in word if char.isalpha() and not unicodedata.combining(char))
+    # Dấu không có trong tiếng Việt (Ñ: dấu ngã trên phụ âm thì xét bên dưới), chữ ngoài bảng chữ cái,
+    # dấu ngã/hỏi... đứng sau phụ âm, không có nguyên âm, hoặc từ dài toàn nguyên âm.
+    if any(mark not in VIET_MARKS for mark in marks) or any(char not in "abcdđeghiklmnopqrstuvxy" for char in letters):
+        return True
+    if re.search(r"[bcdđghklmnpqrstvx]\u0303", word):
+        return True
+    return not re.search(r"[aeiouy]", letters) or (len(letters) >= 3 and not re.search(r"[^aeiouy]", letters))
+
+
+VIET_MARKS = "\u0300\u0301\u0303\u0309\u0323\u0302\u0306\u031b"  # huyền sắc ngã hỏi nặng, mũ, trăng, móc
+
+
+def _trim_organ(name):
+    """Bỏ ký tự nhiễu cuối tên cơ quan ("SỞ Y TẾ TỈNH MẪU _", "... m"): tên cơ quan viết hoa toàn bộ."""
+    words = name.split()
+    while len(words) > 1 and (not any(char.isalpha() for char in words[-1]) or words[-1] != words[-1].upper()):
+        words.pop()
+    return " ".join(words)
 
 
 def _letter_subject(lines, index, first):
@@ -74,7 +122,12 @@ def _letter_subject(lines, index, first):
     for line in lines[index + 1:index + 4]:
         if len(line.strip(" .,:;'`^ˆ¡")) <= 1:
             continue  # ký tự nhiễu đứng riêng một dòng
-        if re.match(r"^(kính gửi|căn cứ)", line, re.I) or not _starts_lower(line):
+        if re.match(r"^(kính gửi|căn cứ)", line, re.I):
+            break
+        if not _starts_lower(line):
+            # Năm hoặc số đứng riêng dòng ("1999.") là phần nối của trích yếu (lát OCR5).
+            if re.fullmatch(r"\d{1,4}[.,]?", line.strip()):
+                parts.append(line.strip())
             break
         words = []
         for word in line.split():
@@ -83,6 +136,23 @@ def _letter_subject(lines, index, first):
             words.append(word)
         parts.append(" ".join(words))
     return " ".join(part for part in parts if part)
+
+
+def _type_title(line):
+    """Tên loại của dòng tiêu đề: "QUYẾT ĐỊNH", hoặc kiểu cũ "QUYẾT ĐỊNH CỦA BỘ TRƯỞNG ..." (lát OCR5)."""
+    key = title_key(line).strip(" .:")
+    for name in TYPES:
+        name_key = title_key(name)
+        if key == name_key or key.startswith(name_key + " cua "):
+            return name
+    return None
+
+
+def _clean_subject(text):
+    """Bỏ dấu câu đứng lẻ do OCR ghép cột ("đi công , tác") và dấu chấm cuối câu."""
+    text = PLACE_DATE.sub(_drop_place_date, text)
+    text = re.sub(r"\s+[,.;:|_]+(?=\s)", "", f" {text} ")
+    return " ".join(text.split()).strip(" .,:;-|")
 
 
 def extract_fields(text):
@@ -96,42 +166,42 @@ def extract_fields(text):
             result["code"] = re.sub(r"\s+", "", code[1])
             code_line = index
             break
-    day = re.search(r"ngày\s+(\d{1,2})\s+tháng\s+(\d{1,2})\s+năm\s+(\d{4})", "\n".join(header), re.I)
+    day = DATE.search("\n".join(header))
     if day:
         try:
             result["issuedDate"] = date(int(day[3]), int(day[2]), int(day[1])).strftime("%d/%m/%Y")
         except ValueError:
             pass
     # Tên cơ quan nằm trên dòng số ký hiệu; mất dòng số (OCR đọc sai) thì dừng ở tên loại văn bản.
-    title_line = next((index for index, line in enumerate(header)
-                       if any(title_key(_left_part(line)) == title_key(name) for name in TYPES)), None)
+    title_line = next((index for index, line in enumerate(header) if _type_title(_left_part(line))), None)
     stops = [index for index in (code_line, title_line) if index is not None]
     result["organName"] = _organ_name(header, min(stops) if stops else 10)
     for i, line in enumerate(lines):
-        for name in TYPES:
-            if title_key(line) == title_key(name):
-                result["typeName"] = name
-                subject = []
-                for candidate in lines[i + 1:i + 6]:
-                    if re.match(
-                        r"^(ủy ban|uỷ ban|chính phủ|bộ |sở |căn cứ|xét |theo đề nghị|"
-                        r"quyết nghị|quyết định|điều\s+\d+|kính gửi)\b", candidate, re.I
-                    ) or candidate.isupper() or re.fullmatch(r"[-_–— ]+", candidate):
-                        break
-                    subject.append(candidate)
-                result["subject"] = " ".join(subject).strip(" .,:;-|")
-                return result
+        name = _type_title(line)
+        if not name:
+            continue
+        result["typeName"] = name
+        subject = []
+        for candidate in lines[i + 1:i + 6]:
+            if re.match(
+                r"^(ủy ban|uỷ ban|chính phủ|bộ |sở |căn cứ|xét |theo đề nghị|"
+                r"quyết nghị|quyết định|điều\s+\d+|kính gửi)\b", candidate, re.I
+            ) or BODY_START.match(candidate.lstrip(" _-|.,:;'`")) or candidate.isupper() or re.fullmatch(r"[-_–— ]+", candidate):
+                break
+            subject.append(candidate.lstrip(" _-|.,:;'`") if subject else candidate)  # "- tài liệu": nhiễu đầu dòng nối
+        result["subject"] = _clean_subject(" ".join(subject))
+        return result
     for index, line in enumerate(header):
         subject = LETTER_SUBJECT.search(line)
         if subject:
-            result.update(typeName="Công văn", subject=_letter_subject(header, index, subject[1]))
+            result.update(typeName="Công văn", subject=_clean_subject(_letter_subject(header, index, subject[1])))
             break
     return result
 
 
 
 PDF_LOCK = Lock()
-PIPELINE_VERSION = "docops-vie-header-v2"
+PIPELINE_VERSION = "docops-vie-header-v3"
 HEADER_HEIGHT = 0.42  # phần đầu trang 1 được đọc
 # Cột trái của thể thức văn bản (tên cơ quan, "Số: ...", "V/v ..."): đọc riêng một lần nữa để
 # dòng số ký hiệu không bị ghép với địa danh, ngày tháng ở cột phải. Đo trên 30 văn bản giả lập:
@@ -139,6 +209,9 @@ HEADER_HEIGHT = 0.42  # phần đầu trang 1 được đọc
 # cao 22–34% trang đều cho 29/30).
 LEFT_WIDTH = 0.46
 LEFT_HEIGHT = 0.28
+LEFT_PSM = 6  # tesserocr.PSM.SINGLE_BLOCK
+# Lớp chữ PDF cho ít hơn số trường này thì đọc thêm ảnh (lớp chữ do máy scan tự OCR thường kém).
+TEXT_LAYER_MIN_FIELDS = 3
 
 
 @lru_cache(maxsize=1)
@@ -201,7 +274,39 @@ def _tesseract(engine, image, word_scores):
     return text, confidence
 
 
+def _ocr_page(page, scale, header_crop, left_crop, word_scores):
+    """Đọc ảnh trang 1 bằng Tesseract: cả đầu trang (PSM tự động) và riêng cột trái."""
+    import tesserocr
+
+    with tesserocr.PyTessBaseAPI(path=model_directory().name, lang="vie", psm=tesserocr.PSM.AUTO) as engine:
+        with closing(page.render(scale=scale, crop=header_crop)) as bitmap:
+            raw, confidence = _tesseract(engine, bitmap.to_pil(), word_scores)
+    # Cột trái đọc như MỘT khối chữ (PSM 6): chế độ tự động hay bỏ mất dòng "Số: 05 /TCCB" khi giấy
+    # ố, có gạch ngang "-----" ngay trên (lát OCR5, đo trên mẫu giả lập kiểu cũ).
+    with tesserocr.PyTessBaseAPI(path=model_directory().name, lang="vie", psm=LEFT_PSM) as engine:
+        with closing(page.render(scale=scale, crop=left_crop)) as bitmap:
+            left_raw, _left_confidence = _tesseract(engine, bitmap.to_pil(), word_scores)
+    return raw, left_raw, confidence
+
+
+def filled_count(values):
+    return sum(1 for field in FIELDS if values.get(field))
+
+
+def tesseract_available():
+    try:
+        import tesserocr  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
 def recognize_document(path, *, from_image=False):
+    """Đọc 5 trường từ trang 1.
+
+    Có lớp chữ PDF thì dùng trước; lớp chữ rỗng, hoặc chỉ cho ít hơn TEXT_LAYER_MIN_FIELDS trường
+    (lớp chữ do máy scan OCR kém, lát OCR5), thì đọc ảnh bằng Tesseract và giữ kết quả nhiều trường hơn.
+    """
     import pypdfium2 as pdfium
 
     start = time.perf_counter()
@@ -216,20 +321,19 @@ def recognize_document(path, *, from_image=False):
                 left_raw = layer.get_text_bounded(0, left_bottom, width * LEFT_WIDTH, height).strip()
             method = "text_layer"
             confidence = None
-            if from_image or not raw:
-                import tesserocr
-
-                method = "tesseract"
+            values = merge_left_column(extract_fields(raw), left_raw) if raw else {}
+            weak_layer = bool(raw) and filled_count(values) < TEXT_LAYER_MIN_FIELDS and tesseract_available()
+            if from_image or not raw or weak_layer:
                 scale = min(200 / 72, 3200 / max(width, height))
-                with tesserocr.PyTessBaseAPI(
-                    path=model_directory().name, lang="vie", psm=tesserocr.PSM.AUTO
-                ) as engine:
-                    with closing(page.render(scale=scale, crop=(0, bottom, 0, 0))) as bitmap:
-                        raw, confidence = _tesseract(engine, bitmap.to_pil(), word_scores)
-                    left_crop = (0, left_bottom, width * (1 - LEFT_WIDTH), 0)
-                    with closing(page.render(scale=scale, crop=left_crop)) as bitmap:
-                        left_raw, _left_confidence = _tesseract(engine, bitmap.to_pil(), word_scores)
-    values = merge_left_column(extract_fields(raw), left_raw)
+                left_crop = (0, left_bottom, width * (1 - LEFT_WIDTH), 0)
+                image_raw, image_left, image_confidence = _ocr_page(
+                    page, scale, (0, bottom, 0, 0), left_crop, word_scores)
+                image_values = merge_left_column(extract_fields(image_raw), image_left)
+                if not weak_layer or filled_count(image_values) > filled_count(values):
+                    method = "tesseract"
+                    raw, values, confidence = image_raw, image_values, image_confidence
+                else:
+                    word_scores = {}
     number, notation = split_code(values["code"])
     values.update(codeNumber=number, codeNotation=notation)
     field_confidence = {}

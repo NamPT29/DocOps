@@ -164,3 +164,42 @@ def test_synthetic_page_renders_when_pillow_is_installed():
     doc = samples.make_document(random.Random(1), 2)
     image = samples.render(doc, fonts)
     assert image.size == samples.PAGE
+
+
+def test_old_style_documents_are_fake_reproducible_and_pre_2000():
+    """--kieu cu (lát OCR5): văn bản kiểu cũ đánh máy, đáp án dùng cùng chuẩn với ocr_eval."""
+    def batch(seed):
+        rng = random.Random(seed)  # như main(): một bộ sinh số cho cả bộ
+        return [samples.make_old_document(rng, index) for index in range(1, 30)]
+
+    first = batch(3)
+    assert first == batch(3), "cùng seed thì cùng bộ"
+    assert first != batch(4)
+    organs = {organ for organ, _departments in samples.OLD_ORGANS}
+    types = set()
+    for doc in first:
+        answer = doc["answer"]
+        types.add(answer["typeName"])
+        assert doc["file"].startswith("vbcu_") and doc["variant"] in samples.OLD_VARIANTS
+        assert answer["organName"] in organs
+        assert 1985 <= int(answer["issuedDate"][-4:]) <= 1999
+        assert ev.normalize("issuedDate", answer["issuedDate"]) == answer["issuedDate"]
+        number, department = answer["code"].split("/")
+        assert number == doc["number_text"] and department
+        if answer["typeName"] == "Quyết định":
+            assert answer["subject"] in samples.OLD_DECISION_SUBJECTS and not doc["subject_inline"]
+    assert types == {"Công văn", "Quyết định"}
+    assert samples.main(["--kieu", "cu", "--out", str(ev.REPO / "gia_lap")]) == 2, "không tạo trong repo"
+
+
+def test_old_style_page_renders_when_pillow_and_a_typewriter_font_exist():
+    pytest.importorskip("PIL")
+    try:
+        font = samples.find_typewriter_font()
+    except FileNotFoundError:
+        pytest.skip("không có font đơn cách tiếng Việt")
+    for index in range(1, 4):  # đủ ba kiểu giấy: sạch, ố vàng, mờ
+        doc = samples.make_old_document(random.Random(1), index)
+        image = samples.render_old(doc, font)
+        assert image.size == samples.PAGE
+        assert image.convert("L").getextrema()[0] < 120, "có chữ đậm trên nền"
