@@ -187,52 +187,42 @@ def test_e_legacy_document_coordination_api_is_gone(client, setup_data):
 
 
 def test_f_my_work_entry_qc(client, db_session, setup_data):
+    # XH5: việc Check nhập là các bộ hồ sơ người kiểm tra đang giữ mà chưa chốt (không theo hộp nữa).
+    from server.models import DossierAssignment, ProjectDocumentAsset, ProjectReportUnit
+    from server.models_entry_qc import DossierEntryQcResult
+    from server.utils.dossier_utils import dossier_folder_key
+
     staff = setup_data["staff"]
     pA = setup_data["pA"]
     caseA = setup_data["caseA"]
-    
-    # Staff is reviewer in pA
     db_session.add(ProjectMember(project_id=pA.id, user_id=staff.id, member_role="reviewer", is_active=True))
+    report = ProjectReportUnit(project_id=pA.id, case_id=caseA.id, report_key="r", display_name="R")
+    db_session.add(report)
+    db_session.flush()
+    db_session.add(ProjectDocumentAsset(
+        project_id=pA.id, case_id=caseA.id, report_unit_id=report.id, relative_path="boxA/a.pdf",
+        normalized_relative_path="boxa/a.pdf", original_filename="a.pdf", storage_filename="s-a",
+        content_sha256="0" * 64, byte_size=1, status="active"))
+    folder_key = dossier_folder_key("boxA/a.pdf", caseA.case_key)
+    db_session.add(DossierAssignment(project_id=pA.id, case_id=caseA.id, folder_key=folder_key, role="reviewer",
+                                     user_id=staff.id, assigned_by_user_id=1))
     db_session.commit()
-    
-    # Mock workflow repository progress so data_entry is DONE
-    from unittest import mock
-    with mock.patch("server.repositories.workflow_repository.WorkflowRepository.entry_progress_by_case") as mock_progress:
-        mock_progress.return_value = {
-            caseA.id: {
-                "report_total": 1,
-                "reports_entered": 1,
-                "submissions_total": 1,
-                "submissions_under_review": 1,
-                "submissions_completed": 0
-            }
-        }
-        
-        # Gọi /api/projects/1/workflow/my-work
-        resp = get_as(client, staff, f"/api/projects/{pA.id}/workflow/my-work")
-        assert resp.status_code == 200
-        
-        data = resp.json()["data"]
-        entry_qc_item = next((c for c in data if c["stage_key"] == "entry_qc"), None)
-        assert entry_qc_item is not None
-        assert entry_qc_item["gate_code"] == "entry_qc_not_finalized"
-        
-        # Chốt Check nhập đạt -> hết việc entry_qc (Check nhập chỉ còn một vòng, TG18).
-        from server.models import CaseEntryQcResult
-        db_session.add(CaseEntryQcResult(project_id=pA.id, case_id=caseA.id, round=1, passed=True, threshold_percent=20.0, resolution='approved'))
-        db_session.commit()
 
-        resp = get_as(client, staff, f"/api/projects/{pA.id}/workflow/my-work")
-        data = resp.json()["data"]
-        entry_qc_item = next((c for c in data if c["stage_key"] == "entry_qc"), None)
-        assert entry_qc_item is None
-        
-        # staff_not gọi my-work -> không có mục entry_qc
-        staff_not = setup_data["staff_not"]
-        resp = get_as(client, staff_not, f"/api/projects/{pA.id}/workflow/my-work")
-        data = resp.json()["data"]
-        entry_qc_item = next((c for c in data if c["stage_key"] == "entry_qc"), None)
-        assert entry_qc_item is None
+    resp = get_as(client, staff, f"/api/projects/{pA.id}/workflow/my-work")
+    assert resp.status_code == 200
+    data = resp.json()["data"]
+    assert [(item["stage_key"], item["folder_key"], item["gate_code"]) for item in data] == [
+        ("entry_qc", folder_key, "entry_qc_waiting_review")]
+
+    # Chốt Check nhập (một vòng) -> hết việc.
+    db_session.add(DossierEntryQcResult(project_id=pA.id, case_id=caseA.id, folder_key=folder_key, round=1,
+                                        passed=True, threshold_percent=20.0))
+    db_session.commit()
+    assert get_as(client, staff, f"/api/projects/{pA.id}/workflow/my-work").json()["data"] == []
+
+    # staff_not không giữ bộ nào -> không có việc.
+    staff_not = setup_data["staff_not"]
+    assert get_as(client, staff_not, f"/api/projects/{pA.id}/workflow/my-work").json()["data"] == []
 
 
 def test_g_admin_access(client, db_session, setup_data):

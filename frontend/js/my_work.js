@@ -102,10 +102,10 @@ const STATUS_LABELS = {
     in_progress: "Đang làm",
     rejected: "Bị trả lại",
     done: "Xong",
-    
-    // entry_qc gate codes
-    entry_qc_not_finalized: "Chưa chốt Check nhập",
-    entry_qc_failed: "Check nhập vượt ngưỡng, chờ Admin duyệt",
+
+    // XH5: Check nhập theo bộ hồ sơ
+    entry_qc_waiting_review: "Chưa duyệt xong PDF",
+    entry_qc_ready: "Duyệt xong, chờ chốt Check nhập",
 };
 
 function renderMyWorkTable(items) {
@@ -130,7 +130,8 @@ function renderMyWorkTable(items) {
         
         const tdStatus = document.createElement('td');
         const statusLabel = item.gate_code ? STATUS_LABELS[item.gate_code] : STATUS_LABELS[item.status] || item.status;
-        tdStatus.textContent = statusLabel || item.status;
+        const progress = item.documents_total ? ` (đã duyệt ${Number(item.documents_approved || 0)}/${Number(item.documents_total)} PDF)` : '';
+        tdStatus.textContent = `${statusLabel || item.status || ''}${progress}`;
         tr.appendChild(tdStatus);
         
         const tdAction = document.createElement('td');
@@ -142,18 +143,17 @@ function renderMyWorkTable(items) {
 }
 
 function renderActionButtons(td, item) {
-    const { stage_key, case_id, display_name } = item;
-    const cid = case_id;
+    const { stage_key, case_id, folder_key, display_name } = item;
     // Chỉ Check nhập có nút ở tab này (Chỉnh lý, Scan, Check scan đã bỏ).
     if (stage_key === 'entry_qc') {
-        // Check nhập vòng 1/2 dùng chung hộp thoại với trang Admin (js/project_entry_qc.js).
+        // XH5: Check nhập theo bộ hồ sơ, dùng chung hộp thoại với trang Admin (js/project_entry_qc.js).
         const btnQc = document.createElement('button');
         btnQc.className = 'btn btn-sm btn-outline-primary me-2 mb-1';
         btnQc.textContent = 'Check nhập';
         btnQc.addEventListener('click', () => {
             projectWorkflowProjectId = document.getElementById('myWorkProjectSelect').value;
             if (typeof openEntryQc === 'function') {
-                openEntryQc(cid, display_name);
+                openEntryQc(case_id, folder_key, display_name);
             }
         });
         td.appendChild(btnQc);

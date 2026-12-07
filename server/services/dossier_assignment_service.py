@@ -110,16 +110,22 @@ def list_project_dossiers(db, *, project_id) -> dict:
     project = repository.get_project(project_id)
     if not project:
         raise HTTPException(status_code=404, detail="Không tìm thấy dự án")
+    from server.repositories.entry_qc_repository import EntryQcRepository  # tránh vòng import
+    from server.services.entry_qc_service import result_dict
+
     dossiers = project_dossiers(repository.active_assets(project_id))
     rows = repository.active_for_project(project_id)
     users = repository.users_by_ids(row.user_id for row in rows)
     by_key = {(row.case_id, row.folder_key, row.role): row for row in rows}
+    qc_results = EntryQcRepository(db).dossier_results(project_id)
     items = []
     for (case_id, folder_key), dossier in dossiers.items():
         item = {key: value for key, value in dossier.items() if key not in ("document_ids", "all_document_ids")}
         for role in ROLES:
             row = by_key.get((case_id, folder_key, role))
             item[role] = _assignment_dict(row, users.get(row.user_id)) if row else None
+        # XH5: kết quả Check nhập của bộ (None = chưa chốt).
+        item["entry_qc"] = result_dict(qc_results.get((case_id, folder_key)))
         items.append(item)
     eligible = {
         role: [_user_dict(user) for user in repository.active_members(project_id, role) if _eligible(user, role)]

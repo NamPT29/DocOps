@@ -123,7 +123,7 @@ function setup() {
         alert: message => calls.alert.push(message),
         confirm: () => answers.confirm,
         prompt: () => answers.prompt,
-        openEntryQc: (caseId, name) => calls.openEntryQc.push([caseId, name, context.projectWorkflowProjectId]),
+        openEntryQc: (caseId, folderKey, name) => calls.openEntryQc.push([caseId, folderKey, name, context.projectWorkflowProjectId]),
     };
     vm.createContext(context);
     vm.runInContext(source, context);
@@ -149,11 +149,15 @@ const PROJECTS = [{ project_id: 7, name: 'Dự án A', stages: ['normalization']
 // Lát T1: quy trình còn 4 bước; tab này chỉ có nút Check nhập, bước khác (vd. Chuẩn hóa) chỉ hiện tên.
 const ITEMS = [
     { case_id: 1, case_key: '0001', display_name: 'Hộp 1', stage_key: 'normalization', status: 'pending' },
-    { case_id: 8, case_key: '0008', display_name: 'Hộp 8', stage_key: 'entry_qc', status: 'in_progress',
-      gate_code: 'entry_qc_not_finalized' },
+    // XH5: việc Check nhập là bộ hồ sơ người kiểm đang giữ (kèm tiến độ duyệt PDF).
+    { case_id: 8, case_key: '2020/008', folder_key: '2020/008/0003', display_name: '2020 / Hộp 8 / Hồ sơ 0003',
+      stage_key: 'entry_qc', gate_code: 'entry_qc_ready', documents_approved: 2, documents_total: 2 },
+    { case_id: 8, case_key: '2020/008', folder_key: '2020/008/0004', display_name: '2020 / Hộp 8 / Hồ sơ 0004',
+      stage_key: 'entry_qc', gate_code: 'entry_qc_waiting_review', documents_approved: 1, documents_total: 3 },
 ];
 const EXPECTED_BUTTONS = [
     [],
+    ['Check nhập'],
     ['Check nhập'],
 ];
 
@@ -186,7 +190,12 @@ async function runTests() {
         const table = rows(page.nodes.tbody);
         assert.deepEqual(table.map(row => row.buttons.map(node => node.textContent)), EXPECTED_BUTTONS);
         assert.deepEqual(table[0].cells.slice(0, 3), ['Hộp 1', 'Chuẩn hóa', 'Chờ']);
-        assert.deepEqual(table[1].cells.slice(0, 3), ['Hộp 8', 'Check nhập', 'Chưa chốt Check nhập']);
+        assert.deepEqual(table[1].cells.slice(0, 3),
+                         ['2020 / Hộp 8 / Hồ sơ 0003', 'Check nhập', 'Duyệt xong, chờ chốt Check nhập (đã duyệt 2/2 PDF)']);
+        assert.deepEqual(table[2].cells.slice(0, 3),
+                         ['2020 / Hộp 8 / Hồ sơ 0004', 'Check nhập', 'Chưa duyệt xong PDF (đã duyệt 1/3 PDF)']);
+        assert.doesNotMatch(source, /chờ Admin duyệt/, 'Bỏ Admin duyệt kèm lý do (D4)');
+        assert.match(html, /<th>Bộ hồ sơ<\/th>/, 'Cột đầu là Bộ hồ sơ');
         assert.doesNotMatch(source, /arrangement|scan_qc|"Scan"/, 'my_work.js không còn nhãn 3 bước đã bỏ');
     }
     // Người chỉ làm quy trình: hiện lại thanh tab, ẩn thông báo "chưa phân công", mở luôn tab này;
@@ -217,8 +226,9 @@ async function runTests() {
     {
         const page = await loaded();
         page.run('projectWorkflowProjectId = null');
-        button(rows(page.nodes.tbody)[1], 'Check nhập').listeners.click();
-        assert.deepEqual(page.calls.openEntryQc.map(([id, name, pid]) => [id, name, Number(pid)]), [[8, 'Hộp 8', 7]]);
+        button(rows(page.nodes.tbody)[2], 'Check nhập').listeners.click();
+        assert.deepEqual(page.calls.openEntryQc.map(([id, folderKey, name, pid]) => [id, folderKey, name, Number(pid)]),
+                         [[8, '2020/008/0004', '2020 / Hộp 8 / Hồ sơ 0004', 7]]);
         // project_entry_qc.js gọi refreshProjectWorkflow() sau khi chốt: phải tải lại bảng.
         const before = page.requests.length;
         await page.run('refreshProjectWorkflow()');

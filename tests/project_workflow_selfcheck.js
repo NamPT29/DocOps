@@ -76,12 +76,12 @@ vm.runInContext('this.__testTransition = async (caseId, stageKey, action) => awa
         assert.deepEqual(alerts, ['Lỗi: Mock message'], code);
     }
 
-    // 2. Check nhập chưa chốt -> chỉ chỗ mở hộp thoại Check nhập.
+    // 2. Check nhập chưa chốt -> chỉ chỗ mở hộp thoại Check nhập (XH5: theo bộ hồ sơ, tab Hồ sơ chờ giao).
     fetches = []; alerts = []; prompts = [];
     sandbox._mockCode = 'entry_qc_not_finalized';
     await sandbox.__testTransition(1, 'normalization', 'complete');
     assert.equal(alerts.length, 1);
-    assert.match(alerts[0], /^Mock message Mở nút "Check nhập"/);
+    assert.match(alerts[0], /^Mock message Mở tab "Hồ sơ chờ giao", nút "Check nhập" ở từng bộ hồ sơ/);
 
     // 3. Mở lại: hỏi lý do (bỏ trống thì không gửi), có lý do thì gửi kèm và tải lại bảng.
     fetches = []; alerts = []; prompts = [];

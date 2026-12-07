@@ -1,0 +1,358 @@
+"""XH5: Check nhập liệu theo bộ hồ sơ (Q8, D2, D3).
+
+Người dùng chọn 07/12/2026: chốt được khi mọi PDF văn bản (không tính bìa) của bộ đã duyệt; cổng Chuẩn hóa của hộp
+đổi ngay sang "mọi bộ của hộp đã qua Check nhập"; bỏ "Admin duyệt kèm lý do" (D4). Người chốt: người kiểm tra đang giữ
+bộ hoặc Admin; không ai chốt bộ có bản nhập của chính mình (BR-04).
+"""
+
+import json
+from datetime import datetime
+from decimal import Decimal
+
+import pytest
+from fastapi import HTTPException
+from pydantic import ValidationError
+
+from server.main import app
+from server.models import (
+    DossierAssignment,
+    Project,
+    ProjectCase,
+    ProjectDocumentAsset,
+    ProjectMember,
+    ProjectPolicy,
+    ProjectReportUnit,
+    ProjectStage,
+    Submission,
+    SubmissionQualityAssessment,
+    Template,
+    User,
+)
+from server.models_entry_qc import CaseEntryQcResult, DossierEntryQcResult
+from server.routers.projects import api_list_project_dossiers
+from server.routers.workflow import (
+    DossierEntryQcRequest,
+    api_finalize_dossier_entry_qc,
+    api_get_dossier_entry_qc,
+    api_workflow_my_work,
+)
+from server.services import entry_qc_service, workflow_service
+from server.services.dossier_assignment_service import list_action_needed_dossiers
+from server.services.project_workspace_service import sync_project_assets_to_documents
+
+D07, D08, BOX4 = "2020/003/0007", "2020/003/0008", "2020/004"
+
+
+def _user(db, username, role="user"):
+    user = User(username=username, password="hash", role=role, full_name=f"Tên {username}")
+    db.add(user)
+    db.flush()
+    return user
+
+
+def _actor(user):
+    return {"id": user.id, "username": user.username, "full_name": user.full_name, "role": user.role,
+            "session_id": "s"}
+
+
+def _add_pdf(db, project, case_row, relative_path):
+    report = ProjectReportUnit(project_id=project.id, case_id=case_row.id, report_key=relative_path.casefold(),
+                               display_name=relative_path.rsplit("/", 1)[-1])
+    db.add(report)
+    db.flush()
+    asset = ProjectDocumentAsset(
+        project_id=project.id, case_id=case_row.id, report_unit_id=report.id,
+        relative_path=relative_path, normalized_relative_path=relative_path.casefold(),
+        original_filename=relative_path.rsplit("/", 1)[-1], storage_filename=f"s-{relative_path.replace('/', '-')}",
+        content_sha256=f"{abs(hash(relative_path)):064d}"[:64], byte_size=10, status="active",
+    )
+    db.add(asset)
+    db.flush()
+    return asset
+
+
+@pytest.fixture()
+def w(db):
+    admin = _user(db, "admin-xh5", role="admin")
+    nhap, kiem, kiem2 = _user(db, "nhap-xh5"), _user(db, "kiem-xh5"), _user(db, "kiem2-xh5")
+    template = Template(name="Mẫu XH5", filename="xh5.xlsx")
+    db.add(template)
+    db.flush()
+    project = Project(
+        name="Dự án XH5", root_folder_name="xh5", template_id=template.id,
+        template_name_snapshot=template.name, template_filename_snapshot=template.filename,
+        case_level=2, report_mode="pdf", created_by_user_id=admin.id,
+        form_schema_json_snapshot=json.dumps([]), template_config_json_snapshot=json.dumps({}),
+    )
+    db.add(project)
+    db.flush()
+    db.add(ProjectPolicy(project_id=project.id, error_threshold_percent=Decimal("5")))
+    for position, key in enumerate(("data_entry", "entry_qc", "normalization", "handover")):
+        db.add(ProjectStage(project_id=project.id, stage_key=key, position=position, is_enabled=True))
+    db.add_all([
+        ProjectMember(project_id=project.id, user_id=nhap.id, member_role="input"),
+        ProjectMember(project_id=project.id, user_id=kiem.id, member_role="reviewer"),
+        ProjectMember(project_id=project.id, user_id=kiem2.id, member_role="reviewer"),
+    ])
+    box3 = ProjectCase(project_id=project.id, case_key="2020/003", display_name="2020 / Hộp 3")
+    box4 = ProjectCase(project_id=project.id, case_key="2020/004", display_name="2020 / Hộp 4")
+    db.add_all([box3, box4])
+    db.flush()
+    assets = {
+        "a": _add_pdf(db, project, box3, "2020/003/0007/a.pdf"),
+        "b": _add_pdf(db, project, box3, "2020/003/0007/b.pdf"),
+        "bia": _add_pdf(db, project, box3, "2020/003/0007/bia.pdf"),
+        "c": _add_pdf(db, project, box3, "2020/003/0008/c.pdf"),
+        "d": _add_pdf(db, project, box4, "2020/004/d.pdf"),
+    }
+    for case_row, folder_key in ((box3, D07), (box3, D08), (box4, BOX4)):
+        db.add(DossierAssignment(project_id=project.id, case_id=case_row.id, folder_key=folder_key, role="reviewer",
+                                 user_id=kiem.id, assigned_by_user_id=admin.id))
+    sync_project_assets_to_documents(db, project_id=project.id)
+    db.commit()
+    return {"admin": admin, "nhap": nhap, "kiem": kiem, "kiem2": kiem2, "project": project,
+            "box3": box3, "box4": box4, "assets": assets}
+
+
+def _submit(db, w, name, *, total, errors, status="completed", by=None, error_report=False):
+    by = by or w["nhap"]
+    submission = Submission(assigned_document_id=w["assets"][name].assigned_document_id,
+                            created_by_user_id=by.id, status=status, data_json="{}")
+    db.add(submission)
+    db.flush()
+    db.add(SubmissionQualityAssessment(submission_id=submission.id, input_user_id=by.id, visible_field_count=total,
+                                       changed_field_count=errors, is_error_report=error_report,
+                                       baseline_data_json="{}"))
+    db.commit()
+    return submission
+
+
+def _get(db, w, folder_key, user, box="box3"):
+    return api_get_dossier_entry_qc(w["project"].id, w[box].id, folder_key, current_user=_actor(user), db=db)["data"]
+
+
+def _finalize(db, w, folder_key, user, box="box3"):
+    request = DossierEntryQcRequest(case_id=w[box].id, folder_key=folder_key)
+    return api_finalize_dossier_entry_qc(w["project"].id, request, current_user=_actor(user), db=db)["data"]
+
+
+def _error(call):
+    with pytest.raises(HTTPException) as caught:
+        call()
+    return caught.value
+
+
+def _code(call):
+    error = _error(call)
+    return error.status_code, (error.detail.get("code") if isinstance(error.detail, dict) else error.detail)
+
+
+def test_rate_and_pass_are_computed_per_dossier(db, w):
+    # Bộ 07: a 3/50, b 1/50 (bìa không tính) -> 4/100 = 4% < 5% đạt. Bộ 08 cùng hộp: 9/100 -> không đạt.
+    _submit(db, w, "a", total=50, errors=3, error_report=True)
+    _submit(db, w, "b", total=50, errors=1)
+    _submit(db, w, "c", total=100, errors=9)
+    live = _get(db, w, D07, w["kiem"])["live"]
+    assert (live["error_fields"], live["total_fields"], live["rate_percent"]) == (4, 100, 4.0)
+    assert (live["reports_assessed"], live["reports_total"], live["error_reports"]) == (2, 2, 1)
+    assert live["would_pass"] is True
+    assert _get(db, w, D08, w["kiem"])["live"]["rate_percent"] == 9.0
+
+    data = _finalize(db, w, D07, w["kiem"])
+    assert (data["passed"], data["rate_percent"], data["threshold_percent"], data["state"]) == (True, 4.0, 5.0, "passed")
+    assert data["created_by_name"] == "Tên kiem-xh5"
+    failed = _finalize(db, w, D08, w["kiem"])
+    assert (failed["passed"], failed["state"]) == (False, "failed")
+
+    rows = {row.folder_key: row for row in db.query(DossierEntryQcResult).all()}
+    assert set(rows) == {D07, D08}
+    assert rows[D07].round == 1 and rows[D07].case_id == w["box3"].id and rows[D07].project_id == w["project"].id
+    assert (rows[D07].error_fields, rows[D07].total_fields, rows[D07].reports_total) == (4, 100, 2)
+    assert rows[D07].created_by_user_id == w["kiem"].id
+    assert db.query(CaseEntryQcResult).count() == 0, "không ghi kết quả theo hộp nữa"
+
+
+def test_threshold_boundary_and_saved_threshold(db, w):
+    _submit(db, w, "c", total=100, errors=5)
+    _submit(db, w, "d", total=10000, errors=499)
+    assert _finalize(db, w, D08, w["kiem"])["passed"] is False, "5% với ngưỡng 5%: không đạt (phải dưới ngưỡng)"
+    assert _finalize(db, w, BOX4, w["kiem"], box="box4")["passed"] is True, "4,99% đạt"
+    policy = db.query(ProjectPolicy).filter_by(project_id=w["project"].id).one()
+    policy.error_threshold_percent = Decimal("50")
+    db.commit()
+    data = _get(db, w, D08, w["kiem"])
+    assert data["result"]["threshold_percent"] == 5.0, "kết quả giữ ngưỡng đã dùng lúc chốt"
+    assert data["live"]["threshold_percent"] == 50.0
+
+
+def test_finalize_requires_every_text_pdf_approved(db, w):
+    sub_a = _submit(db, w, "a", total=10, errors=0)
+    sub_b = _submit(db, w, "b", total=10, errors=0, status="pending_review")
+    data = _get(db, w, D07, w["kiem"])
+    assert (data["documents_approved"], data["documents_total"], data["review_done"]) == (1, 2, False)
+    assert data["can_finalize"] is False and data["blocked_code"] == "entry_qc_not_done"
+    assert "1/2" in data["blocked_reason"]
+    assert _code(lambda: _finalize(db, w, D07, w["kiem"])) == (409, "entry_qc_not_done")
+    # Bản mới nhất là bản quyết định: bản cũ đã duyệt, bản mới bị trả lại -> chưa xong.
+    sub_b.status = "completed"
+    db.add(Submission(assigned_document_id=sub_a.assigned_document_id, created_by_user_id=w["nhap"].id,
+                      status="rejected", data_json="{}"))
+    db.commit()
+    assert _code(lambda: _finalize(db, w, D07, w["kiem"])) == (409, "entry_qc_not_done")
+    db.query(Submission).filter_by(status="rejected").delete()
+    db.commit()
+    # Bìa không nhập vẫn chốt được.
+    data = _get(db, w, D07, w["kiem"])
+    assert (data["documents_approved"], data["documents_total"], data["can_finalize"]) == (2, 2, True)
+    assert _finalize(db, w, D07, w["kiem"])["state"] == "passed"
+    assert _code(lambda: _finalize(db, w, D07, w["kiem"])) == (409, "already_finalized")
+    assert db.query(DossierEntryQcResult).count() == 1
+
+
+def test_finalize_without_fields_is_refused(db, w):
+    db.add(Submission(assigned_document_id=w["assets"]["c"].assigned_document_id,
+                      created_by_user_id=w["nhap"].id, status="completed", data_json="{}"))
+    db.commit()
+    assert _get(db, w, D08, w["kiem"])["live"] is None
+    assert _code(lambda: _finalize(db, w, D08, w["kiem"])) == (409, "no_fields")
+
+
+def test_only_the_holding_reviewer_or_admin_may_check(db, w):
+    _submit(db, w, "c", total=10, errors=0)
+    # Người kiểm khác của dự án (không giữ bộ), người nhập: 403.
+    for user in (w["kiem2"], w["nhap"]):
+        assert _error(lambda: _get(db, w, D08, user)).status_code == 403
+        assert _error(lambda: _finalize(db, w, D08, user)).status_code == 403
+    assert db.query(DossierEntryQcResult).count() == 0
+    # Bộ không có / hộp của dự án khác: 404.
+    assert _error(lambda: _get(db, w, "2020/003/0099", w["admin"])).status_code == 404
+    other = Project(name="Khác", root_folder_name="khac", template_id=w["project"].template_id,
+                    template_name_snapshot="T", template_filename_snapshot="t", case_level=2, report_mode="pdf",
+                    created_by_user_id=w["admin"].id)
+    db.add(other)
+    db.commit()
+    error = _error(lambda: api_get_dossier_entry_qc(other.id, w["box3"].id, D08,
+                                                    current_user=_actor(w["admin"]), db=db))
+    assert error.status_code == 404
+    # Admin chốt được dù không giữ bộ.
+    assert _finalize(db, w, D08, w["admin"])["created_by_name"] == "Tên admin-xh5"
+
+
+def test_self_review_is_blocked_even_for_admin(db, w):
+    _submit(db, w, "c", total=10, errors=0, by=w["kiem"])
+    data = _get(db, w, D08, w["kiem"])
+    assert (data["can_finalize"], data["blocked_code"]) == (False, "self_review")
+    assert _code(lambda: _finalize(db, w, D08, w["kiem"])) == (409, "self_review")
+    _submit(db, w, "d", total=10, errors=0, by=w["admin"])
+    assert _code(lambda: _finalize(db, w, BOX4, w["admin"], box="box4")) == (409, "self_review")
+    assert db.query(DossierEntryQcResult).count() == 0
+
+
+def test_finalize_is_refused_on_handover_locked_project(db, w):
+    _submit(db, w, "c", total=10, errors=0)
+    w["project"].handover_locked_at = datetime(2026, 12, 1)
+    db.commit()
+    assert _error(lambda: _finalize(db, w, D08, w["kiem"])).status_code == 423
+    assert db.query(DossierEntryQcResult).count() == 0
+
+
+def test_request_model_rejects_empty_folder_key():
+    with pytest.raises(ValidationError):
+        DossierEntryQcRequest(case_id=1, folder_key="")
+
+
+def _gate(db, w, box="box3"):
+    return entry_qc_service.check_entry_qc_gate(db, w["project"].id, w[box].id)
+
+
+def _result(w, folder_key, *, passed, acknowledged=False, box="box3"):
+    return DossierEntryQcResult(
+        project_id=w["project"].id, case_id=w[box].id, folder_key=folder_key, round=1, reports_total=1,
+        reports_assessed=1, error_reports=0, total_fields=100, error_fields=1 if passed else 9,
+        rate_percent=Decimal("1" if passed else "9"), threshold_percent=Decimal("5"), passed=passed,
+        created_by_user_id=w["kiem"].id,
+        acknowledged_at=datetime(2026, 12, 7) if acknowledged else None,
+        acknowledged_by_user_id=w["nhap"].id if acknowledged else None,
+    )
+
+
+def test_box_gate_needs_every_dossier_cleared(db, w):
+    gate = _gate(db, w)
+    assert gate["code"] == "entry_qc_not_finalized" and "2/2" in gate["message"]
+    # Kết quả theo hộp cũ không tính cho bộ hồ sơ (D8).
+    db.add(CaseEntryQcResult(project_id=w["project"].id, case_id=w["box3"].id, round=1, passed=True,
+                             threshold_percent=Decimal("5")))
+    db.add(_result(w, D07, passed=True))
+    db.commit()
+    gate = _gate(db, w)
+    assert gate["blocked"] and gate["code"] == "entry_qc_not_finalized"
+    assert "1/2" in gate["message"] and "Hồ sơ 0008" in gate["message"]
+    db.add(_result(w, D08, passed=False))
+    db.commit()
+    gate = _gate(db, w)
+    assert gate["code"] == "entry_qc_failed" and "9.0%" in gate["message"] and "5.0%" in gate["message"]
+    assert "xác nhận" in gate["message"]
+    row = db.query(DossierEntryQcResult).filter_by(folder_key=D08).one()
+    row.acknowledged_at, row.acknowledged_by_user_id = datetime(2026, 12, 7), w["nhap"].id
+    db.commit()
+    assert _gate(db, w) == {"blocked": False, "code": None, "message": None}
+    # Hộp 4 riêng: chưa chốt.
+    assert _gate(db, w, "box4")["code"] == "entry_qc_not_finalized"
+
+
+def test_normalization_transition_uses_dossier_gate(db, w):
+    actor = _actor(w["admin"])
+    _submit(db, w, "d", total=10, errors=0)  # nhập, duyệt xong hộp 4: chỉ còn cổng Check nhập chặn
+    error = _error(lambda: workflow_service.transition_case_stage(
+        db, project_id=w["project"].id, case_id=w["box4"].id, stage_key="normalization", action="start", actor=actor))
+    assert error.status_code == 409 and error.detail["code"] == "entry_qc_not_finalized"
+    db.add(_result(w, BOX4, passed=True, box="box4"))
+    db.commit()
+    result = workflow_service.transition_case_stage(
+        db, project_id=w["project"].id, case_id=w["box4"].id, stage_key="normalization", action="start", actor=actor)
+    assert result["statuses"]["normalization"] == "in_progress"
+
+
+def test_resolve_route_is_gone():
+    # app.routes không liệt kê route của router con (FastAPI bọc lại), nên đọc bảng đường dẫn OpenAPI.
+    paths = app.openapi()["paths"]
+    assert not [path for path in paths if "entry-qc/resolve" in path or "entry-qc/round1" in path
+                or path.startswith("/api/projects/{project_id}/workflow/cases/{case_id}/entry-qc")]
+    assert not hasattr(entry_qc_service, "resolve_round1")
+    assert "/api/projects/{project_id}/workflow/dossiers/entry-qc" in paths
+    assert "/api/projects/{project_id}/workflow/dossiers/entry-qc/finalize" in paths
+
+
+def test_my_work_lists_held_unfinalized_dossiers(db, w):
+    _submit(db, w, "a", total=10, errors=0)
+    _submit(db, w, "b", total=10, errors=0)
+    _submit(db, w, "c", total=10, errors=0, status="pending_review")
+    items = api_workflow_my_work(w["project"].id, current_user=_actor(w["kiem"]), db=db)["data"]
+    assert [(item["folder_key"], item["gate_code"], item["documents_approved"], item["documents_total"])
+            for item in items] == [
+        (D07, "entry_qc_ready", 2, 2), (D08, "entry_qc_waiting_review", 0, 1), (BOX4, "entry_qc_waiting_review", 0, 1)]
+    assert items[0]["display_name"] == "2020 / Hộp 3 / Hồ sơ 0007" and items[0]["stage_key"] == "entry_qc"
+    _finalize(db, w, D07, w["kiem"])
+    items = api_workflow_my_work(w["project"].id, current_user=_actor(w["kiem"]), db=db)["data"]
+    assert [item["folder_key"] for item in items] == [D08, BOX4], "bộ đã chốt không còn là việc"
+    # Người kiểm khác của dự án không giữ bộ nào: không có việc.
+    assert api_workflow_my_work(w["project"].id, current_user=_actor(w["kiem2"]), db=db)["data"] == []
+    # Dự án không bật bước Check nhập: không có việc.
+    db.query(ProjectStage).filter_by(project_id=w["project"].id, stage_key="entry_qc").one().is_enabled = False
+    db.commit()
+    assert api_workflow_my_work(w["project"].id, current_user=_actor(w["kiem"]), db=db)["data"] == []
+
+
+def test_admin_dossier_list_and_action_needed_show_result(db, w):
+    _submit(db, w, "c", total=100, errors=9)
+    _finalize(db, w, D08, w["kiem"])
+    dossiers = {item["folder_key"]: item for item in
+                api_list_project_dossiers(w["project"].id, current_user=_actor(w["admin"]), db=db)["data"]["dossiers"]}
+    assert dossiers[D07]["entry_qc"] is None
+    assert (dossiers[D08]["entry_qc"]["state"], dossiers[D08]["entry_qc"]["rate_percent"]) == ("failed", 9.0)
+    # Người kiểm quá hạn: bộ đã chốt (D2 "kiểm xong") không còn trong Hồ sơ cần xử lý.
+    for row in db.query(DossierAssignment).filter_by(role="reviewer").all():
+        row.due_at = datetime(2020, 1, 1)
+    db.commit()
+    overdue = {item["folder_key"] for item in list_action_needed_dossiers(db, project_id=w["project"].id)}
+    assert overdue == {D07, BOX4}

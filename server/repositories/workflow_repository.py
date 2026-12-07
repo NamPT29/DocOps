@@ -57,19 +57,6 @@ class WorkflowRepository:
         )
         return [row[0] for row in rows]
 
-    def user_has_legacy_role(self, project_id, user_id, member_role):
-        return (
-            self.session.query(ProjectMember.user_id)
-            .filter(
-                ProjectMember.project_id == project_id,
-                ProjectMember.user_id == user_id,
-                ProjectMember.member_role == member_role,
-                ProjectMember.is_active.is_(True),
-            )
-            .first()
-            is not None
-        )
-
     # -- cases / states ------------------------------------------------------------
     def get_case(self, project_id, case_id):
         return (

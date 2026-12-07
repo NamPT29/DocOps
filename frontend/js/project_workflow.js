@@ -178,14 +178,6 @@ function renderWorkflowCases(data) {
                 button.addEventListener('click', () => workflowTransition(item.case_id, key, action, stage.label, item.display_name));
                 td.appendChild(button);
             });
-            if (key === 'entry_qc' && typeof openEntryQc === 'function') {
-                const entryQcBtn = document.createElement('button');
-                entryQcBtn.type = 'button';
-                entryQcBtn.className = 'btn btn-sm btn-outline-info ms-1 py-0';
-                entryQcBtn.textContent = 'Check nhập';
-                entryQcBtn.addEventListener('click', () => openEntryQc(item.case_id, item.display_name));
-                td.appendChild(entryQcBtn);
-            }
             row.appendChild(td);
         });
         body.appendChild(row);
@@ -243,7 +235,7 @@ function renderWorkflowDossiers(data) {
     if (!dossiers.length) {
         const tr = document.createElement('tr');
         const td = document.createElement('td');
-        td.colSpan = 4;
+        td.colSpan = 5;
         td.className = 'text-center text-muted';
         td.textContent = 'Chưa có bộ hồ sơ nào.';
         tr.appendChild(td);
@@ -267,8 +259,40 @@ function renderWorkflowDossiers(data) {
         ['input', 'reviewer'].forEach(role => {
             tr.appendChild(renderDossierRoleCell(dossier, role, eligible[role] || [], locked));
         });
+        tr.appendChild(renderDossierEntryQcCell(dossier));
         body.appendChild(tr);
     });
+}
+
+// XH5: kết quả Check nhập của bộ hồ sơ và nút mở hộp thoại Check nhập (js/project_entry_qc.js).
+const DOSSIER_ENTRY_QC_LABELS = {
+    passed: ['Đạt', 'text-success'],
+    failed: ['Không đạt, chờ người nhập xác nhận', 'text-danger'],
+    acknowledged: ['Không đạt, người nhập đã xác nhận', 'text-warning'],
+};
+
+function renderDossierEntryQcCell(dossier) {
+    const td = document.createElement('td');
+    const result = dossier.entry_qc;
+    const state = document.createElement('div');
+    if (result) {
+        const [label, tone] = DOSSIER_ENTRY_QC_LABELS[result.state] || [result.passed ? 'Đạt' : 'Không đạt', 'text-muted'];
+        state.className = `small fw-bold ${tone}`;
+        state.textContent = `${label} (${result.rate_percent}% / ngưỡng ${result.threshold_percent}%)`;
+    } else {
+        state.className = 'small text-muted';
+        state.textContent = 'Chưa chốt';
+    }
+    td.appendChild(state);
+    if (typeof openEntryQc === 'function') {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn btn-sm btn-outline-info mt-1';
+        button.textContent = 'Check nhập';
+        button.addEventListener('click', () => openEntryQc(dossier.case_id, dossier.folder_key, dossier.label));
+        td.appendChild(button);
+    }
+    return td;
 }
 
 function renderDossierRoleCell(dossier, role, users, locked) {
@@ -423,7 +447,7 @@ async function workflowTransition(caseId, stageKey, action, stageLabel, caseName
     // Check nhập chưa chốt/không đạt chặn bước sau: chỉ chỗ mở hộp thoại Check nhập.
     if (res.status === 409 && data.detail) {
         if (data.detail.code === 'entry_qc_not_finalized' || data.detail.code === 'entry_qc_failed') {
-            alert(data.detail.message + ' Mở nút "Check nhập" ở cột Check nhập liệu để chốt hoặc duyệt.');
+            alert(data.detail.message + ' Mở tab "Hồ sơ chờ giao", nút "Check nhập" ở từng bộ hồ sơ để chốt kết quả.');
             return;
         }
     }

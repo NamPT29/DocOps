@@ -10,7 +10,7 @@ from server.models import (
 from server.repositories.workflow_repository import WorkflowRepository
 from server.services import account_policy_service as account_policy
 from server.services import workflow_engine as engine
-from server.services.entry_qc_service import check_entry_qc_gate
+from server.services.entry_qc_service import check_entry_qc_gate, list_reviewer_dossiers
 
 _CLIENT_ERROR_CODES = {"unknown_stage", "unknown_action", "reason_required"}
 
@@ -417,31 +417,13 @@ def transition_case_stage(db, *, project_id, case_id, stage_key, action, actor, 
 
 
 def list_my_work(db, *, project_id, user):
-    """Hộp người kiểm tra cần xử lý ở Check nhập (đã nhập xong, cổng Check nhập đang chặn).
+    """Bộ hồ sơ người kiểm tra đang giữ mà chưa chốt Check nhập (XH5: Check nhập theo bộ hồ sơ).
 
-    Từ T8 chỉ còn mục entry_qc: Chuẩn hóa, Bàn giao chỉ Admin làm ở admin.html.
+    Chỉ còn mục entry_qc: Chuẩn hóa, Bàn giao chỉ Admin làm ở admin.html.
     """
     repository = WorkflowRepository(db)
     _project_or_404(repository, project_id)
     enabled = engine.ordered_enabled(_enabled_keys(repository, project_id))
-    is_reviewer = "entry_qc" in enabled and repository.user_has_legacy_role(project_id, user["id"], "reviewer")
-    if not is_reviewer:
+    if "entry_qc" not in enabled:
         return []
-    cases = repository.list_cases(project_id)
-    matrix = _status_matrix(repository, project_id, enabled, cases)
-    items = []
-    for case in cases:
-        row = matrix[case.id]
-        statuses = {key: value["status"] for key, value in row.items()}
-        if statuses.get("data_entry") == engine.DONE:
-            gate = check_entry_qc_gate(db, project_id, case.id)
-            if gate.get("blocked"):
-                items.append({
-                    "case_id": case.id,
-                    "case_key": case.case_key,
-                    "display_name": case.display_name,
-                    "stage_key": "entry_qc",
-                    "status": statuses.get("entry_qc", "pending"),
-                    "gate_code": gate.get("code"),
-                })
-    return items
+    return list_reviewer_dossiers(db, project_id=project_id, user_id=user["id"])

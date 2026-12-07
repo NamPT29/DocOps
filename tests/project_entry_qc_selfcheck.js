@@ -21,7 +21,7 @@ const workflowIndex = scripts.findIndex(src => /^js\/project_workflow\.js\?v=[\d
 assert.ok(entryIndex > workflowIndex && workflowIndex >= 0, 'project_entry_qc.js loads after project_workflow.js');
 assert.ok(scripts.some(src => /^js\/project_workflow\.js\?v=[\d.]+$/.test(src)), 'project_workflow.js version check');
 
-assert.match(workflowSource, /typeof openEntryQc === 'function'/, 'Check nhập button is rendered for entry_qc column');
+assert.match(workflowSource, /typeof openEntryQc === 'function'/, 'Check nhập button is rendered in the dossier tab');
 // Check nhập vòng 2 đã bỏ (TG18): giao diện không còn lấy mẫu, check chéo, chốt/duyệt vòng 2.
 assert.doesNotMatch(workflowSource, /entry_qc_round2/, 'Không còn mã chặn vòng 2');
 assert.doesNotMatch(source, /round2|Vòng 2|vòng 2|openRound2Item/i, 'Không còn giao diện vòng 2');
@@ -113,6 +113,7 @@ const sandbox = {
     console,
     Promise,
     Date,
+    encodeURIComponent,
     projectWorkflowProjectId: 1,
     document: {
         body,
@@ -152,194 +153,125 @@ const sandbox = {
 };
 vm.runInNewContext(formatter + '\n' + errorFormatter + '\n' + source, sandbox);
 
-async function runTest() {
-    // (a) status done, chưa chốt -> có 'Chốt kết quả'
-    routes = {
-        'GET /api/projects/1/workflow/cases/2/entry-qc': () => ({
-            status: 'ok', data: { gate: { blocked: false }, entry_qc_status: 'done', live: null, rounds: [] }
-        }),
-        'POST /api/projects/1/workflow/cases/2/entry-qc/round1': () => ({ status: 'ok', data: {} })
+const API = '/api/projects/1/workflow/dossiers/entry-qc';
+const GET_0008 = `GET ${API}?case_id=2&folder_key=${encodeURIComponent('2020/003/0008')}`;
+
+function summary(extra) {
+    return {
+        status: 'ok',
+        data: Object.assign({
+            case_id: 2, folder_key: '2020/003/0008', label: 'Hộp 3 / Hồ sơ 0008',
+            documents_total: 2, documents_approved: 2, review_done: true, live: null, result: null,
+            state: 'not_finalized', can_finalize: true, blocked_code: null, blocked_reason: null,
+        }, extra || {}),
     };
-    await sandbox.openEntryQc(2, 'Box 1');
-    let overlay = body.children[body.children.length - 1];
-    let txt = text(overlay);
-    assert.match(txt, /Xong/, 'Has status done');
-    assert.match(txt, /Chốt kết quả/, 'Has button Chốt kết quả');
-    assert.doesNotMatch(txt, /Duyệt kèm lý do/);
-    
-    // click chot, confirm = false -> no POST
+}
+
+async function open(name) {
+    body.replaceChildren();
+    await sandbox.openEntryQc(2, '2020/003/0008', name);
+    const overlay = body.children[body.children.length - 1];
+    return { overlay, txt: text(overlay) };
+}
+
+const buttonOf = (overlay, label) => find(overlay, n => n.tagName === 'BUTTON' && n.textContent === label)[0];
+
+async function runTest() {
+    // XH5: hộp thoại theo bộ hồ sơ; khóa bộ có "/" đi qua tham số truy vấn đã mã hóa.
+    assert.match(workflowSource, /openEntryQc\(dossier\.case_id, dossier\.folder_key, dossier\.label\)/,
+                 'Tab Hồ sơ chờ giao mở Check nhập theo bộ');
+    assert.doesNotMatch(workflowSource, /openEntryQc\(item\.case_id/, 'Bảng hộp không còn nút Check nhập theo hộp');
+    assert.doesNotMatch(source, /Duyệt kèm lý do|\/resolve|entry-qc\/round1|\/cases\//, 'Bỏ duyệt kèm lý do và API theo hộp (D4)');
+
+    // (a) duyệt xong, chưa chốt -> có 'Chốt kết quả'
+    let refreshCount = 0;
+    sandbox.refreshProjectWorkflow = () => { refreshCount++; };
+    routes = {
+        [GET_0008]: () => summary(),
+        [`POST ${API}/finalize`]: () => ({ status: 'ok', data: {} }),
+    };
+    let { overlay, txt } = await open('Hộp 3 / Hồ sơ 0008');
+    assert.equal(requests[requests.length - 1].url, GET_0008.slice(4));
+    assert.match(txt, /Check nhập liệu: Hộp 3 \/ Hồ sơ 0008/);
+    assert.match(txt, /Đã duyệt:\s+2\/2 PDF văn bản \(duyệt xong\)/);
+    assert.match(txt, /Chưa có phiếu nào được kiểm/);
+    const btnChot = buttonOf(overlay, 'Chốt kết quả');
+    assert.ok(btnChot, 'Có nút Chốt kết quả');
+
+    // confirm = false -> không gọi API
     confirmResult = false;
-    let btnChot = find(overlay, n => n.tagName === 'BUTTON' && n.textContent === 'Chốt kết quả')[0];
     requests.length = 0;
     await btnChot.listeners.click();
     assert.equal(requests.length, 0, 'No API call if confirm false');
     assert.deepEqual(toasts, [], 'TB1: không chốt thì không báo thành công');
-    
-    
-    let refreshCount = 0;
-    sandbox.refreshProjectWorkflow = () => { refreshCount++; };
 
-    // click chot, confirm = true -> POST
+    // confirm = true -> POST đúng bộ
     confirmResult = true;
     await btnChot.listeners.click();
     assert.equal(requests[0].method, 'POST');
-    assert.equal(requests[0].url, '/api/projects/1/workflow/cases/2/entry-qc/round1');
+    assert.equal(requests[0].url, `${API}/finalize`);
+    assert.deepEqual(requests[0].body, { case_id: 2, folder_key: '2020/003/0008' });
     assert.equal(refreshCount, 1);
-    assert.deepEqual(toasts, ['Đã chốt kết quả Check nhập liệu hộp Box 1.'], 'TB1: chốt xong báo thành công');
+    assert.deepEqual(toasts, ['Đã chốt kết quả Check nhập liệu Hộp 3 / Hồ sơ 0008.'], 'TB1: chốt xong báo thành công');
 
-    // (b) status in_progress, chưa chốt -> không có nút nào
-    routes = {
-        'GET /api/projects/1/workflow/cases/2/entry-qc': () => ({
-            status: 'ok', data: { gate: { blocked: false }, entry_qc_status: 'in_progress', live: null, rounds: [] }
-        })
-    };
-    body.replaceChildren();
-    await sandbox.openEntryQc(2, 'Box 2');
-    overlay = body.children[body.children.length - 1];
-    txt = text(overlay);
-    assert.doesNotMatch(txt, /Chốt kết quả/);
-    assert.doesNotMatch(txt, /Duyệt kèm lý do/);
-
-    // (c) vòng 1 không đạt, chưa duyệt -> có 'Duyệt kèm lý do' + cảnh báo gate
-    routes = {
-        'GET /api/projects/1/workflow/cases/2/entry-qc': () => ({
-            status: 'ok', data: { 
-                gate: { blocked: true, message: 'Gate is blocked' }, 
-                entry_qc_status: 'done', 
-                live: null, 
-                rounds: [{ round: 1, passed: false, rate_percent: 10, threshold_percent: 5 }] 
-            }
-        }),
-        'POST /api/projects/1/workflow/cases/2/entry-qc/resolve': () => ({ status: 'ok', data: {} })
-    };
-    body.replaceChildren();
-    await sandbox.openEntryQc(2, 'Box 3');
-    overlay = body.children[body.children.length - 1];
-    txt = text(overlay);
-    assert.doesNotMatch(txt, /Chốt kết quả/);
-    assert.match(txt, /Duyệt kèm lý do/);
-    assert.match(txt, /Gate is blocked/);
-    
-    // prompt empty or null -> no POST
-    let btnDuyet = find(overlay, n => n.tagName === 'BUTTON' && n.textContent === 'Duyệt kèm lý do')[0];
-    promptResult = '   ';
-    requests.length = 0;
-    await btnDuyet.listeners.click();
-    assert.equal(requests.length, 0);
-    
-    // prompt > 500 chars -> no POST
-    promptResult = 'a'.repeat(501);
-    alertMessages = [];
-    await btnDuyet.listeners.click();
-    assert.equal(requests.length, 0);
-    assert.ok(alertMessages.some(m => m.includes('tối đa 500')), 'Alert length');
-    
-    // valid prompt -> POST
-    promptResult = '  valid reason  ';
+    // 409 -> hiện lời máy chủ, không báo thành công, không tải lại
+    routes[`POST ${API}/finalize`] = () => ({ _status: 409, _body: { status: 'error', detail: { code: 'self_review', message: 'Lỗi trùng người nhập' } } });
+    ({ overlay } = await open('Hộp 3 / Hồ sơ 0008'));
     refreshCount = 0;
-    await btnDuyet.listeners.click();
-    assert.equal(requests[0].method, 'POST');
-    assert.equal(requests[0].url, '/api/projects/1/workflow/cases/2/entry-qc/resolve');
-    assert.equal(requests[0].body.reason, 'valid reason');
-    assert.equal(refreshCount, 1);
-    assert.deepEqual(toasts.slice(-1), ['Đã duyệt kèm lý do Check nhập liệu hộp Box 3.'], 'TB1: duyệt xong báo thành công');
-    const toastsBefore409 = toasts.length;
-    
-    // 409 error
-    routes['POST /api/projects/1/workflow/cases/2/entry-qc/resolve'] = () => ({ _status: 409, _body: { status: 'error', detail: { code: 'c', message: 'Lỗi 409' } } });
-    promptResult = 'valid';
-    refreshCount = 0;
-    await btnDuyet.listeners.click();
-    txt = text(overlay);
-    assert.match(txt, /Lỗi 409/);
+    await buttonOf(overlay, 'Chốt kết quả').listeners.click();
+    assert.match(text(overlay), /Lỗi trùng người nhập/);
     assert.equal(refreshCount, 0);
-    assert.equal(toasts.length, toastsBefore409, 'TB1: lỗi 409 không báo thành công');
+    assert.equal(toasts.length, 1, 'TB1: lỗi 409 không báo thành công');
 
-    // (d) đã duyệt -> hiện lý do, không nút
-    routes = {
-        'GET /api/projects/1/workflow/cases/2/entry-qc': () => ({
-            status: 'ok', data: { 
-                gate: { blocked: false }, 
-                entry_qc_status: 'done', 
-                live: null, 
-                rounds: [{ round: 1, passed: false, resolution: 'approved', resolution_reason: 'OK la' }] 
-            }
-        })
-    };
-    body.replaceChildren();
-    await sandbox.openEntryQc(2, 'Box 4');
-    overlay = body.children[body.children.length - 1];
-    txt = text(overlay);
+    // (b) chưa duyệt xong -> không có nút, hiện lý do
+    routes = { [GET_0008]: () => summary({ documents_approved: 1, review_done: false, can_finalize: false,
+        blocked_code: 'entry_qc_not_done', blocked_reason: 'Bộ hồ sơ chưa duyệt xong: đã duyệt 1/2 PDF văn bản.' }) };
+    ({ overlay, txt } = await open('Hộp 3 / Hồ sơ 0008'));
     assert.doesNotMatch(txt, /Chốt kết quả/);
-    assert.doesNotMatch(txt, /Duyệt kèm lý do/);
-    assert.match(txt, /Lý do: OK la/);
-    
-    // (e) vòng 1 đạt -> không có 'Duyệt kèm lý do'
-    routes = {
-        'GET /api/projects/1/workflow/cases/2/entry-qc': () => ({
-            status: 'ok', data: { 
-                gate: { blocked: false }, 
-                entry_qc_status: 'done', 
-                live: null, 
-                rounds: [{ round: 1, passed: true }] 
-            }
-        })
-    };
-    body.replaceChildren();
-    await sandbox.openEntryQc(2, 'Box 5');
-    overlay = body.children[body.children.length - 1];
-    txt = text(overlay);
+    assert.match(txt, /Đã duyệt:\s+1\/2 PDF văn bản/);
+    assert.doesNotMatch(txt, /duyệt xong\)/);
+    assert.match(txt, /chưa duyệt xong: đã duyệt 1\/2/);
+
+    // (c) đã chốt không đạt -> kết quả, chờ người nhập xác nhận; không có nút duyệt nào
+    process.env.TZ = 'Asia/Ho_Chi_Minh';
+    routes = { [GET_0008]: () => summary({ can_finalize: false, blocked_code: 'already_finalized', blocked_reason: 'x',
+        state: 'failed', result: { round: 1, state: 'failed', passed: false, rate_percent: 10, threshold_percent: 5,
+            created_at: '2026-10-07T07:29:58', created_by_name: 'Kiểm tra A', acknowledged_at: null } }) };
+    ({ overlay, txt } = await open('Hộp 3 / Hồ sơ 0008'));
+    assert.match(txt, /Kết quả: 10% \/ ngưỡng 5% - Không đạt, chờ người nhập xác nhận đã xem/);
+    assert.match(txt, /Chốt bởi Kiểm tra A lúc 2026-10-07 14:29/);
+    assert.doesNotMatch(txt, /Chốt kết quả|Duyệt kèm lý do|Người nhập xác nhận:/);
+    assert.equal(find(overlay, n => n.tagName === 'BUTTON' && n.textContent !== '').map(n => n.textContent).join('|'), 'Đóng');
+
+    // (d) không đạt, người nhập đã xác nhận (XH6) -> hiện người, giờ xác nhận
+    routes = { [GET_0008]: () => summary({ can_finalize: false, state: 'acknowledged', result: { round: 1,
+        state: 'acknowledged', passed: false, rate_percent: 10, threshold_percent: 5, created_at: null,
+        acknowledged_at: '2026-10-08T01:00:00+00:00', acknowledged_by_name: 'Nhập A' } }) };
+    ({ txt } = await open('Hộp 3 / Hồ sơ 0008'));
+    assert.match(txt, /Không đạt, người nhập đã xác nhận/);
+    assert.match(txt, /Người nhập xác nhận: Nhập A lúc 2026-10-08 08:00/);
+
+    // (e) đạt
+    routes = { [GET_0008]: () => summary({ can_finalize: false, state: 'passed',
+        result: { round: 1, state: 'passed', passed: true, rate_percent: 1, threshold_percent: 5 } }) };
+    ({ txt } = await open('Hộp 3 / Hồ sơ 0008'));
+    assert.match(txt, /Kết quả: 1% \/ ngưỡng 5% - Đạt/);
     assert.doesNotMatch(txt, /Chốt kết quả/);
-    assert.doesNotMatch(txt, /Duyệt kèm lý do/);
-    // edge case (f) rate 5, threshold 5, would_pass false
-    routes = {
-        'GET /api/projects/1/workflow/cases/2/entry-qc': () => ({
-            status: 'ok', data: { 
-                gate: { blocked: false }, 
-                entry_qc_status: 'done', 
-                live: { reports_total: 10, reports_assessed: 10, error_reports: 2, total_fields: 100, error_fields: 5, rate_percent: 5, threshold_percent: 5, would_pass: false }, 
-                rounds: [] 
-            }
-        })
-    };
-    body.replaceChildren();
-    await sandbox.openEntryQc(2, 'Box 6');
-    overlay = body.children[body.children.length - 1];
-    txt = text(overlay);
+
+    // (f) rate 5, ngưỡng 5 -> dự kiến không đạt; số liệu theo phiếu
+    routes = { [GET_0008]: () => summary({ live: { reports_total: 10, reports_assessed: 10, error_reports: 2,
+        total_fields: 100, error_fields: 5, rate_percent: 5, threshold_percent: 5, would_pass: false } }) };
+    ({ txt } = await open('Hộp 3 / Hồ sơ 0008'));
     assert.match(txt, /Dự kiến: Không đạt/);
     assert.match(txt, /Phiếu đã kiểm 10\/10; Phiếu lỗi 2/, 'Số liệu hiện tại đếm theo phiếu, tử và mẫu cùng đơn vị');
-    assert.doesNotMatch(txt, /Biên bản đã kiểm/);
-    
-    // C3c: dùng ở index.html cho người kiểm tra không phải Admin.
-    // (1) Không có WORKFLOW_STATUS_LABELS (project_workflow.js) -> nhãn dự phòng; vòng 1 vượt ngưỡng ->
-    //     KHÔNG có nút "Duyệt kèm lý do", chỉ lời nhắc chờ Admin; giờ naive UTC hiện giờ Việt Nam.
-    // Máy người dùng ở Việt Nam: chuỗi giờ không kèm múi giờ sẽ bị hiểu là giờ máy nếu không thêm Z.
-    process.env.TZ = 'Asia/Ho_Chi_Minh';
-    const savedLabels = sandbox.WORKFLOW_STATUS_LABELS;
-    delete sandbox.WORKFLOW_STATUS_LABELS;
-    sandbox.currentUser = { role: 'user' };
-    routes = {
-        'GET /api/projects/1/workflow/cases/2/entry-qc': () => ({
-            status: 'ok', data: {
-                gate: { blocked: true, message: 'Hộp không đạt ngưỡng lỗi' },
-                entry_qc_status: 'done', live: null,
-                rounds: [{ round: 1, passed: false, rate_percent: 10, threshold_percent: 5,
-                           created_at: '2026-10-07T07:29:58', created_by_name: 'Kiểm tra A' }],
-            }
-        }),
-    };
-    body.replaceChildren();
-    await sandbox.openEntryQc(2, 'Box NV');
-    let staffOverlay = body.children[body.children.length - 1];
-    let staffTxt = text(staffOverlay);
-    assert.match(staffTxt, /Trạng thái Check nhập liệu:\s+Xong/);
-    assert.doesNotMatch(staffTxt, /Duyệt kèm lý do/);
-    assert.match(staffTxt, /chờ Admin duyệt kèm lý do/);
-    assert.match(staffTxt, /Chốt bởi Kiểm tra A lúc 2026-10-07 14:29/);
-    sandbox.WORKFLOW_STATUS_LABELS = savedLabels;
-    sandbox.currentUser = { role: 'admin' };
 
-    // (2) Giờ: chuỗi đã có múi giờ giữ nguyên nghĩa; không có formatVietnamDateTime vẫn ra giờ Việt Nam.
+    // (g) lỗi tải (403) -> hộp báo lỗi, không có nút chốt
+    routes = { [GET_0008]: () => ({ _status: 403, _body: { detail: { code: 'forbidden', message: 'Chỉ người kiểm tra đang giữ bộ' } } }) };
+    ({ overlay, txt } = await open('Hộp 3 / Hồ sơ 0008'));
+    assert.match(txt, /Chỉ người kiểm tra đang giữ bộ/);
+    assert.ok(!buttonOf(overlay, 'Chốt kết quả'));
+
+    // Giờ: chuỗi đã có múi giờ giữ nguyên nghĩa; không có formatVietnamDateTime vẫn ra giờ Việt Nam (index.html).
     assert.equal(sandbox._entryQcTime('2026-10-07T07:29:58+00:00'), '2026-10-07 14:29');
     assert.equal(sandbox._entryQcTime(null), '—');
     const bare = { Intl, Date };

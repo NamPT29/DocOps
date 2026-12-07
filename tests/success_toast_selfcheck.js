@@ -1,5 +1,5 @@
 // TB1: thông báo nổi "thành công" dùng chung (auth.js) và các chỗ lưu ở phần dự án trước đây im lặng.
-// Giao hộp và Check nhập (Chốt/Duyệt) kiểm ở case_assignment_selfcheck.js và project_entry_qc_selfcheck.js.
+// Giao hộp và Check nhập (Chốt) kiểm ở case_assignment_selfcheck.js và project_entry_qc_selfcheck.js.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');

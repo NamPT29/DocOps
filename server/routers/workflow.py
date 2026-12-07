@@ -154,44 +154,37 @@ def api_workflow_transition(
 
 from server.services import entry_qc_service
 
-@router.get("/cases/{case_id}/entry-qc")
-def api_get_entry_qc(
+
+class DossierEntryQcRequest(BaseModel):
+    case_id: int
+    folder_key: str = Field(..., min_length=1, max_length=1024)
+
+
+# XH5: Check nhập liệu theo bộ hồ sơ (khóa bộ có dấu "/" nên đi qua tham số truy vấn / thân yêu cầu).
+@router.get("/dossiers/entry-qc")
+def api_get_dossier_entry_qc(
     project_id: int,
     case_id: int,
+    folder_key: str,
     current_user: dict = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     return {
         "status": "ok",
-        "data": entry_qc_service.get_entry_qc_summary(db, project_id=project_id, case_id=case_id, actor=current_user)
+        "data": entry_qc_service.get_dossier_entry_qc(
+            db, project_id=project_id, case_id=case_id, folder_key=folder_key, actor=current_user),
     }
 
-@router.post("/cases/{case_id}/entry-qc/round1")
-def api_finalize_entry_qc_round1(
+
+@router.post("/dossiers/entry-qc/finalize")
+def api_finalize_dossier_entry_qc(
     project_id: int,
-    case_id: int,
+    request: DossierEntryQcRequest,
     current_user: dict = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     return {
         "status": "ok",
-        "data": entry_qc_service.finalize_round1(db, project_id=project_id, case_id=case_id, actor=current_user)
+        "data": entry_qc_service.finalize_dossier_entry_qc(
+            db, project_id=project_id, case_id=request.case_id, folder_key=request.folder_key, actor=current_user),
     }
-
-class EntryQcResolveRequest(BaseModel):
-    reason: str = Field(..., min_length=1, max_length=500)
-
-@router.post("/cases/{case_id}/entry-qc/resolve")
-def api_resolve_entry_qc_round1(
-    project_id: int,
-    case_id: int,
-    request: EntryQcResolveRequest,
-    current_user: dict = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
-    return {
-        "status": "ok",
-        "data": entry_qc_service.resolve_round1(db, project_id=project_id, case_id=case_id, actor=current_user, reason=request.reason)
-    }
-
-

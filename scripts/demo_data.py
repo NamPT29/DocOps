@@ -470,7 +470,10 @@ def seed(root: Path, password: str) -> dict:
         lease = submissions.api_claim_submission_view(sid, current_user=actor["nvb"], db=db)["lease_token"]
         submissions.api_confirm_submission_review(sid, submissions.ReviewContentRequest(data={}), lease,
                                                   actor["nvb"], db)
-    qc.finalize_round1(db, done.id, done_case.id, actor["admin"])
+    # XH5: người kiểm tra chốt Check nhập từng bộ hồ sơ của hộp.
+    for dossier in list_project_dossiers(db, project_id=done.id)["dossiers"]:
+        qc.finalize_dossier_entry_qc(db, project_id=done.id, case_id=dossier["case_id"],
+                                     folder_key=dossier["folder_key"], actor=actor["nvb"])
     for stage in ("normalization", "handover"):
         move(done, done_case, stage, "start")
         move(done, done_case, stage, "complete")

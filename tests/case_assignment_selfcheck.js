@@ -34,7 +34,7 @@ assert.match(managementJs, /timeZone:\s*'Asia\/Ho_Chi_Minh'/, 'project_managemen
 assert.doesNotMatch(managementJs, /due_at\.substring\(0,\s*16\)/, 'due_at must not use UTC substring');
 assert.doesNotMatch(managementJs, /assigned_at\.substring\(0,\s*16\)/, 'assigned_at must not use UTC substring');
 assert.match(html, /project_management\.js\?v=2\.31/, 'admin.html must load project_management.js?v=2.31');
-assert.match(html, /project_workflow\.js\?v=1\.18/, 'admin.html must load project_workflow.js?v=1.18');
+assert.match(html, /project_workflow\.js\?v=1\.19/, 'admin.html must load project_workflow.js?v=1.19');
 
 // 6. Fix infinite recursion in formatVietnamDateTime and verify actual timezone output
 const vm = require('node:vm');
@@ -87,11 +87,13 @@ const DOSSIERS = {
             case_id: 7, case_key: '2020/003', folder_key: '2020/003/0007', label: 'Hộp 3 / Hồ sơ 0007', pdf_count: 6,
             input: null,
             reviewer: { assignment_id: 11, user_id: 3, username: 'hc2', full_name: 'Người kiểm', due_at: '2026-12-10T01:00:00+00:00' },
+            entry_qc: null,
         },
         {
             case_id: 7, case_key: '2020/003', folder_key: '2020/003/0008', label: 'Hộp 3 / Hồ sơ 0008', pdf_count: 2,
             input: { assignment_id: 12, user_id: 4, username: 'ctv1', full_name: 'Người nhập', due_at: null },
             reviewer: null,
+            entry_qc: { state: 'failed', passed: false, rate_percent: 9, threshold_percent: 5 },
         },
     ],
     eligible_users: {
@@ -147,8 +149,21 @@ const DOSSIERS = {
     assert.strictEqual(elements.workflowDossiersSummary.textContent,
         '2 bộ hồ sơ: 1 bộ chưa giao người nhập, 1 bộ chưa giao người kiểm tra. Hạn mỗi bộ tính từ lúc giao.');
     assert.strictEqual(body.children.length, 2, 'Mỗi bộ hồ sơ một dòng');
-    const [first, second] = body.children;
-    assert.strictEqual(first.children.length, 4, 'Cột: Bộ hồ sơ, Số PDF, Người nhập, Người kiểm tra');
+    let [first, second] = body.children;
+    assert.strictEqual(first.children.length, 5, 'Cột: Bộ hồ sơ, Số PDF, Người nhập, Người kiểm tra, Check nhập');
+    // XH5: cột Check nhập: kết quả theo bộ và nút mở hộp thoại của đúng bộ.
+    assert.strictEqual(first.children[4].children[0].textContent, 'Chưa chốt');
+    assert.strictEqual(second.children[4].children[0].textContent, 'Không đạt, chờ người nhập xác nhận (9% / ngưỡng 5%)');
+    const opened = [];
+    uiCtx.openEntryQc = (...args) => opened.push(args);
+    uiCtx.renderWorkflowDossiers(DOSSIERS);
+    const qcBtn = findAll(body.children[1].children[4], node => node.tagName === 'BUTTON')[0];
+    assert.strictEqual(qcBtn.textContent, 'Check nhập');
+    qcBtn.listeners.click();
+    assert.deepStrictEqual(opened, [[7, '2020/003/0008', 'Hộp 3 / Hồ sơ 0008']]);
+    delete uiCtx.openEntryQc;
+    uiCtx.renderWorkflowDossiers(DOSSIERS);
+    [first, second] = body.children;
     assert.strictEqual(first.children[0].children[0].textContent, 'Hộp 3 / Hồ sơ 0007');
     assert.strictEqual(first.children[1].textContent, '6');
 
