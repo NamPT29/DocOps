@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from server.database import get_db, get_utc_now
 from server.routers.auth import get_admin_user, get_current_user
-from server.routers.project_access import get_project_input_member
+from server.routers.project_access import get_project_input_member, get_project_reviewer_member
 from server.services.project_service import create_project, list_projects, update_project_status
 from server.services.project_admin_service import (
     delete_project,
@@ -33,6 +33,8 @@ from server.services.dossier_assignment_service import (
     list_action_needed_dossiers,
     list_project_dossiers,
     request_input_dossier,
+    request_review_dossier,
+    review_request_status,
     revoke_dossier,
 )
 from server.services.api_rate_limit_service import enforce_heavy_api_rate_limit
@@ -161,6 +163,26 @@ def api_request_input_dossier(
     db: Session = Depends(get_db),
 ):
     return request_input_dossier(db, project_id=project_id, user_id=current_user["id"])
+
+
+@router.get("/{project_id}/dossiers/request-review")
+def api_review_request_status(
+    project_id: int,
+    current_user: dict = Depends(get_project_reviewer_member),
+    db: Session = Depends(get_db),
+):
+    """XH7: người kiểm tra xem có xin được bộ hồ sơ để kiểm không."""
+    return {"status": "ok", "data": review_request_status(db, project_id=project_id, user_id=current_user["id"])}
+
+
+@router.post("/{project_id}/dossiers/request-review")
+def api_request_review_dossier(
+    project_id: int,
+    current_user: dict = Depends(get_project_reviewer_member),
+    db: Session = Depends(get_db),
+):
+    """XH7 (Q7): nhận 1 bộ hồ sơ đã nhập xong để kiểm."""
+    return request_review_dossier(db, project_id=project_id, user_id=current_user["id"])
 
 
 @router.post("/{project_id}/dossiers/assign")

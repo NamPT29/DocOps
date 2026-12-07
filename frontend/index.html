@@ -63,6 +63,12 @@
                                 </button>
                             </div>
                         </div>
+                        <div id="reviewRequestPanel" class="d-flex flex-wrap align-items-center gap-2 mb-2 d-none">
+                            <span id="reviewRequestStatus" class="small text-muted" role="status"></span>
+                            <button type="button" class="btn btn-sm btn-primary ms-auto" id="requestReviewDossierButton">
+                                <i class="fas fa-plus"></i> Xin hồ sơ để kiểm
+                            </button>
+                        </div>
                         <div class="table-responsive">
                             <table class="table table-striped table-hover align-middle" id="myWorkTable">
                                 <thead class="table-dark">
@@ -334,7 +340,7 @@
     <script src="vendor/tesseract/tesseract.min.js?v=1"></script>
     <script src="js/employee_ocr.js?v=5"></script>
     <script src="js/project_entry_qc.js?v=1.12"></script>
-    <script src="js/my_work.js?v=1.08"></script>
+    <script src="js/my_work.js?v=1.09"></script>
     <script src="app.js?v=100.01"></script>
 </body>
 </html>

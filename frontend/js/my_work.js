@@ -66,6 +66,7 @@ async function fetchMyProjects() {
 async function fetchMyWork() {
     const projectId = document.getElementById('myWorkProjectSelect').value;
     if (!projectId) return;
+    loadReviewRequestStatus(projectId);
     
     const tbody = document.querySelector('#myWorkTable tbody');
     setMyWorkMessage(tbody, 'Đang tải...', 'text-muted');
@@ -78,6 +79,67 @@ async function fetchMyWork() {
         renderMyWorkTable(data.data);
     } catch (error) {
         setMyWorkMessage(tbody, `Lỗi: ${error.message}`, 'text-danger');
+    }
+}
+
+// XH7 (Q7): người kiểm tra tự xin 1 bộ hồ sơ đã nhập xong để kiểm; chốt Check nhập xong bộ đang giữ mới xin được bộ mới.
+function myWorkErrorText(data, fallback) {
+    const detail = data && data.detail;
+    if (typeof detail === 'string') return detail;
+    if (detail && typeof detail.message === 'string') return detail.message;
+    return fallback;
+}
+
+function renderReviewRequestStatus(data) {
+    const panel = document.getElementById('reviewRequestPanel');
+    const status = document.getElementById('reviewRequestStatus');
+    const button = document.getElementById('requestReviewDossierButton');
+    if (!panel) return;
+    panel.classList.remove('d-none');
+    if (status) {
+        status.textContent = data.blocked_reason
+            || `Còn ${Number(data.available_count || 0)} bộ hồ sơ đã nhập xong chờ kiểm.`;
+    }
+    if (button) {
+        button.disabled = !data.can_request;
+        button.title = data.blocked_reason || 'Nhận 1 bộ hồ sơ đã nhập xong (theo Năm → Hộp → Hồ sơ)';
+    }
+}
+
+async function loadReviewRequestStatus(projectId) {
+    const panel = document.getElementById('reviewRequestPanel');
+    const response = await authFetch(`/api/projects/${Number(projectId)}/dossiers/request-review`);
+    if (!response || !response.ok) {
+        if (panel) panel.classList.add('d-none');
+        return false;
+    }
+    const data = await response.json().catch(() => ({}));
+    if (!data.data) return false;
+    renderReviewRequestStatus(data.data);
+    return true;
+}
+
+async function requestReviewDossier() {
+    const projectId = document.getElementById('myWorkProjectSelect').value;
+    if (!projectId) return;
+    const button = document.getElementById('requestReviewDossierButton');
+    if (button) button.disabled = true;
+    const response = await authFetch(`/api/projects/${Number(projectId)}/dossiers/request-review`, { method: 'POST' });
+    if (!response) {
+        if (button) button.disabled = false;
+        return;
+    }
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== 'ok') {
+        // Vẽ lại nút theo máy chủ, rồi hiện lời từ chối của lần bấm này.
+        await loadReviewRequestStatus(projectId);
+        const status = document.getElementById('reviewRequestStatus');
+        if (status) status.textContent = myWorkErrorText(data, 'Không xin được bộ hồ sơ.');
+        return;
+    }
+    await fetchMyWork();
+    if (typeof showSuccessToast === 'function') {
+        showSuccessToast(`Đã nhận ${data.label || 'bộ hồ sơ'} để kiểm (${Number(data.pdf_count || 0)} PDF).`);
     }
 }
 
@@ -167,6 +229,11 @@ document.addEventListener('DOMContentLoaded', () => {
         btnRefresh.addEventListener('click', fetchMyWork);
     }
     
+    const requestButton = document.getElementById('requestReviewDossierButton');
+    if (requestButton) {
+        requestButton.addEventListener('click', requestReviewDossier);
+    }
+
     const projectSelect = document.getElementById('myWorkProjectSelect');
     if (projectSelect) {
         projectSelect.addEventListener('change', fetchMyWork);

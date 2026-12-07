@@ -80,6 +80,18 @@ class EntryQcRepository:
                 return True
         return False
 
+    def documents_submitted_by(self, document_ids, user_id) -> set[int]:
+        """XH7 (BR-04): văn bản có bản nhập do người này tạo."""
+        found = set()
+        for chunk in _chunks(document_ids):
+            found.update(
+                document_id for (document_id,) in self.session.query(Submission.assigned_document_id)
+                .filter(Submission.assigned_document_id.in_(chunk), Submission.created_by_user_id == user_id)
+                .distinct()
+                .all()
+            )
+        return found
+
     def dossier_result(self, case_id, folder_key, round_no=1):
         return (
             self.session.query(DossierEntryQcResult)

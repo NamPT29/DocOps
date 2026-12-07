@@ -541,3 +541,105 @@ def request_input_dossier(db, *, project_id, user_id) -> dict:
     user = repository.users_by_ids([user_id]).get(user_id)
     return {"status": "ok", "label": dossier["label"], "case_id": dossier["case_id"],
             "folder_key": dossier["folder_key"], "pdf_count": dossier["pdf_count"], **_assignment_dict(row, user)}
+
+
+# --- XH7: người kiểm tra tự xin bộ hồ sơ để kiểm (Q7, D2, D7, D9, D10, D15) ----------------------------------------
+
+
+def _review_request_state(db, repository, *, project, user_id) -> dict:
+    """Bộ người kiểm đang giữ chưa chốt Check nhập, bộ có thể nhận và lý do không xin được (nếu có).
+
+    D7: bộ nhận được = đã nhập xong (Q3), chưa có người kiểm, chưa chốt, không phải bộ chỉ có bìa (D12), người xin không
+    giữ vai nhập và không có bản nhập nào trong bộ (BR-04). D2: "kiểm xong" = đã chốt Check nhập (bắt buộc ở mọi dự án, D15).
+    """
+    from server.repositories.entry_qc_repository import EntryQcRepository  # tránh vòng import
+
+    dossiers = project_dossiers(repository.active_assets(project.id))
+    rows = {(row.case_id, row.folder_key, row.role): row for row in repository.active_for_project(project.id)}
+    latest = repository.latest_statuses_by_document(
+        document_id for dossier in dossiers.values() for document_id in dossier["document_ids"]
+    )
+    qc = EntryQcRepository(db)
+    qc_results = qc.dossier_results(project.id)
+    mine = qc.documents_submitted_by(
+        [document_id for dossier in dossiers.values() for document_id in dossier["all_document_ids"]], user_id)
+    now = get_utc_now()
+    pending, candidates = [], []
+    for (case_id, folder_key), dossier in dossiers.items():
+        reviewer_row = rows.get((case_id, folder_key, "reviewer"))
+        input_row = rows.get((case_id, folder_key, "input"))
+        if reviewer_row is not None and reviewer_row.user_id == user_id:
+            if (case_id, folder_key) not in qc_results:
+                pending.append({
+                    "case_id": case_id,
+                    "folder_key": folder_key,
+                    "label": dossier["label"],
+                    "due_at": _iso(reviewer_row.due_at),
+                    "is_overdue": bool(reviewer_row.due_at is not None and reviewer_row.due_at < now),
+                })
+            continue
+        if (
+            reviewer_row is None
+            and (case_id, folder_key) not in qc_results
+            and not is_cover_only(dossier)
+            and input_done(dossier, latest)
+            and not (input_row is not None and input_row.user_id == user_id)
+            and not mine.intersection(dossier["all_document_ids"])
+        ):
+            candidates.append(dossier)
+
+    reason = None
+    user = repository.users_by_ids([user_id]).get(user_id)
+    if project.handover_locked_at is not None:
+        reason = "Dự án đã khóa bàn giao, không nhận thêm hồ sơ."
+    elif user is None or user_id not in {member.id for member in repository.active_members(project.id, "reviewer")}:
+        reason = "Bạn không thuộc nhóm kiểm tra của dự án."
+    elif account_policy.is_locked(user) or account_policy.is_expired(user):
+        reason = "Tài khoản của bạn đang bị khóa hoặc đã hết hạn."
+    elif account_policy.ctv_user_ids([user]):
+        reason = account_policy.CTV_REVIEWER_ERROR
+    elif pending:
+        names = ", ".join(item["label"] for item in pending[:3]) + (" …" if len(pending) > 3 else "")
+        reason = f"Chốt Check nhập liệu xong {len(pending)} bộ hồ sơ đang kiểm rồi mới xin bộ mới: {names}."
+    elif not candidates:
+        reason = "Chưa có bộ hồ sơ nào nhập xong đang chờ người kiểm tra."
+    return {"pending": pending, "candidates": candidates, "reason": reason}
+
+
+def review_request_status(db, *, project_id, user_id) -> dict:
+    """Tab "Việc của tôi": có xin được bộ để kiểm không, còn bao nhiêu bộ chờ kiểm."""
+    repository = DossierAssignmentRepository(db)
+    project = repository.get_project(project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Không tìm thấy dự án")
+    state = _review_request_state(db, repository, project=project, user_id=user_id)
+    return {
+        "project_id": project.id,
+        "pending": state["pending"],
+        "can_request": state["reason"] is None,
+        "blocked_reason": state["reason"],
+        "available_count": len(state["candidates"]),
+    }
+
+
+def request_review_dossier(db, *, project_id, user_id) -> dict:
+    """Q7: nhận 1 bộ đã nhập xong để kiểm, theo thứ tự Năm → Hộp → Hồ sơ, hạn tính từ lúc nhận (Q10)."""
+    repository = DossierAssignmentRepository(db)
+    project = _lock_project(repository, db, project_id)  # khóa dòng dự án: hai người bấm cùng lúc không nhận trùng
+    state = _review_request_state(db, repository, project=project, user_id=user_id)
+    if state["reason"] is not None:
+        raise HTTPException(status_code=409, detail=state["reason"])
+    dossier = state["candidates"][0]
+    row = _new_assignment(db, repository, project_id=project.id, case_id=dossier["case_id"],
+                          folder_key=dossier["folder_key"], role="reviewer", user_id=user_id, actor_user_id=user_id,
+                          now=get_utc_now())
+    repository.add_history(project_id=project.id, case_id=dossier["case_id"], folder_key=dossier["folder_key"],
+                           role="reviewer", from_user_id=None, to_user_id=user_id, changed_by_user_id=user_id,
+                           reason="self_request")
+    db.flush()
+    _sync(db, project.id)
+    repository.sync_submission_reviewer(dossier["all_document_ids"], user_id)  # phiếu chờ duyệt về người kiểm mới
+    db.commit()
+    user = repository.users_by_ids([user_id]).get(user_id)
+    return {"status": "ok", "label": dossier["label"], "case_id": dossier["case_id"],
+            "folder_key": dossier["folder_key"], "pdf_count": dossier["pdf_count"], **_assignment_dict(row, user)}

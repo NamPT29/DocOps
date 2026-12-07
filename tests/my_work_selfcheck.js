@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
+const { withTimeout } = require('./js_helpers');
 
 const source = fs.readFileSync('frontend/js/my_work.js', 'utf8');
 const html = fs.readFileSync('frontend/index.html', 'utf8');
@@ -85,7 +86,11 @@ function setup() {
         'my-work-tab': element('button'),
         'form-pane': element('div'),
         'form-tab': element('button'),
+        reviewRequestPanel: element('div'),
+        reviewRequestStatus: element('span'),
+        requestReviewDossierButton: element('button'),
     };
+    nodes.reviewRequestPanel.classList.add('d-none');
     nodes.myWorkTabItem.classList.add('d-none');
     // Mặc định: người chỉ làm quy trình -> auth.js đã ẩn thanh tab và các tab nhập/kiểm tra.
     for (const id of ['employeeTabs', 'inputTabItem', 'dataTabItem', 'reviewTabItem']) nodes[id].classList.add('d-none');
@@ -93,7 +98,7 @@ function setup() {
     const links = [nodes['my-work-tab'], nodes['form-tab']];
     const requests = [];
     const routes = {};
-    const calls = { alert: [], openEntryQc: [] };
+    const calls = { alert: [], openEntryQc: [], toast: [] };
     const answers = { confirm: true, prompt: null };
     const context = {
         console,
@@ -108,6 +113,7 @@ function setup() {
             addEventListener: () => {},
         },
         localStorage: { getItem: () => null },
+        showSuccessToast: message => calls.toast.push(message),
         authFetch: async (url, options = {}) => {
             const method = options.method || 'GET';
             const body = options.body ? JSON.parse(options.body) : undefined;
@@ -184,7 +190,9 @@ async function runTests() {
         assert.ok(!page.nodes.myWorkTabItem.classList.contains('d-none'));
         assert.deepEqual(page.nodes.myWorkProjectSelect.children.map(o => [Number(o.value), o.textContent]),
                          [[7, 'Dự án A'], [9, 'Dự án B']]);
-        assert.equal(page.requests.at(-1).url, '/api/projects/7/workflow/my-work');
+        assert.deepEqual(page.requests.slice(1).map(r => r.url),
+                         ['/api/projects/7/dossiers/request-review', '/api/projects/7/workflow/my-work'],
+                         'XH7: tải cả trạng thái xin bộ để kiểm');
 
         // b) nút theo bước/trạng thái; f) dòng entry_qc có nhãn cổng và nút Check nhập (C3c).
         const table = rows(page.nodes.tbody);
@@ -232,7 +240,8 @@ async function runTests() {
         // project_entry_qc.js gọi refreshProjectWorkflow() sau khi chốt: phải tải lại bảng.
         const before = page.requests.length;
         await page.run('refreshProjectWorkflow()');
-        assert.deepEqual(page.requests.slice(before).map(r => r.url), ['/api/projects/7/workflow/my-work']);
+        assert.deepEqual(page.requests.slice(before).map(r => r.url),
+                         ['/api/projects/7/dossiers/request-review', '/api/projects/7/workflow/my-work']);
     }
     // Lỗi tải việc -> dòng báo lỗi hiển thị bằng textContent.
     {
@@ -240,6 +249,55 @@ async function runTests() {
         page.routes['GET /api/projects/7/workflow/my-work'] = () => ({ status: 500, json: {} });
         await page.run('fetchMyWork()');
         assert.match(rows(page.nodes.tbody)[0].cells[0], /^Lỗi: /);
+    }
+    // XH7: nút "Xin hồ sơ để kiểm" theo trạng thái máy chủ; xin được thì tải lại bảng và báo đã nhận.
+    assert.equal((html.match(/id="requestReviewDossierButton"/g) || []).length, 1);
+    assert.match(html, /id="reviewRequestPanel" class="[^"]*\bd-none\b/, 'Khung xin bộ ẩn sẵn');
+    assert.doesNotMatch(html, /id="requestReviewDossierButton"[^>]*onclick/i, 'CSP: không gắn sự kiện trong HTML');
+    {
+        const page = setup();
+        const BLOCKED = { can_request: false, available_count: 3, pending: [{ folder_key: '2020/008/0003' }],
+            blocked_reason: 'Chốt Check nhập liệu xong 1 bộ hồ sơ đang kiểm rồi mới xin bộ mới: Hộp 8 / Hồ sơ 0003.' };
+        let status = { can_request: true, blocked_reason: null, available_count: 3, pending: [] };
+        page.routes['GET /api/workflow/my-projects'] = () => ({ status: 200, json: { status: 'ok', data: PROJECTS } });
+        page.routes['GET /api/projects/7/workflow/my-work'] = () => ({ status: 200, json: { status: 'ok', data: [] } });
+        page.routes['GET /api/projects/7/dossiers/request-review'] = () => ({ status: 200, json: { status: 'ok', data: status } });
+        await withTimeout(page.run('fetchMyProjects()'), 'Tải việc bị treo');
+        await withTimeout(page.run('loadReviewRequestStatus(7)'), 'Tải trạng thái xin bộ bị treo');
+        const { reviewRequestPanel: panel, reviewRequestStatus: text, requestReviewDossierButton: btn } = page.nodes;
+        assert.ok(!panel.classList.contains('d-none'), 'Người kiểm thấy khung xin bộ');
+        assert.equal(text.textContent, 'Còn 3 bộ hồ sơ đã nhập xong chờ kiểm.');
+        assert.equal(btn.disabled, false);
+
+        // Xin được: POST đúng dự án, tải lại bảng + trạng thái, báo đã nhận.
+        page.routes['POST /api/projects/7/dossiers/request-review'] = () => ({ status: 200,
+            json: { status: 'ok', label: '2020 / Hộp 8 / Hồ sơ 0005', pdf_count: 4 } });
+        status = BLOCKED;
+        let before = page.requests.length;
+        await withTimeout(page.run('requestReviewDossier()'), 'Xin bộ bị treo');
+        assert.deepEqual(page.requests.slice(before).map(r => `${r.method} ${r.url}`), [
+            'POST /api/projects/7/dossiers/request-review',
+            'GET /api/projects/7/dossiers/request-review',
+            'GET /api/projects/7/workflow/my-work',
+        ]);
+        await withTimeout(page.run('loadReviewRequestStatus(7)'), 'Tải lại trạng thái bị treo');
+        assert.deepEqual(page.calls.toast, ['Đã nhận 2020 / Hộp 8 / Hồ sơ 0005 để kiểm (4 PDF).']);
+        assert.equal(btn.disabled, true, 'Đang giữ bộ chưa chốt: khóa nút');
+        assert.equal(btn.title, BLOCKED.blocked_reason);
+        assert.equal(text.textContent, BLOCKED.blocked_reason);
+
+        // Máy chủ từ chối: không báo thành công, hiện lời từ chối, nút theo trạng thái máy chủ.
+        page.routes['POST /api/projects/7/dossiers/request-review'] = () => ({ status: 409,
+            json: { status: 'error', detail: 'Chưa có bộ hồ sơ nào nhập xong đang chờ người kiểm tra.' } });
+        await withTimeout(page.run('requestReviewDossier()'), 'Xin bộ bị từ chối bị treo');
+        assert.equal(page.calls.toast.length, 1, 'Bị từ chối: không báo thành công');
+        assert.equal(text.textContent, 'Chưa có bộ hồ sơ nào nhập xong đang chờ người kiểm tra.');
+        assert.equal(btn.disabled, true);
+
+        // Không phải người kiểm của dự án (403): ẩn khung.
+        page.routes['GET /api/projects/7/dossiers/request-review'] = () => ({ status: 403, json: { detail: 'x' } });
+        await withTimeout(page.run('loadReviewRequestStatus(7)'), 'Tải trạng thái 403 bị treo');
+        assert.ok(panel.classList.contains('d-none'));
     }
     console.log('My work self-check: OK');
 }
