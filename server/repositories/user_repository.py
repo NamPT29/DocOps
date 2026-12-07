@@ -1,4 +1,4 @@
-from sqlalchemy import func, literal, or_
+from sqlalchemy import case, func, literal, or_
 from sqlalchemy.orm import aliased
 
 from server.models import (
@@ -81,9 +81,22 @@ class UserRepository(BaseRepository[User]):
         ).order_by(Project.name).all()
         return [name for name, in rows]
 
+    def _active_member_role(self, user_id: int, member_role: str):
+        return self.session.query(ProjectMember.user_id).filter(
+            ProjectMember.user_id == user_id,
+            ProjectMember.member_role == member_role,
+            ProjectMember.is_active.is_(True),
+        ).first()
+
     def capability_flags(self, user_id: int) -> tuple[bool, bool]:
+        """Có được vào trang nhập / kiểm tra không.
+
+        XH9d: từ XH3/XH4 không còn giao sẵn văn bản, nhân viên tự xin bộ hồ sơ ngay trên các tab này, nên thành viên
+        đang hoạt động của nhóm nhập / nhóm kiểm tra ở một dự án cũng được (trước đây chỉ người đã được giao / đã nhập).
+        """
         can_input = bool(
-            self.session.query(AssignedDocument.id).filter(
+            self._active_member_role(user_id, "input")
+            or self.session.query(AssignedDocument.id).filter(
                 AssignedDocument.assigned_to_user_id == user_id
             ).first()
             or self.session.query(Submission.id).filter(
@@ -91,7 +104,8 @@ class UserRepository(BaseRepository[User]):
             ).first()
         )
         can_review = bool(
-            self.session.query(AssignedDocumentReviewAssignment.document_id).filter(
+            self._active_member_role(user_id, "reviewer")
+            or self.session.query(AssignedDocumentReviewAssignment.document_id).filter(
                 AssignedDocumentReviewAssignment.reviewer_user_id == user_id
             ).first()
             or self.session.query(SubmissionReviewAssignment.submission_id).filter(
@@ -135,6 +149,15 @@ class UserRepository(BaseRepository[User]):
                 literal(1).label("can_review"),
             ).filter(
                 SubmissionReviewAssignment.reviewer_user_id.in_(normalized_ids)
+            ),
+            # XH9d: thành viên đang hoạt động của nhóm nhập / kiểm tra (như capability_flags).
+            self.session.query(
+                ProjectMember.user_id.label("user_id"),
+                case((ProjectMember.member_role == "input", 1), else_=0).label("can_input"),
+                case((ProjectMember.member_role == "reviewer", 1), else_=0).label("can_review"),
+            ).filter(
+                ProjectMember.user_id.in_(normalized_ids),
+                ProjectMember.is_active.is_(True),
             ),
         ).subquery()
         rows = self.session.query(
