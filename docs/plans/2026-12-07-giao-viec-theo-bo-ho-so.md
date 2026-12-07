@@ -66,6 +66,10 @@ giữ mọi bộ từng nhận. Người dùng trả lời "1. A, 2. lỗi dữ 
   không đạt Check nhập đang chờ người nhập xác nhận; **"Lịch sử"** (mặc định thu gọn) = bộ đã nộp xong: chờ kiểm, đạt,
   hoặc không đạt đã xác nhận, mỗi dòng ghi trạng thái. Bộ trong lịch sử bị người kiểm trả lại PDF thì quay về "đang giữ".
   Điều kiện xin hồ sơ mới (Q3, D4) không đổi.
+- **D14. Hiện rõ chỗ sai cho người nhập** (người dùng 07/12/2026: "phần check nhập thì gạch nội dung sai và nội dung sửa
+  highlight lên để người nhập biết họ sai ở đâu"). Ở mỗi ô người kiểm tra đã sửa: giá trị người nhập đã nhập hiện
+  **gạch ngang**, giá trị người kiểm sửa hiện **tô sáng** ngay cạnh. Áp ở chỗ người nhập xem bản bị sửa (bước "Chờ người
+  nhập xác nhận") và khi mở file lỗi của bộ không đạt (XH6). Chi tiết giao diện chốt khi làm lát.
 
 ## 3. Thiết kế kỹ thuật (tóm tắt)
 
@@ -98,9 +102,10 @@ giữ mọi bộ từng nhận. Người dùng trả lời "1. A, 2. lỗi dữ 
 | XH6 | Bộ không đạt (D4): trả về người nhập, tô sáng file lỗi và ô đã sửa, người nhập xác nhận; bỏ "Duyệt kèm lý do" | cần XH5 |
 | XH6b | Khóa bộ sau khi chốt (D11): máy chủ chặn sửa/nộp lại/mở lại/xóa bản nhập, tải thêm/cập nhật/xóa PDF của bộ đã chốt; Admin "Mở lại bộ" có lý do, giữ kết quả cũ trong nhật ký | trước XH7, XH8 |
 | XH6c | Bộ chỉ có bìa là lỗi dữ liệu (D12); trang nhập tách "Bộ hồ sơ đang giữ" và "Lịch sử" (D13) | trước XH7 |
+| XH6d | Gạch ngang giá trị sai, tô sáng giá trị đã sửa ở ô người kiểm sửa (D14) | |
 | XH7 | Người kiểm tra: nút **Xin hồ sơ để kiểm** (Q7, D7) | cần XH5 |
 | XH8 | Chuẩn hóa và Bàn giao theo dự án (D5): bỏ cột theo hộp, chỉ chạy khi mọi bộ đã qua Check nhập | |
 | XH9 | Dọn: dữ liệu demo + kịch bản demo, thống kê/xuất Excel (người nhập theo bộ), tài liệu thiết kế, HANDOVER | |
 
-Ước lượng: 11 lát code (thêm XH6b, XH6c), mỗi lát một phiên làm việc. Sau khi cập nhật máy chủ thật, phân công theo hộp cũ không còn
+Ước lượng: 12 lát code (thêm XH6b, XH6c, XH6d), mỗi lát một phiên làm việc. Sau khi cập nhật máy chủ thật, phân công theo hộp cũ không còn
 hiệu lực (D8): nhân viên xin lại việc. Vẫn phải sao lưu CSDL trước khi cập nhật (runbook sẽ ghi).
