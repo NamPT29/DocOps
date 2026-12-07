@@ -230,6 +230,51 @@ def _alembic_config(base_dir: Path):
     return config
 
 
+# Alembic tự tạo alembic_version.version_num VARCHAR(32); mã revision dài hơn
+# (0023_remove_catalog_placeholder_boxes, 37 ký tự) làm PostgreSQL dừng nâng CSDL
+# (lát PG1). SQLite không kiểm độ dài nên không cần làm gì.
+VERSION_NUM_LENGTH = 64
+
+
+def version_table_statements(
+    dialect_name: str,
+    *,
+    table_exists: bool,
+    current_length: int | None,
+) -> list[str]:
+    """SQL đưa alembic_version.version_num về VARCHAR(VERSION_NUM_LENGTH)."""
+    if dialect_name != "postgresql":
+        return []
+    if not table_exists:
+        return [
+            "CREATE TABLE alembic_version ("
+            f"version_num VARCHAR({VERSION_NUM_LENGTH}) NOT NULL, "
+            "CONSTRAINT alembic_version_pkc PRIMARY KEY (version_num))"
+        ]
+    if current_length is not None and current_length < VERSION_NUM_LENGTH:
+        return [
+            "ALTER TABLE alembic_version ALTER COLUMN version_num "
+            f"TYPE VARCHAR({VERSION_NUM_LENGTH})"
+        ]
+    return []
+
+
+def _ensure_version_table(connection: Connection) -> None:
+    inspector = inspect(connection)
+    table_exists = "alembic_version" in set(inspector.get_table_names())
+    current_length = None
+    if table_exists:
+        for column in inspector.get_columns("alembic_version"):
+            if column["name"] == "version_num":
+                current_length = getattr(column["type"], "length", None)
+    for statement in version_table_statements(
+        connection.dialect.name,
+        table_exists=table_exists,
+        current_length=current_length,
+    ):
+        connection.execute(text(statement))
+
+
 def _lock_migrations(connection: Connection) -> None:
     if connection.dialect.name == "postgresql":
         connection.execute(
@@ -250,6 +295,7 @@ def upgrade_database(
     config = _alembic_config(base_dir)
     with engine.begin() as connection:
         _lock_migrations(connection)
+        _ensure_version_table(connection)
         config.attributes["connection"] = connection
         previous = current_database_revision(connection)
         application_tables = set(inspect(connection).get_table_names()) - {

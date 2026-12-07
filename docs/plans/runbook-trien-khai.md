@@ -9,6 +9,12 @@ Không ghi giá trị thật (mật khẩu, đường dẫn khách hàng) vào t
 (`upgrade_database(..., adopt_existing=True)`). Vì vậy phải sao lưu CSDL (bước 2)
 TRƯỚC khi khởi động bản mới lần đầu. Không có bước "chạy thử mà chưa đổi CSDL".
 
+**Bản trước lát PG1 (07/12/2026) không nâng được PostgreSQL qua 0022:** báo
+`value too long for type character varying(32)` vì mã revision `0023_remove_catalog_placeholder_boxes`
+dài 37 ký tự mà Alembic tạo cột `alembic_version.version_num` VARCHAR(32). Lỗi xảy ra trong một giao dịch
+nên CSDL vẫn ở 0022, không mất dữ liệu. Từ PG1, `upgrade_database` tự nới cột lên VARCHAR(64) trước khi nâng.
+Máy chủ đã gặp lỗi này: cập nhật mã nguồn tới bản có PG1, sao lưu (bước 2), rồi khởi động lại.
+
 **Migration 0021_remove_scan_stages (thu hẹp phạm vi 04/12/2026) XÓA DỮ LIỆU không lấy lại được:**
 cấu hình, thành viên, trạng thái, nhật ký của ba bước Chỉnh lý, Scan, Check scan; bảng gói scan
 (case_scan_packages, case_scan_files) và sổ giao nhận hồ sơ giấy (case_paper_handoffs). Hạ về 0020

@@ -253,7 +253,7 @@ Toàn bộ chức năng mục 2.2. Lát mới nhất: X0 (`6490c57`), X1 (`a7392
 | # | Vấn đề | Mức | Căn cứ |
 |---|---|---|---|
 | 1 | Migration **0021, 0023, 0024 xóa dữ liệu**; máy chủ tự nâng khi khởi động. Máy chủ thật đang ở revision nào: **[?]** | Cao | runbook |
-| 2 | Chưa nâng thử trên **bản sao CSDL thật** của khách (0021 mới thử trên PostgreSQL 16 dữ liệu giả; 0022–0024 chưa thử trên PostgreSQL thật, chỉ có test SQL ngoại tuyến) | Cao | [TL: runbook R-MIG; XN: test offline] |
+| 2 | Chưa nâng thử trên **bản sao CSDL thật** của khách. Lát PG1 (07/12) sửa lỗi PostgreSQL dừng ở 0022 (mã revision 0023 dài 37 > 32 ký tự) và đã nâng thử trên PostgreSQL 16 thật: CSDL trống lên 0024, CSDL đang ở 0022 lên 0024 (CSDL không có dữ liệu nghiệp vụ) | Cao | [XN PG1: PostgreSQL 16.15 trong sandbox] |
 | 3 | `templates/UBND.xlsx` (dữ liệu thật) đã gỡ khỏi Git nhưng **lịch sử Git cũ vẫn còn**; xóa khỏi lịch sử = sửa lịch sử đã push, cần người dùng quyết | TB | [TL: NN1] |
 | 4 | `server/settings.py` có giá trị mặc định `DATABASE_URL` dev chứa tên/mật khẩu PostgreSQL cục bộ (chỉ dùng khi không phải production). Chưa kiểm máy chủ thật có dùng cùng mật khẩu không | TB | [XN đọc code; giá trị không chép ra đây] |
 | 5 | `requirements.txt` không ghim phiên bản; test chỉ chạy trên phiên bản mới nhất của sandbox, khác bản đóng gói | TB | [XN] |
