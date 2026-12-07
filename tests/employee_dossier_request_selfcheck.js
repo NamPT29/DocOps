@@ -1,5 +1,6 @@
 // XH4: trang nhập hiện "Bộ hồ sơ đang giữ" và nút "Xin hồ sơ mới" (Q2–Q6).
 // XH6 (D4): bộ không đạt Check nhập: file có lỗi (mở lại bản nhập) và nút xác nhận đã xem.
+// XH6c (D13): bộ đã nộp xong vào phần "Lịch sử" (thu gọn); bộ chỉ có bìa (D12) ghi chờ Admin xử lý.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
@@ -11,7 +12,10 @@ const workspaceJs = fs.readFileSync('frontend/js/project_workspace.js', 'utf8');
 
 assert.match(html, /id="employeeDossierPanel"/);
 assert.match(html, /id="requestDossierButton" data-action="requestInputDossier"/);
-assert.match(html, /js\/project_workspace\.js\?v=1\.05/);
+assert.match(html, /<details id="employeeDossierHistory" class="[^"]*\bd-none\b[^"]*">/, 'Lịch sử mặc định thu gọn, ẩn khi trống');
+assert.match(html, /id="employeeDossierHistoryList"/);
+assert.match(html, /id="employeeDossierHistoryCount"/);
+assert.match(html, /js\/project_workspace\.js\?v=1\.06/);
 assert.match(html, /index-page\.js\?v=1\.06/);
 assert.match(indexPage, /requestInputDossier: \(\) => requestInputDossier\(\)/);
 assert.doesNotMatch(workspaceJs, /innerHTML/);
@@ -27,7 +31,8 @@ function fakeElement(tag) {
         children: [],
         listeners: {},
         addEventListener(type, handler) { this.listeners[type] = handler; },
-        classList: { add: c => classes.add(c), remove: c => classes.delete(c), contains: c => classes.has(c) },
+        classList: { add: c => classes.add(c), remove: c => classes.delete(c), contains: c => classes.has(c),
+                     toggle(c, force) { if (force) classes.add(c); else classes.delete(c); } },
         appendChild(child) { this.children.push(child); return child; },
         replaceChildren(...items) { this.children = items; },
     };
@@ -35,7 +40,8 @@ function fakeElement(tag) {
 
 (async () => {
     const elements = {};
-    ['employeeDossierPanel', 'employeeDossierList', 'employeeDossierStatus', 'requestDossierButton']
+    ['employeeDossierPanel', 'employeeDossierList', 'employeeDossierStatus', 'requestDossierButton',
+     'employeeDossierHistory', 'employeeDossierHistoryList', 'employeeDossierHistoryCount']
         .forEach(id => { elements[id] = fakeElement(id === 'requestDossierButton' ? 'button' : 'div'); });
     const calls = [];
     const toasts = [];
@@ -84,7 +90,7 @@ function fakeElement(tag) {
     assert.equal(items[0].children[0].textContent, 'Hộp 3 / Hồ sơ 0008');
     assert.equal(items[0].children[1].textContent, 'đã nộp 1/3 PDF · hạn 09/12 08:00 · quá hạn');
     assert.equal(items[0].children[1].className, 'text-danger ms-2');
-    assert.equal(items[1].children[1].textContent, 'Đã nộp xong (đã nộp 2/2 PDF)');
+    assert.equal(items[1].children[1].textContent, 'Đã nộp xong (đã nộp 2/2 PDF), chờ kiểm');
     assert.equal(elements.requestDossierButton.disabled, true, 'Còn bộ chưa nộp xong thì không xin được');
     assert.equal(elements.requestDossierButton.title, BLOCKED.blocked_reason);
     assert.equal(elements.employeeDossierStatus.textContent, BLOCKED.blocked_reason);
@@ -181,6 +187,44 @@ function fakeElement(tag) {
     assert.equal(calls.length, 1);
     assert.equal(toasts.length, 1);
     assert.equal(retryBtn.disabled, false);
+
+    // XH6c (D13): máy chủ chia phần; bộ đã nộp xong vào Lịch sử, mỗi dòng ghi trạng thái.
+    const HISTORY = {
+        held: [
+            Object.assign({}, FAILED, { section: 'active' }),
+            { folder_key: '2020/003/0009', label: 'Hộp 3 / Hồ sơ 0009', document_count: 2, submitted_count: 0,
+              done: false, section: 'active' },
+            Object.assign({}, PASSED, { section: 'history' }),
+            Object.assign({}, ACKED, { section: 'history' }),
+            { folder_key: '2020/003/0003', label: 'Hộp 3 / Hồ sơ 0003', document_count: 2, submitted_count: 2,
+              done: true, entry_qc: null, section: 'history' },
+            { folder_key: '2020/003/0002', label: 'Hộp 3 / Hồ sơ 0002', document_count: 0, submitted_count: 0,
+              done: true, cover_only: true, entry_qc: null, section: 'history' },
+        ],
+        can_request: false, available_count: 1, blocked_reason: 'x',
+    };
+    ctx.renderEmployeeDossiers(HISTORY);
+    const nameOf = li => li.children[0].textContent;
+    assert.deepEqual(elements.employeeDossierList.children.map(nameOf), ['Hộp 3 / Hồ sơ 0006', 'Hộp 3 / Hồ sơ 0009'],
+        'Đang giữ: chưa nộp xong hoặc không đạt chờ xác nhận');
+    const historyItems = elements.employeeDossierHistoryList.children;
+    assert.deepEqual(historyItems.map(nameOf),
+        ['Hộp 3 / Hồ sơ 0005', 'Hộp 3 / Hồ sơ 0004', 'Hộp 3 / Hồ sơ 0003', 'Hộp 3 / Hồ sơ 0002']);
+    assert.equal(elements.employeeDossierHistoryCount.textContent, '4');
+    assert.equal(elements.employeeDossierHistory.classList.contains('d-none'), false, 'Có lịch sử thì hiện');
+    assert.ok(texts(historyItems[0]).includes('Check nhập: Đạt, tỷ lệ lỗi 1% (ngưỡng 5%).'));
+    assert.ok(texts(historyItems[1]).includes('Check nhập: Không đạt, tỷ lệ lỗi 9% (ngưỡng 5%). Bạn đã xác nhận đã xem.'));
+    assert.equal(historyItems[2].children[1].textContent, 'Đã nộp xong (đã nộp 2/2 PDF), chờ kiểm');
+    assert.equal(historyItems[3].children[1].textContent, 'Bộ chỉ có file bìa, chưa có PDF văn bản: chờ Admin xử lý');
+    // Chỉ còn lịch sử: lời trạng thái coi như chưa giữ bộ nào.
+    ctx.renderEmployeeDossiers({ held: HISTORY.held.slice(2), can_request: true, blocked_reason: null, available_count: 1 });
+    assert.equal(elements.employeeDossierList.children.length, 0);
+    assert.equal(elements.employeeDossierStatus.textContent,
+        'Bạn chưa giữ bộ hồ sơ nào. Còn 1 bộ chờ nhập: bấm "Xin hồ sơ mới".');
+    // Hết lịch sử: ẩn phần Lịch sử, danh sách cũ bị xóa.
+    ctx.renderEmployeeDossiers({ held: [], can_request: true, blocked_reason: null, available_count: 1 });
+    assert.equal(elements.employeeDossierHistoryList.children.length, 0);
+    assert.equal(elements.employeeDossierHistory.classList.contains('d-none'), true);
 
     console.log('Employee dossier request self-check: OK');
 })().catch(error => {

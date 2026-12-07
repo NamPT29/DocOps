@@ -24,7 +24,13 @@ from server.models_workflow import CaseStageEvent
 from server.repositories.workflow_repository import WorkflowRepository
 from server.repositories.dossier_assignment_repository import DossierAssignmentRepository
 from server.repositories.entry_qc_repository import EntryQcRepository
-from server.services.dossier_assignment_service import _lock_project, project_dossiers
+from server.services.dossier_assignment_service import (
+    COVER_ONLY_CODE,
+    COVER_ONLY_MESSAGE,
+    _lock_project,
+    is_cover_only,
+    project_dossiers,
+)
 from server.services.project_policy_service import get_effective_policy
 
 audit_logger = logging.getLogger("server.audit.dossier_entry_qc")
@@ -101,9 +107,13 @@ def check_entry_qc_gate(db, project_id, case_id):
     results = EntryQcRepository(db).dossier_results(project_id)
     pending = [d for d in dossiers if (case_id, d["folder_key"]) not in results]
     if pending:
-        return {"blocked": True, "code": "entry_qc_not_finalized",
-                "message": f"Còn {len(pending)}/{len(dossiers)} bộ hồ sơ của hộp chưa chốt Check nhập liệu: "
-                           f"{_labels(pending)}."}
+        message = (f"Còn {len(pending)}/{len(dossiers)} bộ hồ sơ của hộp chưa chốt Check nhập liệu: "
+                   f"{_labels(pending)}.")
+        cover_only = [d for d in pending if is_cover_only(d)]
+        if cover_only:  # D12: bộ chỉ có bìa là bộ chưa xong, ghi rõ là lỗi dữ liệu
+            message += (f" Trong đó {len(cover_only)} bộ chỉ có file bìa, chưa có PDF văn bản (lỗi dữ liệu: tải bổ "
+                        f"sung hoặc xóa bìa): {_labels(cover_only)}.")
+        return {"blocked": True, "code": "entry_qc_not_finalized", "message": message}
     failed = [d for d in dossiers if not result_cleared(results[(case_id, d["folder_key"])])]
     if failed:
         row = results[(case_id, failed[0]["folder_key"])]
@@ -140,10 +150,12 @@ def _review_progress(repository, dossier):
     return approved, len(dossier["document_ids"])
 
 
-def _finalize_block(*, result, approved, total, total_fields, self_review):
+def _finalize_block(*, result, approved, total, total_fields, self_review, cover_only):
     """Lý do chưa chốt được (mã, lời) hoặc None."""
     if result is not None:
         return "already_finalized", "Bộ hồ sơ đã chốt kết quả Check nhập liệu."
+    if cover_only:  # XH6c (D12)
+        return COVER_ONLY_CODE, COVER_ONLY_MESSAGE
     if self_review:
         return "self_review", SELF_REVIEW_MESSAGE
     if approved < total or total == 0:
@@ -178,6 +190,7 @@ def get_dossier_entry_qc(db, *, project_id, case_id, folder_key, actor):
     block = _finalize_block(
         result=result, approved=approved, total=total, total_fields=stats["total_fields"],
         self_review=qc.has_submission_by_user(dossier["all_document_ids"], actor["id"]),
+        cover_only=is_cover_only(dossier),
     )
     return {
         "case_id": case_id,
@@ -210,6 +223,7 @@ def finalize_dossier_entry_qc(db, *, project_id, case_id, folder_key, actor):
         result=qc.dossier_result(case_id, folder_key), approved=approved, total=total,
         total_fields=stats["total_fields"],
         self_review=qc.has_submission_by_user(dossier["all_document_ids"], actor["id"]),
+        cover_only=is_cover_only(dossier),
     )
     if block:
         raise HTTPException(status_code=409, detail={"code": block[0], "message": block[1]})

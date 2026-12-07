@@ -111,35 +111,54 @@ function formatDossierDue(value) {
 }
 
 // XH4: bộ hồ sơ đang giữ trong dự án và nút Xin hồ sơ mới (nộp duyệt xong các bộ đang giữ mới xin được).
+// XH6c (D13): "Bộ hồ sơ đang giữ" = chưa nộp xong hoặc không đạt chờ xác nhận; bộ đã nộp xong vào "Lịch sử"
+// (thu gọn, mỗi dòng ghi trạng thái). Máy chủ quyết định phần (item.section).
+function renderEmployeeDossierItem(item) {
+    const li = document.createElement('li');
+    const name = document.createElement('strong');
+    name.textContent = item.label || item.folder_key || '';
+    const detail = document.createElement('span');
+    const progress = `đã nộp ${Number(item.submitted_count || 0)}/${Number(item.document_count || 0)} PDF`;
+    if (item.cover_only) {
+        detail.className = 'text-danger ms-2';
+        detail.textContent = 'Bộ chỉ có file bìa, chưa có PDF văn bản: chờ Admin xử lý';
+    } else if (item.done) {
+        detail.className = 'text-success ms-2';
+        detail.textContent = item.entry_qc ? `Đã nộp xong (${progress})` : `Đã nộp xong (${progress}), chờ kiểm`;
+    } else {
+        detail.className = item.is_overdue ? 'text-danger ms-2' : 'text-muted ms-2';
+        detail.textContent = `${progress}${item.due_at ? ` · hạn ${formatDossierDue(item.due_at)}` : ''}${item.is_overdue ? ' · quá hạn' : ''}`;
+    }
+    li.appendChild(name);
+    li.appendChild(detail);
+    renderDossierEntryQcResult(li, item);
+    return li;
+}
+
 function renderEmployeeDossiers(data) {
     const panel = document.getElementById('employeeDossierPanel');
     const list = document.getElementById('employeeDossierList');
     const status = document.getElementById('employeeDossierStatus');
     const button = document.getElementById('requestDossierButton');
+    const historyBox = document.getElementById('employeeDossierHistory');
+    const historyList = document.getElementById('employeeDossierHistoryList');
+    const historyCount = document.getElementById('employeeDossierHistoryCount');
     if (!panel || !list) return;
     panel.classList.remove('d-none');
     list.replaceChildren();
+    if (historyList) historyList.replaceChildren();
     const held = Array.isArray(data.held) ? data.held : [];
-    held.forEach(item => {
-        const li = document.createElement('li');
-        const name = document.createElement('strong');
-        name.textContent = item.label || item.folder_key || '';
-        const detail = document.createElement('span');
-        detail.className = item.done ? 'text-success ms-2' : (item.is_overdue ? 'text-danger ms-2' : 'text-muted ms-2');
-        const progress = `đã nộp ${Number(item.submitted_count || 0)}/${Number(item.document_count || 0)} PDF`;
-        detail.textContent = item.done
-            ? `Đã nộp xong (${progress})`
-            : `${progress}${item.due_at ? ` · hạn ${formatDossierDue(item.due_at)}` : ''}${item.is_overdue ? ' · quá hạn' : ''}`;
-        li.appendChild(name);
-        li.appendChild(detail);
-        renderDossierEntryQcResult(li, item);
-        list.appendChild(li);
-    });
+    const active = held.filter(item => item.section !== 'history');
+    const history = held.filter(item => item.section === 'history');
+    active.forEach(item => list.appendChild(renderEmployeeDossierItem(item)));
+    if (historyList) history.forEach(item => historyList.appendChild(renderEmployeeDossierItem(item)));
+    if (historyCount) historyCount.textContent = String(history.length);
+    if (historyBox) historyBox.classList.toggle('d-none', history.length === 0);
     if (status) {
         if (data.blocked_reason) {
             status.textContent = data.blocked_reason;
         } else {
-            status.textContent = held.length
+            status.textContent = active.length
                 ? `Còn ${Number(data.available_count || 0)} bộ hồ sơ chờ nhập.`
                 : `Bạn chưa giữ bộ hồ sơ nào. Còn ${Number(data.available_count || 0)} bộ chờ nhập: bấm "Xin hồ sơ mới".`;
         }

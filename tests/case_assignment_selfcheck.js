@@ -33,8 +33,8 @@ for (const source of [workflowJs, managementJs]) {
 assert.match(managementJs, /timeZone:\s*'Asia\/Ho_Chi_Minh'/, 'project_management.js must format with Asia/Ho_Chi_Minh');
 assert.doesNotMatch(managementJs, /due_at\.substring\(0,\s*16\)/, 'due_at must not use UTC substring');
 assert.doesNotMatch(managementJs, /assigned_at\.substring\(0,\s*16\)/, 'assigned_at must not use UTC substring');
-assert.match(html, /project_management\.js\?v=2\.31/, 'admin.html must load project_management.js?v=2.31');
-assert.match(html, /project_workflow\.js\?v=1\.19/, 'admin.html must load project_workflow.js?v=1.19');
+assert.match(html, /project_management\.js\?v=2\.32/, 'admin.html must load project_management.js?v=2.32');
+assert.match(html, /project_workflow\.js\?v=1\.20/, 'admin.html must load project_workflow.js?v=1.20');
 
 // 6. Fix infinite recursion in formatVietnamDateTime and verify actual timezone output
 const vm = require('node:vm');
@@ -114,7 +114,7 @@ const DOSSIERS = {
     const elements = {};
     ['workflowDossiersBody', 'workflowDossiersSummary', 'caseRevokeTargetInfo', 'caseRevokeRoleLabel',
         'caseRevokeReasonSelect', 'caseRevokeNoteInput', 'caseRevokeNewUserSelect', 'submitCaseRevokeBtn',
-        'caseRevokeModal'].forEach(id => { elements[id] = fakeElement(id.endsWith('Select') ? 'select' : 'div'); });
+        'caseRevokeModal', 'actionNeededDossiersSummary', 'actionNeededDossiersBody'].forEach(id => { elements[id] = fakeElement(id.endsWith('Select') ? 'select' : 'div'); });
     const body = elements.workflowDossiersBody;
     const calls = [];
     const alerts = [];
@@ -232,6 +232,39 @@ const DOSSIERS = {
     uiCtx.renderWorkflowDossiers({ ...DOSSIERS, handover_locked: true });
     const lockedButtons = findAll(body, node => node.tagName === 'BUTTON');
     assert.deepStrictEqual(lockedButtons, [], 'Dự án đã khóa bàn giao thì không giao / thu hồi được');
+
+    // XH6c (D12): bộ chỉ có file bìa: lời lỗi dữ liệu, không có ô giao, không tính vào số bộ chưa giao.
+    const COVER = { case_id: 7, case_key: '2020/003', folder_key: '2020/003/0009', label: 'Hộp 3 / Hồ sơ 0009',
+        pdf_count: 1, input: null, reviewer: null, entry_qc: null, cover_only: true,
+        data_error: 'Bộ hồ sơ chỉ có file bìa, chưa có PDF văn bản: tải bổ sung hoặc xóa bìa.' };
+    body.replaceChildren();
+    uiCtx.renderWorkflowDossiers({ ...DOSSIERS, dossiers: [...DOSSIERS.dossiers, COVER] });
+    assert.strictEqual(elements.workflowDossiersSummary.textContent,
+        '3 bộ hồ sơ: 1 bộ chưa giao người nhập, 1 bộ chưa giao người kiểm tra. Hạn mỗi bộ tính từ lúc giao.'
+        + ' 1 bộ chỉ có file bìa (lỗi dữ liệu).');
+    const coverRow = body.children[2];
+    assert.strictEqual(coverRow.children[0].children[1].textContent, COVER.data_error);
+    assert.strictEqual(coverRow.children[0].children[1].className, 'small text-danger');
+    for (const index of [2, 3]) {
+        assert.strictEqual(coverRow.children[index].textContent, 'Không giao được (lỗi dữ liệu)');
+        assert.deepStrictEqual(findAll(coverRow.children[index], node => ['SELECT', 'BUTTON'].includes(node.tagName)), []);
+    }
+
+    // "Hồ sơ cần xử lý": bộ chỉ có bìa hiện lỗi dữ liệu, không có nút thu hồi; việc quá hạn vẫn có nút.
+    uiCtx.renderActionNeededDossiers([
+        { project_name: 'DA', label: 'Hộp 3 / Hồ sơ 0009', role: null, role_label: 'Lỗi dữ liệu', issues: ['cover_only'],
+          message: COVER.data_error, is_overdue: false },
+        { project_name: 'DA', label: 'Hộp 3 / Hồ sơ 0008', role: 'input', issues: ['overdue'], is_overdue: true,
+          overdue_hours: 5, assignee_full_name: 'Người nhập', assignee_username: 'ctv1', due_at: '2026-12-01T01:00:00Z' },
+    ]);
+    assert.match(elements.actionNeededDossiersSummary.textContent, /^Có 2 việc cần xử lý \(bộ chỉ có file bìa/);
+    const [coverItem, overdueItem] = elements.actionNeededDossiersBody.children;
+    assert.strictEqual(coverItem.children[2].textContent, 'Lỗi dữ liệu');
+    assert.deepStrictEqual(coverItem.children[4].children.map(node => node.textContent),
+        ['Chỉ có file bìa', COVER.data_error]);
+    assert.deepStrictEqual(findAll(coverItem, node => node.tagName === 'BUTTON'), [], 'Bộ chỉ có bìa: không thu hồi');
+    assert.strictEqual(coverItem.children[6].textContent, 'Sửa dữ liệu PDF');
+    assert.strictEqual(findAll(overdueItem, node => node.tagName === 'BUTTON')[0].textContent, 'Thu hồi / Giao lại');
 
     console.log('Dossier assignment self-check passed.');
 })().catch(error => {

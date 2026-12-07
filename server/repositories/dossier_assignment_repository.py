@@ -70,6 +70,19 @@ class DossierAssignmentRepository(BaseRepository[DossierAssignment]):
             .all()
         )
 
+    def active_assets_with_project(self, project_id: int | None = None):
+        """(PDF đang dùng, hộp, dự án) của một dự án hoặc mọi dự án chưa khóa bàn giao (XH6c: tìm bộ chỉ có bìa)."""
+        query = (
+            self.session.query(ProjectDocumentAsset, ProjectCase, Project)
+            .join(ProjectCase, ProjectCase.id == ProjectDocumentAsset.case_id)
+            .join(Project, Project.id == ProjectDocumentAsset.project_id)
+            .filter(ProjectDocumentAsset.status == "active", Project.handover_locked_at.is_(None))
+        )
+        if project_id is not None:
+            query = query.filter(ProjectDocumentAsset.project_id == project_id)
+        return query.order_by(Project.name, Project.id, ProjectCase.case_key, ProjectDocumentAsset.relative_path,
+                              ProjectDocumentAsset.id).all()
+
     def active_rows_with_context(self, project_id: int | None = None):
         """(phân công, dự án, hộp, người giữ) của mọi phân công đang hiệu lực (một dự án hoặc tất cả)."""
         query = (

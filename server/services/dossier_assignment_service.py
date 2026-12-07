@@ -22,6 +22,9 @@ from server.utils.dossier_utils import dossier_folder_key, dossier_label, natura
 ROLES = ("input", "reviewer")
 ROLE_LABELS = {"input": "người nhập", "reviewer": "người kiểm tra"}
 INPUT_DONE_STATUSES = {"pending_review", "completed"}
+# XH6c (D12): bộ có PDF nhưng không có PDF văn bản nào (chỉ file bìa) là lỗi dữ liệu.
+COVER_ONLY_CODE = "dossier_cover_only"
+COVER_ONLY_MESSAGE = "Bộ hồ sơ chỉ có file bìa, chưa có PDF văn bản: tải bổ sung hoặc xóa bìa."
 
 VALID_REASONS = {
     "overdue": "Quá hạn",
@@ -67,10 +70,13 @@ def project_dossiers(asset_rows) -> dict[tuple[int, str], dict]:
             "folder_key": folder_key,
             "label": dossier_label(case_row.display_name, case_row.case_key, folder_key),
             "pdf_count": 0,
+            "text_pdf_count": 0,
             "document_ids": [],
             "all_document_ids": [],
         })
         item["pdf_count"] += 1
+        if not is_cover_file(asset.original_filename or ""):
+            item["text_pdf_count"] += 1
         if asset.assigned_document_id is not None:
             item["all_document_ids"].append(asset.assigned_document_id)
         if asset.assigned_document_id is not None and not is_cover_file(asset.original_filename or ""):
@@ -79,6 +85,15 @@ def project_dossiers(asset_rows) -> dict[tuple[int, str], dict]:
         dossiers.items(),
         key=lambda pair: (natural_key(pair[1]["case_key"]), natural_key(pair[0][1]), pair[0][0]),
     ))
+
+
+def is_cover_only(dossier) -> bool:
+    """D12: bộ chỉ có file bìa (lỗi dữ liệu): không giao, không xin, không chốt được."""
+    return dossier["text_pdf_count"] == 0
+
+
+def cover_only_error() -> HTTPException:
+    return HTTPException(status_code=409, detail={"code": COVER_ONLY_CODE, "message": COVER_ONLY_MESSAGE})
 
 
 def input_done(dossier, latest_statuses) -> bool:
@@ -121,6 +136,9 @@ def list_project_dossiers(db, *, project_id) -> dict:
     items = []
     for (case_id, folder_key), dossier in dossiers.items():
         item = {key: value for key, value in dossier.items() if key not in ("document_ids", "all_document_ids")}
+        # XH6c (D12): bộ chỉ có bìa hiện lỗi dữ liệu, không có ô giao.
+        item["cover_only"] = is_cover_only(dossier)
+        item["data_error"] = COVER_ONLY_MESSAGE if item["cover_only"] else None
         for role in ROLES:
             row = by_key.get((case_id, folder_key, role))
             item[role] = _assignment_dict(row, users.get(row.user_id)) if row else None
@@ -212,6 +230,8 @@ def assign_dossier(db, *, project_id, case_id, folder_key, role, user_id, actor_
     repository = DossierAssignmentRepository(db)
     _lock_project(repository, db, project_id)
     dossier = _find_dossier(repository, project_id, case_id, folder_key)
+    if is_cover_only(dossier):
+        raise cover_only_error()
     if repository.active_row(case_id, folder_key, role) is not None:
         raise HTTPException(status_code=409, detail=f"Bộ hồ sơ đã có {ROLE_LABELS[role]}")
     user = _check_assignee(repository, project_id=project_id, case_id=case_id, folder_key=folder_key, role=role,
@@ -248,6 +268,8 @@ def revoke_dossier(db, *, project_id, case_id, folder_key, role, reason_code, no
     if new_user_id is not None and new_user_id == current.user_id:
         raise HTTPException(status_code=409, detail="Không cho giao lại cho chính người đang giữ bộ hồ sơ")
     user = None
+    if new_user_id is not None and is_cover_only(dossier):
+        raise cover_only_error()  # D12: thu hồi được, không chuyển giao bộ chỉ có bìa
     if new_user_id is not None:
         user = _check_assignee(repository, project_id=project_id, case_id=case_id, folder_key=folder_key,
                                role=role, user_id=new_user_id)
@@ -307,16 +329,53 @@ def release_assignments_of_removed_members(db, *, project_id, input_user_ids, re
     return {"input_dossiers_released": released["input"], "reviewer_dossiers_released": released["reviewer"]}
 
 
+def _cover_only_items(repository, project_id) -> list[dict]:
+    """D12: bộ chỉ có file bìa (dự án chưa khóa bàn giao) hiện cho Admin, giao hay chưa giao đều hiện."""
+    by_project = {}
+    for asset, case_row, project in repository.active_assets_with_project(project_id):
+        by_project.setdefault(project.id, (project, []))[1].append((asset, case_row))
+    items = []
+    for project, asset_rows in by_project.values():
+        for dossier in project_dossiers(asset_rows).values():
+            if not is_cover_only(dossier):
+                continue
+            items.append({
+                "project_id": project.id,
+                "project_name": project.name,
+                "case_id": dossier["case_id"],
+                "case_key": dossier["case_key"],
+                "folder_key": dossier["folder_key"],
+                "label": dossier["label"],
+                "role": None,
+                "role_label": "Lỗi dữ liệu",
+                "assignee_user_id": None,
+                "assignee_username": None,
+                "assignee_full_name": None,
+                "assignee_locked": False,
+                "assignee_expired": False,
+                "assigned_at": None,
+                "due_at": None,
+                "deadline_days": None,
+                "issues": ["cover_only"],
+                "message": COVER_ONLY_MESSAGE,
+                "is_overdue": False,
+                "overdue_hours": 0,
+            })
+    return items
+
+
 def list_action_needed_dossiers(db, *, project_id=None) -> list[dict]:
-    """Bộ hồ sơ cần xử lý: người giữ bị khóa / CTV hết hạn, hoặc quá hạn mà chưa xong.
+    """Bộ hồ sơ cần xử lý: bộ chỉ có file bìa (lỗi dữ liệu, D12, lên đầu); người giữ bị khóa / CTV hết hạn,
+    hoặc quá hạn mà chưa xong.
 
     Người nhập xong = nộp xong (Q3). Người kiểm xong = bộ đã có kết quả Check nhập theo bộ (D2; XH5 mới ghi kết quả,
     nên trước XH5 bộ quá hạn của người kiểm luôn hiện ở đây).
     """
     repository = DossierAssignmentRepository(db)
+    result = _cover_only_items(repository, project_id)
     rows = repository.active_rows_with_context(project_id)
     if not rows:
-        return []
+        return result
     now = get_utc_now()
     overdue_rows = [(row, project, case_row) for row, project, case_row, _user in rows
                     if row.due_at is not None and row.due_at < now]
@@ -328,7 +387,6 @@ def list_action_needed_dossiers(db, *, project_id=None) -> list[dict]:
     ) if overdue_rows else {}
     reviewed = repository.qc_result_keys({case_row.id for _row, _project, case_row in overdue_rows})
 
-    result = []
     for row, project, case_row, user in rows:
         issues = []
         if account_policy.is_locked(user):
@@ -413,6 +471,9 @@ def _input_request_state(db, repository, *, project, user_id) -> dict:
             item["entry_qc"] = result_dict(qc_row)
             item["error_files"] = (dossier_error_files(db, dossier, assets_by_document)
                                    if qc_row is not None and not qc_row.passed else [])
+            # XH6c (D13): "Bộ hồ sơ đang giữ" = chưa nộp xong, hoặc không đạt chờ xác nhận; còn lại vào "Lịch sử".
+            item["cover_only"] = is_cover_only(dossier)
+            item["section"] = "active" if (not done or result_state(qc_row) == "failed") else "history"
             held.append(item)
             if not done:
                 pending.append(item)

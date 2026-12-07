@@ -218,8 +218,10 @@ function renderWorkflowDossiers(data) {
     const dossiers = data.dossiers || [];
     const eligible = data.eligible_users || {};
     const locked = Boolean(data.handover_locked);
-    const missingInput = dossiers.filter(item => !item.input).length;
-    const missingReviewer = dossiers.filter(item => !item.reviewer).length;
+    // XH6c (D12): bộ chỉ có file bìa là lỗi dữ liệu, không giao được, không tính vào số bộ chưa giao.
+    const coverOnly = dossiers.filter(item => item.cover_only).length;
+    const missingInput = dossiers.filter(item => !item.input && !item.cover_only).length;
+    const missingReviewer = dossiers.filter(item => !item.reviewer && !item.cover_only).length;
 
     if (summary) {
         if (!dossiers.length) {
@@ -228,7 +230,8 @@ function renderWorkflowDossiers(data) {
             summary.textContent = `Dự án đã khóa bàn giao: ${dossiers.length} bộ hồ sơ, không giao lại được.`;
         } else {
             summary.textContent = `${dossiers.length} bộ hồ sơ: ${missingInput} bộ chưa giao người nhập, `
-                + `${missingReviewer} bộ chưa giao người kiểm tra. Hạn mỗi bộ tính từ lúc giao.`;
+                + `${missingReviewer} bộ chưa giao người kiểm tra. Hạn mỗi bộ tính từ lúc giao.`
+                + (coverOnly ? ` ${coverOnly} bộ chỉ có file bìa (lỗi dữ liệu).` : '');
         }
     }
 
@@ -249,6 +252,12 @@ function renderWorkflowDossiers(data) {
         const strong = document.createElement('strong');
         strong.textContent = dossier.label || dossier.folder_key || '';
         tdLabel.appendChild(strong);
+        if (dossier.cover_only) {
+            const error = document.createElement('div');
+            error.className = 'small text-danger';
+            error.textContent = dossier.data_error || 'Bộ hồ sơ chỉ có file bìa, chưa có PDF văn bản.';
+            tdLabel.appendChild(error);
+        }
         tr.appendChild(tdLabel);
 
         const tdPdf = document.createElement('td');
@@ -327,9 +336,9 @@ function renderDossierRoleCell(dossier, role, users, locked) {
         }
         return td;
     }
-    if (locked) {
+    if (locked || dossier.cover_only) {
         td.className = 'text-muted fst-italic';
-        td.textContent = 'Chưa giao';
+        td.textContent = dossier.cover_only ? 'Không giao được (lỗi dữ liệu)' : 'Chưa giao';
         return td;
     }
     // BR-04: không giao người nhập trùng người kiểm tra của cùng bộ (và ngược lại).

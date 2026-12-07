@@ -618,7 +618,7 @@ function renderActionNeededDossiers(items) {
     if (summaryEl) {
         summaryEl.textContent = items.length === 0
             ? 'Hiện không có bộ hồ sơ nào cần xử lý.'
-            : `Có ${items.length} việc cần xử lý (quá hạn chưa xong, hoặc người giữ bị khóa / CTV hết hạn).`;
+            : `Có ${items.length} việc cần xử lý (bộ chỉ có file bìa, quá hạn chưa xong, hoặc người giữ bị khóa / CTV hết hạn).`;
     }
     if (!items.length) {
         actionNeededMessageRow(bodyEl, 'Không có bộ hồ sơ nào cần xử lý.');
@@ -630,7 +630,7 @@ function renderActionNeededDossiers(items) {
         const cells = [
             item.project_name || '',
             item.label || item.folder_key || '',
-            ACTION_NEEDED_ROLE_LABELS[item.role] || item.role || '',
+            ACTION_NEEDED_ROLE_LABELS[item.role] || item.role_label || item.role || '',
         ];
         cells.forEach((text, index) => {
             const td = document.createElement('td');
@@ -659,12 +659,20 @@ function renderActionNeededDossiers(items) {
         if (item.is_overdue) badges.push(['bg-danger', `Quá hạn ${Number(item.overdue_hours || 0)} giờ`]);
         if (item.assignee_locked) badges.push(['bg-danger', 'Tài khoản bị khóa']);
         if (item.assignee_expired) badges.push(['bg-danger', 'CTV hết hạn']);
+        const coverOnly = Array.isArray(item.issues) && item.issues.includes('cover_only');
+        if (coverOnly) badges.push(['bg-warning text-dark', 'Chỉ có file bìa']);
         badges.forEach(([cls, text]) => {
             const badge = document.createElement('span');
             badge.className = `badge ${cls} me-1`;
             badge.textContent = text;
             tdStatus.appendChild(badge);
         });
+        if (coverOnly && item.message) {
+            const note = document.createElement('div');
+            note.className = 'small text-danger';
+            note.textContent = item.message;
+            tdStatus.appendChild(note);
+        }
         tr.appendChild(tdStatus);
 
         const tdDates = document.createElement('td');
@@ -684,12 +692,18 @@ function renderActionNeededDossiers(items) {
 
         const tdAction = document.createElement('td');
         tdAction.className = 'text-center';
-        const revokeBtn = document.createElement('button');
-        revokeBtn.type = 'button';
-        revokeBtn.className = 'btn btn-sm btn-outline-danger';
-        revokeBtn.textContent = 'Thu hồi / Giao lại';
-        revokeBtn.addEventListener('click', () => openCaseRevokeModal({ ...item, source: 'action-needed' }));
-        tdAction.appendChild(revokeBtn);
+        if (coverOnly) {
+            // D12: sửa dữ liệu (tải bổ sung PDF văn bản hoặc xóa bìa), không có người giữ để thu hồi.
+            tdAction.className = 'text-center small text-muted';
+            tdAction.textContent = 'Sửa dữ liệu PDF';
+        } else {
+            const revokeBtn = document.createElement('button');
+            revokeBtn.type = 'button';
+            revokeBtn.className = 'btn btn-sm btn-outline-danger';
+            revokeBtn.textContent = 'Thu hồi / Giao lại';
+            revokeBtn.addEventListener('click', () => openCaseRevokeModal({ ...item, source: 'action-needed' }));
+            tdAction.appendChild(revokeBtn);
+        }
         tr.appendChild(tdAction);
         bodyEl.appendChild(tr);
     });
