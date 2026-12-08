@@ -479,6 +479,7 @@ class ProjectPolicyRequest(BaseModel):
     fonds_code: Any = None
     fonds_name: Any = None
     catalog_number: Any = None
+    default_year: Any = None
 
 
 @router.get("/{project_id}/policy")

@@ -73,7 +73,7 @@ def build_cover_catalog(db, *, project_id: int) -> dict:
     rows = []
     for (case_id, folder), files in groups.items():
         case_row = cases.get(case_id)
-        year, box = _case_box(case_row) if case_row else (None, None)
+        year, box = _case_box(case_row, policy.get("default_year") or None) if case_row else (None, None)
         try:
             number, suffix = parse_dossier_number(folder)
         except CatalogValueError:

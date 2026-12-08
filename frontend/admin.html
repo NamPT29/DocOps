@@ -682,6 +682,11 @@
                 <label class="form-label fw-semibold" for="policy-file_notation">Ký hiệu hồ sơ (tùy chọn)</label>
                 <input type="text" class="form-control" id="policy-file_notation" data-policy-key="file_notation" maxlength="20" placeholder="Ví dụ: HC" autocomplete="off">
               </div>
+              <div class="col-md-6">
+                <label class="form-label fw-semibold" for="policy-default_year">Năm của hồ sơ (tùy chọn)</label>
+                <input type="text" class="form-control" id="policy-default_year" data-policy-key="default_year" maxlength="4" inputmode="numeric" placeholder="Ví dụ: 2005" autocomplete="off">
+                <div class="form-text">Chỉ dùng khi thư mục tải lên không có thư mục Năm (&lt;Hộp&gt;/&lt;Hồ sơ&gt;). Có thư mục Năm thì lấy theo thư mục. (QC-03)</div>
+              </div>
             </div>
             <div class="d-flex flex-wrap align-items-center gap-2 border-top pt-3">
               <span id="projectPolicyStatus" class="small text-muted me-auto" aria-live="polite"></span>

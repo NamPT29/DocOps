@@ -14,6 +14,7 @@ CASE_INPUT_ASSIGNMENT_REVISION = {"revision": "0010_case_input_assignment"}
 DOSSIER_ASSIGNMENT_REVISION = {"revision": "0025_dossier_assignments"}
 PDF_REMOVAL_REVISION = {"revision": "0027_pdf_folder_removal"}
 POLICY_FONDS_REVISION = {"revision": "0028_project_policy_fonds"}
+POLICY_DEFAULT_YEAR_REVISION = {"revision": "0029_project_policy_default_year"}
 
 
 class User(Base):
@@ -563,6 +564,8 @@ class ProjectPolicy(Base):
     fonds_code = Column(String(50), nullable=True, info=POLICY_FONDS_REVISION)
     fonds_name = Column(String(255), nullable=True, info=POLICY_FONDS_REVISION)
     catalog_number = Column(String(50), nullable=True, info=POLICY_FONDS_REVISION)
+    # SN8: năm của hồ sơ khi thư mục tải lên không có thư mục Năm (<Hộp>/<Hồ sơ>), cho mã hồ sơ QC-03.
+    default_year = Column(Integer, nullable=True, info=POLICY_DEFAULT_YEAR_REVISION)
     updated_at = Column(DateTime, nullable=False, default=get_utc_now, onupdate=get_utc_now)
     updated_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)
 

@@ -10,9 +10,9 @@ const adminPage = fs.readFileSync('frontend/admin-page.js', 'utf8');
 
 const KEYS = [
     'error_threshold_percent', 'box_deadline_days',
-    'organ_code', 'file_notation',
+    'organ_code', 'file_notation', 'default_year',
 ];
-const TEXT_KEYS = ['organ_code', 'file_notation'];
+const TEXT_KEYS = ['organ_code', 'file_notation', 'default_year'];
 
 assert.doesNotMatch(source, /innerHTML|insertAdjacentHTML|document\.write/, 'Render with textContent only.');
 assert.match(html, /id="projectPolicyModal"/);
@@ -22,6 +22,9 @@ assert.deepEqual(Array.from(html.matchAll(/data-policy-key="([^"]+)"/g), match =
 // MG1: bỏ mục Phông lưu trữ (đóng gói không dùng phông).
 assert.doesNotMatch(html, /Phông lưu trữ|data-policy-key="fonds_/);
 assert.match(html, /for="policy-error_threshold_percent">Ngưỡng lỗi của hộp<\/label>/);
+// SN8: Năm của hồ sơ, dùng khi thư mục không có thư mục Năm.
+assert.match(html, /for="policy-default_year">Năm của hồ sơ \(tùy chọn\)<\/label>/);
+assert.match(html, /id="policy-default_year" data-policy-key="default_year" maxlength="4" inputmode="numeric" placeholder="Ví dụ: 2005"/);
 assert.match(html, /trả lại cả hộp\. Khác "tỷ lệ lỗi tối đa của biểu mẫu"\. \(QC-08, BR-07\)/);
 assert.doesNotMatch(html, /<h6 class="text-primary">[^<]*\(QC-|<label[^>]*>[^<]*\((QC|BR)-/);
 assert.match(html, /Cài đặt dự án: <span id="projectPolicyModalTitle">/);
@@ -66,7 +69,7 @@ const policy = {
     qc_version: 'QC-01 v0.4.2',
     defaults: {
         error_threshold_percent: 5, box_deadline_days: 2,
-        organ_code: null, file_notation: null,
+        organ_code: null, file_notation: null, default_year: null,
     },
     overrides: Object.fromEntries(KEYS.map(key => [key, null])),
     updated_by: null,
@@ -124,11 +127,13 @@ vm.runInContext(source, sandbox);
     byKey.error_threshold_percent.value = 'abc';
     byKey.box_deadline_days.value = '';
     byKey.file_notation.value = '  HC ';
+    byKey.default_year.value = ' 2005 ';
 
     let payload = sandbox.collectProjectPolicyPayload();
     assert.equal(payload.error_threshold_percent, 'abc', 'Unparsable text goes to the server for a clear error.');
     assert.equal(payload.box_deadline_days, null);
     assert.equal(payload.file_notation, 'HC');
+    assert.equal(payload.default_year, '2005', 'Năm gửi dạng chữ, máy chủ kiểm và đổi sang số.');
 
 
     byKey.error_threshold_percent.value = '4.5';

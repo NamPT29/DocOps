@@ -33,7 +33,10 @@ STATUS_LABELS = {
 PROBLEM_NO_ORGAN = "Chưa có Mã cơ quan (Thao tác → Cài đặt dự án)"
 PROBLEM_NOT_IN_DOSSIER = "File không nằm trong thư mục hồ sơ (<Hộp>/<Hồ sơ>/file.pdf)"
 PROBLEM_BAD_FOLDER = "Tên thư mục hồ sơ không đọc được số hồ sơ"
-PROBLEM_NO_YEAR = "Không đọc được năm: thư mục phải là <Năm>/<Hộp>/<Hồ sơ>"
+PROBLEM_NO_YEAR = (
+    "Không đọc được năm: thư mục phải là <Năm>/<Hộp>/<Hồ sơ>, "
+    "hoặc nhập Năm của hồ sơ (Thao tác → Cài đặt dự án)"
+)
 PROBLEM_NOT_APPROVED = "Văn bản chưa hoàn thành nhập liệu"
 PLAN_COLUMNS = (
     ("Năm", 8), ("Hộp", 10), ("Thư mục hồ sơ", 14), ("File hiện tại", 40), ("Loại", 9), ("STT", 6),
@@ -76,12 +79,12 @@ def code_year(dossier) -> int:
     return dossier.box_year if dossier.box_year is not None else dossier.start_year
 
 
-def _case_box(case_row) -> tuple[int | None, int | None]:
-    """(năm, hộp) của một hộp; năm trống nếu thư mục trên hộp không phải năm."""
+def _case_box(case_row, default_year=None) -> tuple[int | None, int | None]:
+    """(năm, hộp) của một hộp. Năm lấy từ thư mục trên hộp; thư mục đó không phải năm thì dùng Năm của hồ sơ
+    trong Cài đặt dự án (SN8, ``default_year``), không có thì trống."""
     identity = box_identity_of_case_key(case_row.case_key)
-    if identity is not None:
-        return identity
-    return None, box_number_from_folder(case_row.display_name)
+    year, box = identity if identity is not None else (None, box_number_from_folder(case_row.display_name))
+    return (year if year is not None else default_year), box
 
 
 def _location(asset, case_level: int) -> tuple[str | None, str]:
@@ -102,6 +105,7 @@ def build_plan(db, *, project_id: int, with_sources: bool = False) -> dict:
     policy = get_effective_policy(db, project_id=project_id)
     organ_code = policy.get("organ_code") or ""
     default_notation = policy.get("file_notation") or None
+    default_year = policy.get("default_year") or None
     root = handover_root(project)
 
     cases = {case_row.id: case_row for case_row in repository.cases(project_id)}
@@ -118,14 +122,14 @@ def build_plan(db, *, project_id: int, with_sources: bool = False) -> dict:
     def group_order(item):
         (case_id, folder), _files = item
         case_row = cases.get(case_id)
-        year, box = _case_box(case_row) if case_row else (None, None)
+        year, box = _case_box(case_row, default_year) if case_row else (None, None)
         return (box is None, year or 0, box or 0, natural_key(case_row.display_name if case_row else ""),
                 natural_key(folder or ""))
 
     rows = []
     for (case_id, folder), files in sorted(groups.items(), key=group_order):
         case_row = cases.get(case_id)
-        year, box = _case_box(case_row) if case_row else (None, None)
+        year, box = _case_box(case_row, default_year) if case_row else (None, None)
         common = []
         number_key = None
         if not organ_code:

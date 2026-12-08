@@ -23,6 +23,7 @@ DEFAULTS = {
     "fonds_code": None,
     "fonds_name": None,
     "catalog_number": None,
+    "default_year": None,
 }
 PAY_FACTORS = ("bad_paper_factor", "overtime_factor", "sunday_factor")
 
@@ -130,6 +131,11 @@ def test_a_new_qc01_version_reaches_only_fields_left_empty(world, monkeypatch):
         ("fonds_code", "x" * 51, "Mã phông dài quá 50 ký tự"),
         ("fonds_name", "x" * 256, "Tên phông dài quá 255 ký tự"),
         ("catalog_number", "1" * 51, "Mục lục số dài quá 50 ký tự"),
+        ("default_year", "05", "năm 4 chữ số"),
+        ("default_year", 2005.5, "năm 4 chữ số"),
+        ("default_year", True, "năm 4 chữ số"),
+        ("default_year", 1944, "từ 1945 đến"),
+        ("default_year", 9999, "từ 1945 đến"),
     ],
 )
 def test_limits_are_checked_field_by_field(world, field, value, message):
@@ -178,6 +184,7 @@ def test_full_payload_can_be_saved(world):
         "fonds_code": "01",
         "fonds_name": "Bộ Y tế",
         "catalog_number": "1",
+        "default_year": 2005,
     }
     policy = _put(world, **payload)
     assert policy["values"] == payload
@@ -247,3 +254,15 @@ def test_fonds_fields_are_free_text_trimmed_and_stored(world):
     labels = {field["key"]: field["label"] for field in policy["fields"]}
     assert labels["fonds_name"] == "Tên phông"
     assert _put(world, fonds_name="x" * 255)["values"]["fonds_name"] == "x" * 255
+
+
+def test_default_year_is_stored_as_a_number(world):
+    """SN8: Năm của hồ sơ (dùng khi thư mục không có Năm); nhận số hoặc chữ "2005", để trống là không đặt."""
+    policy = _put(world, default_year=" 2005 ")
+    assert policy["values"]["default_year"] == 2005
+    assert world["db"].get(ProjectPolicy, world["project"].id).default_year == 2005
+    assert policy_service.get_effective_policy(world["db"], project_id=world["project"].id)["default_year"] == 2005
+    labels = {field["key"]: field["label"] for field in policy["fields"]}
+    assert labels["default_year"] == "Năm của hồ sơ"
+    assert _put(world, default_year=1945)["values"]["default_year"] == 1945
+    assert _put(world, default_year="")["values"]["default_year"] is None

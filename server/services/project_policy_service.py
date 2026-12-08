@@ -8,13 +8,14 @@ an admin set for one project stay (QC-01 v0.1.1, "Cách áp dụng giá trị m�
 
 import re
 from dataclasses import dataclass
-from datetime import timezone
+from datetime import date, timezone
 from decimal import Decimal, InvalidOperation
 
 from fastapi import HTTPException
 
 from server.models import ProjectPolicy
 from server.repositories.project_policy_repository import ProjectPolicyRepository
+from server.services.arrangement_catalog_parser import FIRST_VALID_YEAR
 
 QC_VERSION = "QC-01 v0.4.2"
 
@@ -27,6 +28,7 @@ QC01_DEFAULTS = {
     "fonds_code": None,
     "fonds_name": None,
     "catalog_number": None,
+    "default_year": None,
 }
 
 _ORGAN_CODE = re.compile(r"^[A-Za-z0-9._-]{1,50}$")
@@ -38,7 +40,7 @@ class PolicyField:
     key: str
     label: str
     qc: str
-    kind: str  # percent | days | organ_code | file_notation | text
+    kind: str  # percent | days | organ_code | file_notation | text | year
     max_length: int = 0
 
 
@@ -51,6 +53,8 @@ POLICY_FIELDS = (
     PolicyField("fonds_code", "Mã phông", "QC-16", "text", 50),
     PolicyField("fonds_name", "Tên phông", "QC-16", "text", 255),
     PolicyField("catalog_number", "Mục lục số", "QC-16", "text", 50),
+    # SN8: chỉ dùng khi thư mục tải lên không có thư mục Năm (<Hộp>/<Hồ sơ>); có thư mục Năm thì lấy theo thư mục.
+    PolicyField("default_year", "Năm của hồ sơ", "QC-03", "year"),
 )
 # Chuẩn xuất (QC-01) không còn là cài đặt dự án từ QC-01 v0.4.2: chỉ còn hồ sơ xuất Khối Nhà nước
 # (NN-SIP), Khối Đảng (DANG-HD40) đã bỏ; cột cũ xóa ở migration 0022.
@@ -75,6 +79,19 @@ def _decimal(field, value, *, minimum, maximum):
     return number
 
 
+def _year(field, value):
+    """Năm 4 chữ số, cùng khoảng với thư mục Năm (từ FIRST_VALID_YEAR tới năm nay)."""
+    if isinstance(value, bool) or isinstance(value, float):
+        raise ValueError(f"{field.label} phải là năm 4 chữ số.")
+    text = str(value).strip()
+    if not re.fullmatch(r"\d{4}", text):
+        raise ValueError(f"{field.label} phải là năm 4 chữ số.")
+    year = int(text)
+    if not FIRST_VALID_YEAR <= year <= date.today().year:
+        raise ValueError(f"{field.label} phải từ {FIRST_VALID_YEAR} đến {date.today().year}.")
+    return year
+
+
 def clean_policy_value(field: PolicyField, value):
     """Return the value to store (``None`` = follow QC-01) or raise ``ValueError``."""
     if value is None or (isinstance(value, str) and not value.strip()):
@@ -87,6 +104,8 @@ def clean_policy_value(field: PolicyField, value):
         if not 1 <= value <= 365:
             raise ValueError(f"{field.label} phải từ 1 đến 365 ngày.")
         return value
+    if field.kind == "year":
+        return _year(field, value)
     text = str(value).strip()
     if field.kind == "text":
         text = " ".join(text.split())

@@ -172,3 +172,17 @@ def test_endpoint_downloads_xlsx_and_rejects_unknown_project(db, world):
     with pytest.raises(HTTPException) as error:
         arrangement.api_cover_catalog(9999, current_user=ADMIN, db=db)
     assert error.value.status_code == 404
+
+
+def test_boxes_without_a_year_folder_use_the_project_year(db, world):
+    """SN8: hộp không có thư mục Năm thì cột Năm của mục lục lấy Năm của hồ sơ trong Cài đặt dự án."""
+    for case_row in db.query(ProjectCase).filter_by(project_id=world.id).all():
+        case_row.case_key = case_row.case_key.rsplit("/", 1)[-1]
+    db.commit()
+    assert {row["box_year"] for row in build_cover_catalog(db, project_id=world.id)["rows"]} == {""}
+    db.query(ProjectPolicy).filter_by(project_id=world.id).one().default_year = 2005
+    db.commit()
+    rows = build_cover_catalog(db, project_id=world.id)["rows"]
+    assert [(row["box_year"], row["box_number"], row["dossier"]) for row in rows] == [
+        ("2005", "001", "01"), ("2005", "001", "02"), ("2005", "002", "03"),
+    ]

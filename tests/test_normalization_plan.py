@@ -163,6 +163,21 @@ def test_every_problem_is_reported_per_file(db, world):
         assert rows[path]["dossier_code"] == rows[path]["target_path"] == ""
 
 
+def test_project_default_year_fills_boxes_without_a_year_folder(db, world):
+    """SN8: thư mục <Hộp>/<Hồ sơ> không có Năm thì dùng Năm của hồ sơ trong Cài đặt dự án; có thư mục Năm thì
+    vẫn lấy theo thư mục."""
+    project, policy = world
+    policy.default_year = 2005
+    db.commit()
+    rows = rows_by_path(build_plan(db, project_id=project.id))
+    no_year = rows["Phong/0002/020/1.pdf"]
+    assert no_year["problems"] == []
+    assert no_year["year"] == 2005
+    assert no_year["dossier_code"] == "H05.02.02.2005.20"
+    assert no_year["target_path"] == f"{ROOT}/H05.02.02/2005/H05.02.02.2005.20/H05.02.02.2005.20.0000001.pdf"
+    assert rows["2006/0001/012/2.pdf"]["dossier_code"] == "H05.02.02.2006.12", "thư mục Năm thắng cài đặt"
+
+
 def test_missing_organ_code_blocks_every_file(db, world):
     project, policy = world
     policy.organ_code = None
