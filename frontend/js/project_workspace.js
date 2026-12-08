@@ -59,7 +59,10 @@ function applyEmployeeProjectQueue(workspace) {
     saveQueueState();
     renderFileQueue();
     if (uploadedFilesQueue.length) {
-        selectFileFromQueue(0, { allowSubmissionNavigation: false });
+        // Tải lại / "Làm mới" (người dùng 08/12/2026): mở tệp chưa nhập đầu tiên để nhập tiếp. Mọi tệp đã nhập thì
+        // mở tệp đầu; form của tệp đã nhập bị khóa (pdf_handler.js), bấm tên tệp mới mở bản đã lưu.
+        const firstOpen = uploadedFilesQueue.findIndex(file => file.completed !== true);
+        selectFileFromQueue(firstOpen >= 0 ? firstOpen : 0, { allowSubmissionNavigation: false });
     } else {
         showEmptyPdfQueueState('Bạn chưa giữ bộ hồ sơ nào trong dự án này. Bấm "Xin hồ sơ mới" để nhận việc.');
     }

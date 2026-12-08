@@ -4,10 +4,21 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const { withTimeout } = require('./js_helpers');
 
+const classSet = () => {
+    const set = new Set();
+    return { add: c => set.add(c), remove: c => set.delete(c), contains: c => set.has(c),
+             toggle(c, force) { if (force) set.add(c); else set.delete(c); } };
+};
+const formInput = { disabled: false };
 const elements = {
     pdfIframe: { style: {}, src: '' },
     pdfPlaceholder: { style: {}, textContent: '' },
+    actionButtonsRow: { classList: classSet() },
+    clearFormBtn: { classList: classSet() },
+    enteredFileNotice: { classList: classSet() },
 };
+const locked = () => formInput.disabled && elements.actionButtonsRow.classList.contains('d-none')
+    && !elements.enteredFileNotice.classList.contains('d-none');
 const calls = [];
 const storage = new Map();
 const sandbox = {
@@ -22,7 +33,8 @@ const sandbox = {
         removeItem: key => storage.delete(key),
     },
     window: { activeTemplateConfig: {}, pdfLinkState: { setLinked() {}, isLinked: () => true } },
-    document: { getElementById: id => elements[id] || null, querySelectorAll: () => [] },
+    document: { getElementById: id => elements[id] || null,
+                querySelectorAll: selector => (selector.includes('#dataForm') ? [formInput] : []) },
     async authFetch() { return { ok: true, async blob() { return { size: 1 }; } }; },
     editSubmission(id) { calls.push(['edit', id]); sandbox.currentEditingId = id; },
     cancelEdit() { calls.push(['cancel']); sandbox.currentEditingId = null; },
@@ -66,11 +78,29 @@ const select = index => withTimeout(vm.runInContext(`selectFileFromQueue(${index
     assert.deepEqual(calls, [['cancel'], ['draft']]);
     assert.equal(sandbox.currentEditingId, null);
 
-    // 4) Tệp đánh dấu đã nhập nhưng chưa biết mã bản nhập: không mở gì, nạp nháp như cũ.
+    assert.equal(locked(), false, 'tệp chưa nhập: form mở để nhập');
+
+    // 4) Tệp đánh dấu đã nhập nhưng chưa biết mã bản nhập: không mở gì, nạp nháp như cũ; form bị khóa.
     calls.length = 0;
     await select(3);
     await tick();
     assert.deepEqual(calls, [['draft']]);
+    assert.equal(locked(), true, 'tệp đã nhập: khóa form, ẩn nút lưu, hiện nhắc bấm tên tệp');
+    await select(1);
+    assert.equal(locked(), false, 'sang tệp chưa nhập thì mở khóa');
+
+    // 4b) "Làm mới" chọn tệp đã nhập do chương trình: không mở bản đã lưu nhưng khóa form.
+    calls.length = 0;
+    await withTimeout(vm.runInContext('selectFileFromQueue(0, { allowSubmissionNavigation: false })', sandbox), 'chọn ngầm tệp đã nhập');
+    await tick();
+    assert.equal(calls.some(call => call[0] === 'edit'), false);
+    assert.equal(locked(), true);
+    // Bấm tên tệp đó: mở bản đã lưu (editSubmission tự đặt chế độ xem), bỏ khóa của tệp đã nhập.
+    await select(0);
+    await tick();
+    assert.deepEqual(calls.filter(call => call[0] === 'edit'), [['edit', 16]]);
+    assert.equal(elements.enteredFileNotice.classList.contains('d-none'), true);
+    sandbox.currentEditingId = null;
 
     // 5) Chọn tệp do chương trình (allowSubmissionNavigation: false): không mở, không thoát.
     calls.length = 0;

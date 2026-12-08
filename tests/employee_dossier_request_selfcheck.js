@@ -16,7 +16,7 @@ assert.match(html, /id="requestDossierButton" data-action="requestInputDossier"/
 assert.match(html, /<details id="employeeDossierHistory" class="[^"]*\bd-none\b[^"]*">/, 'Lịch sử mặc định thu gọn, ẩn khi trống');
 assert.match(html, /id="employeeDossierHistoryList"/);
 assert.match(html, /id="employeeDossierHistoryCount"/);
-assert.match(html, /js\/project_workspace\.js\?v=1\.08/);
+assert.match(html, /js\/project_workspace\.js\?v=1\.09/);
 assert.match(html, /index-page\.js\?v=1\.06/);
 assert.match(indexPage, /requestInputDossier: \(\) => requestInputDossier\(\)/);
 assert.doesNotMatch(workspaceJs, /innerHTML/);

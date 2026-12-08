@@ -484,6 +484,21 @@ function updatePdfLinkUI() {
     if (folderBadge) folderBadge.title = activeDocumentFolderPath || 'PDF này không có metadata folder';
 }
 
+// Tệp đã nhập được chọn mà không mở bản đã lưu (Làm mới, chọn do chương trình, tệp đã nhập chưa rõ mã bản nhập):
+// khóa form, ẩn nút lưu, nhắc bấm tên tệp để xem bản đã lưu; không nhập mới đè lên tệp đã nhập (người dùng 08/12/2026).
+function setEnteredFileLock(locked) {
+    window.enteredFileLocked = locked;
+    document.querySelectorAll('#dataForm input, #dataForm textarea, #dataForm select').forEach(input => {
+        input.disabled = locked;
+    });
+    const actions = document.getElementById('actionButtonsRow');
+    if (actions) actions.classList.toggle('d-none', locked);
+    const clearButton = document.getElementById('clearFormBtn');
+    if (clearButton) clearButton.classList.toggle('d-none', locked);
+    const notice = document.getElementById('enteredFileNotice');
+    if (notice) notice.classList.toggle('d-none', !locked);
+}
+
 const UNSUBMITTED_REVIEW_MESSAGE = 'Bản nhập này người nhập chưa nộp duyệt nên chưa kiểm tra được. '
     + 'Người nhập cần bấm Nộp duyệt trong tab "Hồ sơ đã nhập".';
 
@@ -561,6 +576,13 @@ async function selectFileFromQueue(index, { allowSubmissionNavigation = true } =
         && typeof cancelEdit === 'function') {
         window.queueOpenedSubmissionId = null;
         cancelEdit();
+    }
+
+    const editingSaved = typeof currentEditingId !== 'undefined' && currentEditingId !== null;
+    if (!opensSubmission && !file.review_status && isQueueFileCompleted(file) && !editingSaved) {
+        setEnteredFileLock(true);
+    } else if (window.enteredFileLocked) {
+        setEnteredFileLock(false);
     }
 
     // Switch the draft scope together with the reference PDF. A same-PDF
