@@ -101,6 +101,8 @@ def test_a_template_without_new_columns_is_refused(db, world):
         refresh(db, world["project"].id)
     assert error.value.status_code == 400
     assert error.value.detail.startswith("Biểu mẫu chưa có cột mới.")
+    assert "File mau.xlsx trên máy chủ đọc được 5 cột (cột cuối: Trích yếu nội dung); dự án đang có 5 cột." \
+        in error.value.detail
     assert snapshot_files(world["tmp"]) == [world["old_snapshot"].name]
 
 

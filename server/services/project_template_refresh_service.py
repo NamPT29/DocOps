@@ -46,6 +46,17 @@ def appended_fields(old_schema, new_schema) -> list[str]:
     return [label for _index, name, label in sorted(new) if name not in old_names]
 
 
+def _no_new_column_message(template, new_schema, old_schema) -> str:
+    """Nói rõ máy chủ đọc được gì, để biết file trên máy chủ có phải bản vừa sửa không."""
+    new_fields = _fields(new_schema)
+    last = sorted(new_fields)[-1][2] if new_fields else "(không có)"
+    return (
+        f"Biểu mẫu chưa có cột mới. File {template.filename} trên máy chủ đọc được {len(new_fields)} cột "
+        f"(cột cuối: {last}); dự án đang có {len(_fields(old_schema))} cột. "
+        "Thêm cột ở cuối file biểu mẫu Excel, tải lại biểu mẫu cùng tên rồi thử lại."
+    )
+
+
 def refresh_project_template(db, *, project_id: int) -> dict:
     repository = ProjectRepository(db)
     project = repository.lock_for_update(project_id)
@@ -64,14 +75,12 @@ def refresh_project_template(db, *, project_id: int) -> dict:
         except (TypeError, ValueError):
             old_schema = []
         try:
-            added = appended_fields(old_schema, json.loads(snapshot["schema_json"]))
+            new_schema = json.loads(snapshot["schema_json"])
+            added = appended_fields(old_schema, new_schema)
         except ValueError as error:
             raise HTTPException(status_code=400, detail=str(error)) from None
         if not added:
-            raise HTTPException(
-                status_code=400,
-                detail="Biểu mẫu chưa có cột mới. Thêm cột ở cuối file biểu mẫu Excel, tải lại biểu mẫu rồi thử lại.",
-            )
+            raise HTTPException(status_code=400, detail=_no_new_column_message(template, new_schema, old_schema))
         old_path = _project_snapshot_path(project.template_filename_snapshot)
         project.template_filename_snapshot = snapshot["filename"]
         project.form_schema_json_snapshot = snapshot["schema_json"]
