@@ -63,7 +63,7 @@ def world(db, tmp_path, monkeypatch):
         ids[path] = document
         return document
 
-    asset("2005/001/01/BIA.pdf", "999")
+    asset("2005/001/01/00_BIA.pdf", "999")  # đứng trước 0000001.pdf theo thứ tự tên
     asset("2005/001/01/0000001.pdf", "230", " 231 ")
     asset("2005/001/01/0000002.pdf")
     asset("2005/001/01/0000003.pdf", "")
