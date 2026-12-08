@@ -107,7 +107,10 @@ function resetQueue(activeIndex) {
     resetQueue(1);
     assert.equal(vm.runInContext('nextQueueFileIndex(1)', sandbox), 3, 'bỏ qua 0000003 đã nhập');
     assert.equal(vm.runInContext('nextQueueFileIndex(3)', sandbox), 1, 'hết phía sau thì về tệp chưa nhập của hồ sơ');
-    vm.runInContext('uploadedFilesQueue[1].completed = true;', sandbox);
+    vm.runInContext(`uploadedFilesQueue.push({ name: '0000102.pdf', uuid: 'v2', url: '/api/files/v2',
+        folder_group: 'project/1/B', completed: false });`, sandbox);
+    assert.equal(vm.runInContext('nextQueueFileIndex(4)', sandbox), 5, 'ưu tiên tệp cùng hồ sơ, không nhảy về hồ sơ trước');
+    vm.runInContext('uploadedFilesQueue.pop(); uploadedFilesQueue[1].completed = true;', sandbox);
     assert.equal(vm.runInContext('nextQueueFileIndex(3)', sandbox), 4, 'hồ sơ đã nhập hết thì sang hồ sơ khác');
     vm.runInContext('uploadedFilesQueue[4].completed = true;', sandbox);
     assert.equal(vm.runInContext('nextQueueFileIndex(3)', sandbox), -1);
