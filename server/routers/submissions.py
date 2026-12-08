@@ -1277,6 +1277,20 @@ def api_get_pdf_file(
     return create_document_file_response(document, PDF_STORAGE_PATH)
 
 
+@router.get("/files/{uuid_filename}/number-suggestion")
+def api_document_number_suggestion(
+    uuid_filename: str,
+    current_user: dict = Depends(get_input_user),
+    db: Session = Depends(get_db),
+):
+    """SN1: Số của văn bản đề xuất = số của file văn bản gần nhất phía trước cùng bộ + 1. Chỉ đọc."""
+    from server.services.document_number_service import suggest_document_number
+
+    api_get_pdf_file(uuid_filename, current_user, db)  # cùng quyền với xem PDF
+    document = DocumentRepository(db).get_by_uuid(uuid_filename)
+    return {"status": "ok", "data": suggest_document_number(db, document_id=document.id)}
+
+
 @router.post("/files/{uuid_filename}/ocr")
 def api_recognize_document(
     uuid_filename: str,

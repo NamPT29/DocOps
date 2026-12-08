@@ -502,6 +502,42 @@ function setEnteredFileLock(locked) {
 const UNSUBMITTED_REVIEW_MESSAGE = 'Bản nhập này người nhập chưa nộp duyệt nên chưa kiểm tra được. '
     + 'Người nhập cần bấm Nộp duyệt trong tab "Hồ sơ đã nhập".';
 
+// SN1: "Số của văn bản" đề xuất = số của file văn bản gần nhất phía trước cùng bộ + 1 (máy chủ tính).
+// Chỉ cho tệp chưa nhập ở hàng chờ nhập. Đề xuất thắng OCR (ghi đè ô OCR vừa điền, OCR sau đó không đè lại vì
+// ô đã có giá trị); không đè số người nhập đã gõ hay bản nháp đã lưu.
+async function applyDocumentNumberSuggestion(file) {
+    const editing = () => typeof currentEditingId !== 'undefined' && currentEditingId !== null;
+    if (!file?.uuid || file.temporary_view || file.review_status || isQueueFileCompleted(file) || editing()) return false;
+    let result = null;
+    try {
+        const response = await authFetch(`/api/files/${encodeURIComponent(file.uuid)}/number-suggestion`);
+        if (!response || !response.ok) return false;
+        result = (await response.json()).data;
+    } catch (error) {
+        return false;
+    }
+    if (!result?.value || !result.field || uploadedFilesQueue[iframeCurrentIndex] !== file || editing()) return false;
+    const input = document.querySelector(`#dataForm [name="${result.field}"]`);
+    if (!input || input.disabled || input.readOnly) return false;
+    const ocrFilled = input.dataset.headerOcr === file.uuid || input.dataset.ocrProposed === 'true';
+    if (String(input.value || '').trim() && !ocrFilled && input.dataset.numberSuggestion !== file.uuid) return false;
+    input.value = result.value;
+    delete input.dataset.headerOcr;
+    delete input.dataset.ocrProposed;
+    input.dataset.numberSuggestion = file.uuid;
+    input.classList.remove('border-warning');
+    input.classList.add('border-info');
+    input.title = `Đề xuất: số của ${result.from_file} + 1. Sửa nếu văn bản nhảy số.`;
+    input.addEventListener('input', () => {
+        delete input.dataset.numberSuggestion;
+        input.classList.remove('border-info');
+        input.removeAttribute('title');
+    }, { once: true });
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    if (typeof saveFormDraft === 'function') saveFormDraft();
+    return true;
+}
+
 async function selectFileFromQueue(index, { allowSubmissionNavigation = true } = {}) {
     if (index < 0 || index >= uploadedFilesQueue.length) return;
     // Trang kiểm duyệt: bản nháp chưa nộp thì máy chủ không cho người kiểm mở; báo rõ thay vì lỗi quyền.
@@ -602,6 +638,7 @@ async function selectFileFromQueue(index, { allowSubmissionNavigation = true } =
     if (window.EmployeeOcr) void window.EmployeeOcr.selected(file);
     // submission. Programmatic selections while opening a review must stay on
     // the submission requested by the user.
+    if (!opensSubmission) void applyDocumentNumberSuggestion(file);
     if (opensSubmission && typeof currentEditingId !== 'undefined' && currentEditingId != file.submission_id) {
         // Chỉ bản mở từ hàng chờ nhập liệu mới được thoát khi sang tệp chưa nhập; tệp kiểm duyệt thì không.
         window.queueOpenedSubmissionId = file.review_status ? null : file.submission_id;
