@@ -168,7 +168,16 @@ class WorkflowRepository:
         progress = {}
         report_query = (
             self.session.query(ProjectReportUnit.case_id, func.count(ProjectReportUnit.id))
-            .filter(ProjectReportUnit.project_id == project_id)
+            .filter(
+                ProjectReportUnit.project_id == project_id,
+                # báo cáo còn PDF đang dùng (PDF đã xóa để lại đơn vị báo cáo)
+                ProjectReportUnit.id.in_(
+                    self.session.query(ProjectDocumentAsset.report_unit_id).filter(
+                        ProjectDocumentAsset.project_id == project_id,
+                        ProjectDocumentAsset.status == "active",
+                    )
+                ),
+            )
         )
         if case_id is not None:
             report_query = report_query.filter(ProjectReportUnit.case_id == case_id)
@@ -193,7 +202,7 @@ class WorkflowRepository:
                 Submission,
                 Submission.assigned_document_id == ProjectDocumentAsset.assigned_document_id,
             )
-            .filter(ProjectDocumentAsset.project_id == project_id)
+            .filter(ProjectDocumentAsset.project_id == project_id, ProjectDocumentAsset.status == "active")
         )
         if case_id is not None:
             submission_query = submission_query.filter(ProjectDocumentAsset.case_id == case_id)

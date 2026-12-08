@@ -191,9 +191,21 @@ class ProjectRepository(BaseRepository[Project]):
                 Submission,
                 Submission.assigned_document_id == ProjectDocumentAsset.assigned_document_id,
             )
-            .filter(ProjectDocumentAsset.project_id.in_(project_ids))
+            .filter(
+                ProjectDocumentAsset.project_id.in_(project_ids),
+                ProjectDocumentAsset.status == "active",
+            )
             .group_by(ProjectDocumentAsset.report_unit_id)
             .subquery()
+        )
+        # Chỉ đếm báo cáo còn PDF đang dùng: xóa PDF (xóa tay, cập nhật từ folder gốc XH11) giữ lại đơn vị báo cáo,
+        # trước đây vẫn bị tính vào mẫu "Nhập x/y" (người dùng 08/12/2026: "Nhập 12/69" dù dự án còn 12 PDF).
+        active_report_ids = (
+            self.session.query(ProjectDocumentAsset.report_unit_id)
+            .filter(
+                ProjectDocumentAsset.project_id.in_(project_ids),
+                ProjectDocumentAsset.status == "active",
+            )
         )
         report_rows = (
             self.session.query(
@@ -220,7 +232,10 @@ class ProjectRepository(BaseRepository[Project]):
                 submission_summary,
                 submission_summary.c.report_unit_id == ProjectReportUnit.id,
             )
-            .filter(ProjectReportUnit.project_id.in_(project_ids))
+            .filter(
+                ProjectReportUnit.project_id.in_(project_ids),
+                ProjectReportUnit.id.in_(active_report_ids),
+            )
             .group_by(ProjectReportUnit.project_id)
             .all()
         )

@@ -142,6 +142,14 @@ def test_removal_needs_admin_consent_and_deletes_pdf_with_entries(db, w, tmp_pat
     # Bộ khác giữ nguyên.
     assert {asset.relative_path for asset in db.query(ProjectDocumentAsset)} == {
         "2020/003/0007/a.pdf", "2020/003/0007/b.pdf", "2020/003/0007/bia.pdf", "2020/004/d.pdf"}
+    # Người dùng 08/12/2026 ("Nhập 12/69" dù dự án còn 12 PDF): đơn vị báo cáo của PDF đã xóa không còn tính vào mẫu.
+    from server.repositories.workflow_repository import WorkflowRepository
+    from server.services.project_service import list_projects
+
+    metrics = list_projects(db, current_user=_actor(w["admin"]))[0]["metrics"]
+    assert (metrics["total_pdfs"], metrics["required_reports"]) == (4, 4)
+    progress = WorkflowRepository(db).entry_progress_by_case(w["project"].id)
+    assert progress[w["box3"].id]["report_total"] == 3, "hộp 3 còn 3 PDF (a, b, bìa)"
 
 
 def test_dossier_keeping_other_pdfs_keeps_its_holder(db, w, tmp_path, monkeypatch):

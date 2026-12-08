@@ -225,7 +225,7 @@ def test_project_listing_scopes_employee_and_calculates_metrics(database):
         "total_pdfs": 1,
         "error_pdfs": 0,
         "entered_reports": 1,
-        "required_reports": 2,
+        "required_reports": 1,  # báo cáo "waiting" không còn PDF đang dùng (PDF đã xóa): không tính vào mẫu
         "approved_reports": 1,
     }
     assert list_projects(database, current_user={"id": admin.id, "role": "admin"})[0]["id"] == project.id
