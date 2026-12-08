@@ -1379,3 +1379,54 @@ def test_dossier_assignments_revision_is_additive():
         assert connection.execute(text("PRAGMA foreign_key_check")).fetchall() == []
         command.upgrade(config, "head")
         assert current_database_revision(connection) == HEAD_REVISION
+
+
+def test_project_policy_fonds_revision_adds_and_removes_columns():
+    """MB1: 0028 thêm Mã phông, Tên phông, Mục lục số (trống được) vào project_policies; xuống thì bỏ."""
+    pytest.importorskip("alembic")
+    from alembic import command
+
+    from server.migration_runner import _alembic_config
+
+    source = (
+        ROOT / "migrations" / "versions" / "0028_project_policy_fonds.py"
+    ).read_text(encoding="utf-8")
+    assert "from server" not in source and "import server" not in source
+
+    new_columns = {"fonds_code", "fonds_name", "catalog_number"}
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    config = _alembic_config(ROOT)
+    with engine.begin() as connection:
+        config.attributes["connection"] = connection
+        command.upgrade(config, "0027_pdf_folder_removal")
+        connection.execute(text(
+            "INSERT INTO users (id, username, password, full_name, role, max_concurrent_sessions) "
+            "VALUES (1, 'pm', 'x', 'PM', 'admin', 1)"
+        ))
+        connection.execute(text("INSERT INTO templates (id, name, filename) VALUES (1, 't', 't.xlsx')"))
+        connection.execute(text(
+            "INSERT INTO projects (id, name, root_folder_name, template_id, "
+            "template_name_snapshot, template_filename_snapshot, case_level, report_mode, "
+            "status, created_by_user_id, created_at, updated_at) "
+            "VALUES (1, 'P', 'p', 1, 't', 't.xlsx', 1, 'pdf', 'new', 1, "
+            "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        ))
+        connection.execute(text(
+            "INSERT INTO project_policies (project_id, organ_code, updated_at) "
+            "VALUES (1, 'H05', CURRENT_TIMESTAMP)"
+        ))
+
+        command.upgrade(config, "0028_project_policy_fonds")
+        assert current_database_revision(connection) == "0028_project_policy_fonds"
+        columns = {c["name"] for c in inspect(connection).get_columns("project_policies")}
+        assert new_columns <= columns
+        row = connection.execute(text(
+            "SELECT organ_code, fonds_code, fonds_name, catalog_number FROM project_policies"
+        )).one()
+        assert tuple(row) == ("H05", None, None, None)
+        connection.execute(text("UPDATE project_policies SET fonds_name = 'Bộ Y tế'"))
+
+        command.downgrade(config, "0027_pdf_folder_removal")
+        columns = {c["name"] for c in inspect(connection).get_columns("project_policies")}
+        assert not (new_columns & columns)
+        assert connection.execute(text("SELECT organ_code FROM project_policies")).scalar_one() == "H05"

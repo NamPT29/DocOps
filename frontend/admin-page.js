@@ -24,6 +24,7 @@ const ADMIN_PAGE_ACTIONS = Object.freeze({
     'save-project-policy': () => saveProjectPolicy(),
     'reset-project-policy': () => resetProjectPolicyDefaults(),
     'preview-arrangement-catalog': () => previewArrangementCatalog(),
+    'download-cover-catalog': () => downloadCoverCatalog(),
     'import-arrangement-catalog': () => importArrangementCatalog(),
     'reload-project-reports': () => reloadProjectReports(),
     'project-reports-review': () => switchProjectReportsView('review'),

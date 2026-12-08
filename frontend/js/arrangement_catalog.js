@@ -1,4 +1,4 @@
-/* global apiCall, projectManagementProjects */
+/* global apiCall, authFetch, downloadExportResponse, formatApiErrorDetail, projectManagementProjects */
 
 // =============================================================================
 // ARRANGEMENT CATALOGUE (FR-ARR-01, QC-16)
@@ -218,6 +218,28 @@ async function openArrangementCatalog(projectId) {
     if (detail) detail.replaceChildren();
     if (!(await loadArrangementCatalog())) return;
     new bootstrap.Modal(document.getElementById('arrangementCatalogModal')).show();
+}
+
+// MB1: mục lục QC-16 điền sẵn từ dữ liệu bìa đã nhập; người quản lý soát lại rồi nhập như file thường.
+async function downloadCoverCatalog() {
+    if (!arrangementProjectId) return false;
+    const button = document.getElementById('arrangementCoverCatalogButton');
+    if (button) button.disabled = true;
+    try {
+        const response = await authFetch(`/api/projects/${arrangementProjectId}/arrangement/catalog/from-covers`);
+        if (!response) return false;
+        if (!response.ok) {
+            const errorData = await response.json().catch(() => ({}));
+            throw new Error(formatApiErrorDetail(errorData.detail || errorData.message));
+        }
+        await downloadExportResponse(response, `Muc_luc_tu_bia_${arrangementProjectId}.xlsx`);
+        return true;
+    } catch (error) {
+        alert(`Lỗi tạo mục lục từ bìa: ${error.message}`);
+        return false;
+    } finally {
+        if (button) button.disabled = false;
+    }
 }
 
 async function previewArrangementCatalog() {

@@ -465,6 +465,9 @@ class ProjectPolicyRequest(BaseModel):
     box_deadline_days: Any = None
     organ_code: Any = None
     file_notation: Any = None
+    fonds_code: Any = None
+    fonds_name: Any = None
+    catalog_number: Any = None
 
 
 @router.get("/{project_id}/policy")

@@ -11,13 +11,16 @@ const adminPage = fs.readFileSync('frontend/admin-page.js', 'utf8');
 const KEYS = [
     'error_threshold_percent', 'box_deadline_days',
     'organ_code', 'file_notation',
+    'fonds_code', 'fonds_name', 'catalog_number',
 ];
+const TEXT_KEYS = ['organ_code', 'file_notation', 'fonds_code', 'fonds_name', 'catalog_number'];
 
 assert.doesNotMatch(source, /innerHTML|insertAdjacentHTML|document\.write/, 'Render with textContent only.');
 assert.match(html, /id="projectPolicyModal"/);
 assert.match(html, /src="js\/project_policy\.js\?v=[\d.]+"/);
 assert.deepEqual(Array.from(html.matchAll(/data-policy-key="([^"]+)"/g), match => match[1]), KEYS);
 // U2: nhãn không còn mã QC/BR (mã chuyển xuống dòng chú thích), tiêu đề "Cài đặt dự án".
+assert.match(html, /<h6 class="text-primary">Phông lưu trữ<\/h6>/);
 assert.match(html, /for="policy-error_threshold_percent">Ngưỡng lỗi của hộp<\/label>/);
 assert.match(html, /trả lại cả hộp\. Khác "tỷ lệ lỗi tối đa của biểu mẫu"\. \(QC-08, BR-07\)/);
 assert.doesNotMatch(html, /<h6 class="text-primary">[^<]*\(QC-|<label[^>]*>[^<]*\((QC|BR)-/);
@@ -37,13 +40,13 @@ assert.doesNotMatch(source, /export_profile|SELECT/);
 assert.match(management, /label: 'Cài đặt dự án',[\s\S]*?openProjectPolicy\(project\.id\)/);
 
 function field(key) {
-    const isText = key === 'organ_code' || key === 'file_notation';
+    const isText = TEXT_KEYS.includes(key);
     return {
         dataset: { policyKey: key },
         tagName: 'INPUT',
         type: isText ? 'text' : 'number',
         value: '',
-        placeholder: isText ? 'Ví dụ' : '',
+        placeholder: key === 'fonds_name' ? '' : (isText ? 'Ví dụ' : ''),
     };
 }
 
@@ -64,12 +67,14 @@ const policy = {
     defaults: {
         error_threshold_percent: 5, box_deadline_days: 2,
         organ_code: null, file_notation: null,
+        fonds_code: null, fonds_name: null, catalog_number: null,
     },
     overrides: Object.fromEntries(KEYS.map(key => [key, null])),
     updated_by: null,
 };
 policy.overrides.organ_code = 'H05.02.02';
 policy.overrides.box_deadline_days = 3;
+policy.overrides.fonds_code = 'P01';
 
 const sandbox = {
     console,
@@ -102,6 +107,9 @@ vm.runInContext(source, sandbox);
     assert.equal(byKey.error_threshold_percent.value, '');
     assert.equal(byKey.error_threshold_percent.placeholder, 'Mặc định: 5');
     assert.equal(byKey.organ_code.placeholder, 'Ví dụ', 'Text fields keep their example hint.');
+    // MB1: ô chữ của phông không có giá trị mặc định QC-01 nên không hiện "Mặc định: (trống)".
+    assert.equal(byKey.fonds_name.placeholder, '', 'Phông fields have no QC-01 default hint.');
+    assert.equal(byKey.fonds_code.value, 'P01');
     assert.match(elements.projectPolicyStatus.textContent, /mặc định/);
     // V2: hộp thoại có 2 tab; mặc định tab Mã cơ quan, danh sách người tham gia được vẽ sẵn.
     const steps = () => calls.filter(call => typeof call === 'string');
@@ -114,10 +122,12 @@ vm.runInContext(source, sandbox);
     byKey.error_threshold_percent.value = 'abc';
     byKey.box_deadline_days.value = '';
     byKey.file_notation.value = '  HC ';
+    byKey.fonds_name.value = ' Bộ Y tế ';
     let payload = sandbox.collectProjectPolicyPayload();
     assert.equal(payload.error_threshold_percent, 'abc', 'Unparsable text goes to the server for a clear error.');
     assert.equal(payload.box_deadline_days, null);
     assert.equal(payload.file_notation, 'HC');
+    assert.equal(payload.fonds_name, 'Bộ Y tế');
 
     byKey.error_threshold_percent.value = '4.5';
     payload = sandbox.collectProjectPolicyPayload();

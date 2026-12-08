@@ -21,6 +21,9 @@ assert.match(html, /src="js\/arrangement_catalog\.js\?v=[\d.]+"/);
 assert.match(html, /id="projectRootFolderInput"[^>]*data-admin-change="update-project-level-options"/);
 assert.match(adminPage, /'preview-arrangement-catalog': \(\) => previewArrangementCatalog\(\)/);
 assert.match(adminPage, /'import-arrangement-catalog': \(\) => importArrangementCatalog\(\)/);
+// MB1: nút tạo mục lục từ bìa trong hộp thoại Mục lục hồ sơ.
+assert.match(html, /id="arrangementCoverCatalogButton" data-admin-action="download-cover-catalog"><i class="fas fa-file-excel"><\/i> Tạo mục lục từ bìa \(Excel\)/);
+assert.match(adminPage, /'download-cover-catalog': \(\) => downloadCoverCatalog\(\)/);
 assert.match(management, /label: 'Mục lục hồ sơ',[\s\S]*?openArrangementCatalog\(project\.id\)/);
 
 // --- a tiny DOM -----------------------------------------------------------------
@@ -62,7 +65,10 @@ const elements = {
     arrangementBoxDetail: element('div'),
     arrangementImportHistory: element('ul'),
     arrangementCatalogModal: element('div'),
+    arrangementCoverCatalogButton: element('button'),
 };
+const downloads = [];
+let coverResponse = null;
 const requests = [];
 const alerts = [];
 const responses = [];
@@ -89,6 +95,13 @@ const sandbox = {
         if (url.endsWith('/arrangement/catalog')) return { data: catalogData };
         return responses.shift();
     },
+    async authFetch(url) {
+        requests.push({ url, method: 'GET' });
+        assert.equal(elements.arrangementCoverCatalogButton.disabled, true, 'Nút khóa trong lúc tạo file.');
+        return coverResponse;
+    },
+    async downloadExportResponse(response, fallback) { downloads.push({ response, fallback }); },
+    formatApiErrorDetail: detail => String(detail),
 };
 vm.createContext(sandbox);
 vm.runInContext(catalogSource, sandbox);
@@ -107,6 +120,20 @@ withTimeout((async () => {
     assert.match(boxesText, /1 hồ sơ không còn trong mục lục mới/);
     assert.match(allText(elements.arrangementImportHistory), /pm: muc_luc\.xlsx \(thêm 3/);
     assert.ok(requests.some(request => request.url === 'modal:show'));
+
+    // MB1: Tạo mục lục từ bìa tải file của đúng dự án; lỗi máy chủ thì báo, không tải.
+    coverResponse = { ok: true, marker: 'xlsx' };
+    assert.equal(await sandbox.downloadCoverCatalog(), true);
+    assert.equal(requests.at(-1).url, '/api/projects/7/arrangement/catalog/from-covers');
+    assert.equal(downloads.length, 1);
+    assert.equal(downloads[0].response.marker, 'xlsx');
+    assert.equal(downloads[0].fallback, 'Muc_luc_tu_bia_7.xlsx');
+    assert.equal(elements.arrangementCoverCatalogButton.disabled, false);
+    coverResponse = { ok: false, json: async () => ({ detail: 'Không tìm thấy dự án' }) };
+    assert.equal(await sandbox.downloadCoverCatalog(), false);
+    assert.equal(downloads.length, 1, 'Lỗi thì không tải file.');
+    assert.match(alerts.pop(), /^Lỗi tạo mục lục từ bìa: Không tìm thấy dự án/);
+    assert.equal(elements.arrangementCoverCatalogButton.disabled, false);
 
     // No file chosen: nothing is sent.
     await sandbox.previewArrangementCatalog();

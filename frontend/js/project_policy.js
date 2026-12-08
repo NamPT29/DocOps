@@ -30,7 +30,7 @@ function fillProjectPolicyForm(policy) {
         const key = field.dataset.policyKey;
         const override = overrides[key];
         field.value = override === null || override === undefined ? '' : String(override);
-        if (key !== 'organ_code' && key !== 'file_notation') {
+        if (field.type === 'number') {
             field.placeholder = `Mặc định: ${formatPolicyDefault(defaults[key])}`;
         }
     });

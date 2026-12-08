@@ -24,6 +24,9 @@ QC01_DEFAULTS = {
     "box_deadline_days": 2,
     "organ_code": None,
     "file_notation": None,
+    "fonds_code": None,
+    "fonds_name": None,
+    "catalog_number": None,
 }
 
 _ORGAN_CODE = re.compile(r"^[A-Za-z0-9._-]{1,50}$")
@@ -35,7 +38,8 @@ class PolicyField:
     key: str
     label: str
     qc: str
-    kind: str  # percent | days | organ_code | file_notation
+    kind: str  # percent | days | organ_code | file_notation | text
+    max_length: int = 0
 
 
 POLICY_FIELDS = (
@@ -43,6 +47,10 @@ POLICY_FIELDS = (
     PolicyField("box_deadline_days", "Hạn xử lý hộp", "QC-08", "days"),
     PolicyField("organ_code", "Mã cơ quan", "QC-02/03", "organ_code"),
     PolicyField("file_notation", "Ký hiệu hồ sơ", "QC-03", "file_notation"),
+    # Ô phông của mục lục tạo từ bìa (QC-16); giới hạn độ dài như cột cùng tên của mục lục.
+    PolicyField("fonds_code", "Mã phông", "QC-16", "text", 50),
+    PolicyField("fonds_name", "Tên phông", "QC-16", "text", 255),
+    PolicyField("catalog_number", "Mục lục số", "QC-16", "text", 50),
 )
 # Chuẩn xuất (QC-01) không còn là cài đặt dự án từ QC-01 v0.4.2: chỉ còn hồ sơ xuất Khối Nhà nước
 # (NN-SIP), Khối Đảng (DANG-HD40) đã bỏ; cột cũ xóa ở migration 0022.
@@ -80,6 +88,11 @@ def clean_policy_value(field: PolicyField, value):
             raise ValueError(f"{field.label} phải từ 1 đến 365 ngày.")
         return value
     text = str(value).strip()
+    if field.kind == "text":
+        text = " ".join(text.split())
+        if len(text) > field.max_length:
+            raise ValueError(f"{field.label} dài quá {field.max_length} ký tự.")
+        return text
     if field.kind == "organ_code" and not _ORGAN_CODE.match(text):
         raise ValueError(
             f"{field.label} chỉ gồm chữ không dấu, số và . _ - (tối đa 50 ký tự, không khoảng trắng)."

@@ -21,7 +21,7 @@ from migrations.schema_0001 import SCHEMA
 
 
 BASELINE_REVISION = "0001_current_schema"
-HEAD_REVISION = "0027_pdf_folder_removal"
+HEAD_REVISION = "0028_project_policy_fonds"
 _POSTGRES_MIGRATION_LOCK_ID = 761_004_001
 
 

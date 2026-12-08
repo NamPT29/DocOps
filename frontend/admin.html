@@ -683,6 +683,22 @@
                 <input type="text" class="form-control" id="policy-file_notation" data-policy-key="file_notation" maxlength="20" placeholder="Ví dụ: HC" autocomplete="off">
               </div>
             </div>
+            <h6 class="text-primary">Phông lưu trữ</h6>
+            <div class="row g-3 mb-3">
+              <div class="col-md-3">
+                <label class="form-label fw-semibold" for="policy-fonds_code">Mã phông</label>
+                <input type="text" class="form-control" id="policy-fonds_code" data-policy-key="fonds_code" maxlength="50" autocomplete="off">
+              </div>
+              <div class="col-md-6">
+                <label class="form-label fw-semibold" for="policy-fonds_name">Tên phông</label>
+                <input type="text" class="form-control" id="policy-fonds_name" data-policy-key="fonds_name" maxlength="255" autocomplete="off">
+              </div>
+              <div class="col-md-3">
+                <label class="form-label fw-semibold" for="policy-catalog_number">Mục lục số</label>
+                <input type="text" class="form-control" id="policy-catalog_number" data-policy-key="catalog_number" maxlength="50" autocomplete="off">
+              </div>
+              <div class="col-12 form-text mt-1">Dùng cho file "Tạo mục lục từ bìa" (bìa để trống các ô này). Để trống thì file tạo ra để trống cột tương ứng. (QC-16)</div>
+            </div>
             <div class="d-flex flex-wrap align-items-center gap-2 border-top pt-3">
               <span id="projectPolicyStatus" class="small text-muted me-auto" aria-live="polite"></span>
               <button type="button" class="btn btn-outline-secondary" data-admin-action="reset-project-policy">Dùng toàn bộ mặc định QC-01</button>
@@ -727,6 +743,10 @@
           </div>
           <div class="modal-body">
             <div class="alert alert-info small">File .xlsx theo mẫu QC-16 (sheet <strong>Muc_luc</strong>, mỗi dòng một hồ sơ; cột <strong>Năm</strong> là thư mục năm chứa hộp, vì mỗi năm đánh số hộp lại từ 001; <strong>Hồ sơ số</strong> đánh liên tục trong cả năm, không đánh lại từ 1 ở mỗi hộp), tối đa 5 MB / 10.000 hồ sơ. Mọi hộp trong file phải đã có PDF trong dự án (tải PDF trước, nhập mục lục sau). Chỉ các hộp có trong file được cập nhật; hồ sơ bị bỏ khỏi file được xóa nếu hộp không còn PDF, còn hộp đang có PDF thì giữ lại và gắn cờ. File còn lỗi thì không ghi gì.</div>
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+              <button type="button" class="btn btn-outline-success" id="arrangementCoverCatalogButton" data-admin-action="download-cover-catalog"><i class="fas fa-file-excel"></i> Tạo mục lục từ bìa (Excel)</button>
+              <span class="small text-muted">Điền sẵn từ dữ liệu bìa đã nhập và Cài đặt dự án (Mã phông, Tên phông, Mục lục số). Soát lại, điền ô tô vàng rồi chọn file đó ở dưới để nhập.</span>
+            </div>
             <div class="row g-2 align-items-end mb-3">
               <div class="col-md-8">
                 <label class="form-label fw-semibold" for="arrangementCatalogFile">File mục lục</label>
@@ -1257,12 +1277,12 @@
     <script src="js/project_management.js?v=2.32"></script>
     <script src="js/project_workflow.js?v=1.23"></script>
     <script src="js/project_entry_qc.js?v=1.13"></script>
-    <script src="js/project_policy.js?v=1.06"></script>
-    <script src="js/arrangement_catalog.js?v=1.03"></script>
+    <script src="js/project_policy.js?v=1.07"></script>
+    <script src="js/arrangement_catalog.js?v=1.04"></script>
     <script src="js/ocr_image.js?v=2"></script>
     <script src="js/ocr_config.js?v=4"></script>
     <script src="js/template_config.js?v=101.03"></script>
     <script src="js/analytics_dashboard.js?v=1.03"></script>
-    <script src="admin-page.js?v=17"></script>
+    <script src="admin-page.js?v=18"></script>
 </body>
 </html>

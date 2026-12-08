@@ -20,6 +20,9 @@ DEFAULTS = {
     "box_deadline_days": 2,
     "organ_code": None,
     "file_notation": None,
+    "fonds_code": None,
+    "fonds_name": None,
+    "catalog_number": None,
 }
 PAY_FACTORS = ("bad_paper_factor", "overtime_factor", "sunday_factor")
 
@@ -124,6 +127,9 @@ def test_a_new_qc01_version_reaches_only_fields_left_empty(world, monkeypatch):
         ("organ_code", "H05 02", "không khoảng trắng"),
         ("organ_code", "Hà Nội", "chữ không dấu"),
         ("file_notation", "H.C", "_ -"),
+        ("fonds_code", "x" * 51, "Mã phông dài quá 50 ký tự"),
+        ("fonds_name", "x" * 256, "Tên phông dài quá 255 ký tự"),
+        ("catalog_number", "1" * 51, "Mục lục số dài quá 50 ký tự"),
     ],
 )
 def test_limits_are_checked_field_by_field(world, field, value, message):
@@ -169,6 +175,9 @@ def test_full_payload_can_be_saved(world):
         "box_deadline_days": 1,
         "organ_code": "T123",
         "file_notation": "LT",
+        "fonds_code": "01",
+        "fonds_name": "Bộ Y tế",
+        "catalog_number": "1",
     }
     policy = _put(world, **payload)
     assert policy["values"] == payload
@@ -223,3 +232,18 @@ def test_export_profile_setting_is_gone(world):
     for value in ("NN-SIP", "DANG-HD40"):
         with pytest.raises(ValidationError):
             projects.ProjectPolicyRequest(export_profile=value)
+
+
+def test_fonds_fields_are_free_text_trimmed_and_stored(world):
+    """MB1: Mã phông, Tên phông, Mục lục số là chữ tự do (có dấu, khoảng trắng), bỏ khoảng trắng thừa."""
+    policy = _put(world, fonds_code=" 01 ", fonds_name="  Bộ   Y tế ", catalog_number="1")
+    assert policy["values"]["fonds_code"] == "01"
+    assert policy["values"]["fonds_name"] == "Bộ Y tế"
+    assert policy["values"]["catalog_number"] == "1"
+    row = world["db"].get(ProjectPolicy, world["project"].id)
+    assert (row.fonds_code, row.fonds_name, row.catalog_number) == ("01", "Bộ Y tế", "1")
+    effective = policy_service.get_effective_policy(world["db"], project_id=world["project"].id)
+    assert effective["fonds_name"] == "Bộ Y tế"
+    labels = {field["key"]: field["label"] for field in policy["fields"]}
+    assert labels["fonds_name"] == "Tên phông"
+    assert _put(world, fonds_name="x" * 255)["values"]["fonds_name"] == "x" * 255

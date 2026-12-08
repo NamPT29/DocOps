@@ -13,6 +13,7 @@ USER_LOCK_REVISION = {"revision": "0007_user_lock"}
 CASE_INPUT_ASSIGNMENT_REVISION = {"revision": "0010_case_input_assignment"}
 DOSSIER_ASSIGNMENT_REVISION = {"revision": "0025_dossier_assignments"}
 PDF_REMOVAL_REVISION = {"revision": "0027_pdf_folder_removal"}
+POLICY_FONDS_REVISION = {"revision": "0028_project_policy_fonds"}
 
 
 class User(Base):
@@ -558,6 +559,10 @@ class ProjectPolicy(Base):
     # QC-02/03
     organ_code = Column(String(50), nullable=True)
     file_notation = Column(String(20), nullable=True)
+    # QC-16: phông của mục lục tạo từ bìa (bìa để trống các ô này).
+    fonds_code = Column(String(50), nullable=True, info=POLICY_FONDS_REVISION)
+    fonds_name = Column(String(255), nullable=True, info=POLICY_FONDS_REVISION)
+    catalog_number = Column(String(50), nullable=True, info=POLICY_FONDS_REVISION)
     updated_at = Column(DateTime, nullable=False, default=get_utc_now, onupdate=get_utc_now)
     updated_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)
 
