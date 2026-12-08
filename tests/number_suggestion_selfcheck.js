@@ -23,7 +23,7 @@ function makeInput(name = '') {
     };
 }
 
-let input = makeInput();
+let input = makeInput('col_5');
 let dateInput = makeInput('col_7');
 let signerInput = makeInput('col_10');
 const byName = name => ({ col_5: input, col_7: dateInput, col_10: signerInput })[name] || null;
@@ -69,39 +69,34 @@ const open = (item, index = 0) => {
 };
 
 (async () => {
-    // 1) Ô trống: điền 232, viền xanh, lưu nháp, gọi đúng API.
+    // 1) SN3: số file trước + 1 chỉ là gợi ý khi bấm vào ô, không tự điền, không lưu nháp; gọi đúng API.
+    const numberMenu = () => menus.filter(menu => menu.owner === input).map(menu => menu.children.map(option => option.textContent));
     assert.equal(await open(file()), true);
-    assert.equal(input.value, '232');
     assert.equal(requests.at(-1), '/api/files/u-2/number-suggestion');
-    assert.ok(input.classList.contains('border-info'));
-    assert.match(input.title, /^Đề xuất: số của 0000001\.pdf \+ 1/);
-    assert.deepEqual(input.events, ['change']);
-    assert.equal(drafts, 1);
-    input.type('237');
-    assert.ok(!input.classList.contains('border-info'), 'gõ tay thì bỏ viền đề xuất');
+    assert.equal(input.value, '', 'không tự điền số');
+    assert.equal(drafts, 0, 'không tự lưu nháp');
+    assert.deepEqual(input.events, []);
+    assert.deepEqual(numberMenu(), [], 'chưa bấm thì chưa hiện');
+    input.listeners.click({ currentTarget: input });
+    assert.deepEqual(numberMenu(), [['232']], 'bấm ô Số thì hiện số file trước + 1');
+    menus[0].children[0].listeners.click();
+    assert.equal(input.value, '232', 'chọn gợi ý thì điền');
+    assert.deepEqual(input.events, ['input', 'change']);
+    assert.equal(menus.length, 0);
 
-    // 2) Ô người nhập đã gõ: không đè.
-    assert.equal(await open(file()), false);
-    assert.equal(input.value, '237');
-
-    // 3) Ô OCR vừa điền: đề xuất +1 thắng OCR và bỏ dấu OCR (OCR "Gợi ý lại" không đè lại).
-    input = makeInput();
+    // 2) Ô đã có số (người nhập gõ hoặc OCR điền): giữ nguyên giá trị, vẫn gợi ý được khi bấm.
+    input = makeInput('col_5');
     Object.assign(input, { value: '231' });
     input.dataset.headerOcr = 'u-2';
-    input.classList.add('border-warning');
     assert.equal(await open(file()), true);
-    assert.equal(input.value, '232');
-    assert.equal(input.dataset.headerOcr, undefined);
-    assert.ok(!input.classList.contains('border-warning'));
-    input = makeInput();
-    Object.assign(input, { value: '231' });
-    input.dataset.ocrProposed = 'true';
-    assert.equal(await open(file()), true);
-    assert.equal(input.value, '232');
+    assert.equal(input.value, '231', 'không đè số đang có');
+    input.listeners.click({ currentTarget: input });
+    assert.deepEqual(numberMenu(), [['232']]);
+    input.listeners.blur();
 
     // 4) Không chạy: tệp đã nhập, danh sách kiểm, đang sửa bản lưu, máy chủ không có đề xuất, tệp đã đổi.
     const before = requests.length;
-    input = makeInput();
+    input = makeInput('col_5');
     assert.equal(await open(file({ completed: true })), false);
     assert.equal(await open(file({ review_status: 'pending_review' })), false);
     vm.runInContext('currentEditingId = 9;', sandbox);
@@ -116,7 +111,7 @@ const open = (item, index = 0) => {
 
     // 5) SN2: Ngày ký, Người ký là <textarea> (không dùng được datalist): bấm hoặc chuyển tới ô thì hiện danh sách
     // nút ngay dưới ô, không tự điền; chọn thì điền; rời ô thì ẩn; đổi tệp thì xóa.
-    input = makeInput();
+    input = makeInput('col_5');
     reply = { field: 'col_5', value: '232', from_file: '0000001.pdf',
               choices: { col_7: ['05/02/2005'], col_10: ['Lê Thị B', 'Trần Văn A'] } };
     assert.equal(await open(file()), true);
@@ -139,7 +134,7 @@ const open = (item, index = 0) => {
     signerInput.listeners.blur();
     assert.equal(menus.length, 0, 'rời ô thì ẩn');
     reply = { field: 'col_5', value: null, from_file: null, choices: {} };
-    input = makeInput();
+    input = makeInput('col_5');
     signerInput.listeners.click({ currentTarget: signerInput });
     await open(file({ uuid: 'u-3' }));
     assert.equal(menus.length, 0, 'sang tệp khác thì xóa danh sách đang mở');
@@ -155,7 +150,7 @@ const open = (item, index = 0) => {
     const source = fs.readFileSync('frontend/js/pdf_handler.js', 'utf8');
     assert.match(source, /if \(!opensSubmission\) void applyDocumentNumberSuggestion\(file\);/);
     for (const page of ['frontend/index.html', 'frontend/admin.html']) {
-        assert.match(fs.readFileSync(page, 'utf8'), /js\/pdf_handler\.js\?v=101\.14/);
+        assert.match(fs.readFileSync(page, 'utf8'), /js\/pdf_handler\.js\?v=101\.15/);
     }
     console.log('Number suggestion self-check: OK');
 })().catch(error => {

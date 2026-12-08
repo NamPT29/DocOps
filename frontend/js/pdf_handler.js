@@ -502,9 +502,9 @@ function setEnteredFileLock(locked) {
 const UNSUBMITTED_REVIEW_MESSAGE = 'Bản nhập này người nhập chưa nộp duyệt nên chưa kiểm tra được. '
     + 'Người nhập cần bấm Nộp duyệt trong tab "Hồ sơ đã nhập".';
 
-// SN1: "Số của văn bản" đề xuất = số của file văn bản gần nhất phía trước cùng bộ + 1 (máy chủ tính).
-// Chỉ cho tệp chưa nhập ở hàng chờ nhập. Đề xuất thắng OCR (ghi đè ô OCR vừa điền, OCR sau đó không đè lại vì
-// ô đã có giá trị); không đè số người nhập đã gõ hay bản nháp đã lưu.
+// SN1/SN3: "Số của văn bản" đề xuất = số của file văn bản gần nhất phía trước cùng bộ + 1 (máy chủ tính).
+// Chỉ cho tệp chưa nhập ở hàng chờ nhập. Từ SN3 (người dùng 08/12/2026: "fix lại số cho đề xuất như ngày và
+// người kí") số chỉ hiện trong danh sách gợi ý khi bấm vào ô, không tự điền.
 // SN2: gợi ý cho Ngày ký (ngày của file trước) và Người ký (2 người gần nhất): bấm hoặc chuyển tới ô thì hiện danh sách
 // ngay dưới ô, chọn thì điền; không tự điền. Đổi tệp thì xóa gợi ý cũ. Ô biểu mẫu là <textarea> nên không dùng được
 // <datalist> (SN2d): tự dựng danh sách bằng nút Bootstrap.
@@ -580,27 +580,11 @@ async function applyDocumentNumberSuggestion(file) {
         return false;
     }
     if (uploadedFilesQueue[iframeCurrentIndex] !== file || editing()) return false;
-    applyEntryChoices(result?.choices);
-    if (!result?.value || !result.field) return false;
-    const input = document.querySelector(`#dataForm [name="${result.field}"]`);
-    if (!input || input.disabled || input.readOnly) return false;
-    const ocrFilled = input.dataset.headerOcr === file.uuid || input.dataset.ocrProposed === 'true';
-    if (String(input.value || '').trim() && !ocrFilled && input.dataset.numberSuggestion !== file.uuid) return false;
-    input.value = result.value;
-    delete input.dataset.headerOcr;
-    delete input.dataset.ocrProposed;
-    input.dataset.numberSuggestion = file.uuid;
-    input.classList.remove('border-warning');
-    input.classList.add('border-info');
-    input.title = `Đề xuất: số của ${result.from_file} + 1. Sửa nếu văn bản nhảy số.`;
-    input.addEventListener('input', () => {
-        delete input.dataset.numberSuggestion;
-        input.classList.remove('border-info');
-        input.removeAttribute('title');
-    }, { once: true });
-    input.dispatchEvent(new Event('change', { bubbles: true }));
-    if (typeof saveFormDraft === 'function') saveFormDraft();
-    return true;
+    // SN3: Số của văn bản cũng chỉ gợi ý khi bấm vào ô (số file trước + 1), không tự điền.
+    const choices = { ...(result?.choices || {}) };
+    if (result?.field && result?.value) choices[result.field] = [String(result.value)];
+    applyEntryChoices(choices);
+    return Boolean(result?.field && result?.value);
 }
 
 async function selectFileFromQueue(index, { allowSubmissionNavigation = true } = {}) {
