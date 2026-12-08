@@ -475,6 +475,9 @@ def seed(root: Path, password: str) -> dict:
     for dossier in list_project_dossiers(db, project_id=done.id)["dossiers"]:
         qc.finalize_dossier_entry_qc(db, project_id=done.id, case_id=dossier["case_id"],
                                      folder_key=dossier["folder_key"], actor=actor["nvb"])
+        # XC1: chốt xong, Nhân viên A xác nhận cả bộ (file chờ người nhập xác nhận sang hoàn thành).
+        qc.acknowledge_dossier_entry_qc(db, project_id=done.id, case_id=dossier["case_id"],
+                                        folder_key=dossier["folder_key"], actor=actor["nva"])
     for stage in ("normalization", "handover"):
         move(done, stage, "start")
         move(done, stage, "complete")
