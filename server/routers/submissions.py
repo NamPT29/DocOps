@@ -115,6 +115,10 @@ class ExportJobResponse(StatusResponse):
 
 
 
+# SN6 (người dùng 08/12/2026: "lên 300 cho tôi"): một bộ hồ sơ có thể hơn 100 bản; nộp/xóa cả bộ một lần.
+MAX_BULK_SUBMISSIONS = 300
+
+
 class BulkSubmissionActionRequest(BaseModel):
     submission_ids: list[int]
     action: Literal["delete", "submit_for_review"]
@@ -1058,8 +1062,10 @@ def api_bulk_submission_action(
     submission_ids = list(dict.fromkeys(req.submission_ids))
     if not submission_ids:
         raise HTTPException(status_code=400, detail="Vui lòng chọn ít nhất một hồ sơ")
-    if len(submission_ids) > 100:
-        raise HTTPException(status_code=400, detail="Mỗi lần chỉ xử lý tối đa 100 hồ sơ")
+    if len(submission_ids) > MAX_BULK_SUBMISSIONS:
+        raise HTTPException(
+            status_code=400, detail=f"Mỗi lần chỉ xử lý tối đa {MAX_BULK_SUBMISSIONS} hồ sơ",
+        )
 
     try:
         processed_count = SubmissionService.bulk_submission_action(db, req.action, submission_ids, current_user)
