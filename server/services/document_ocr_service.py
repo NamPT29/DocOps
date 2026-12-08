@@ -33,12 +33,34 @@ ORGAN_START = re.compile(
 # Chữ S viết hoa: "căn cứ Nghị định số 30/2020/NĐ-CP" trong phần nội dung không phải số của văn bản.
 # Chữ "số" thường chỉ nhận khi đứng đầu dòng (OCR đọc "Số:" thành "số:", lát OCR5).
 CODE = re.compile(r"(?:(?<!\w)S|^[\W_]*s)[ốôoỐÔO]\s*[:.]?\s*(\d+(?:\s*/\s*[\wĐđ-]+)+)")
+# Dòng "Số" mà số viết tay nên OCR không đọc được ("SỐ /QĐ-BYT", "Số ^^/QĐ-BYT", "Số:lịZ' /QĐ-BYT") hoặc đọc
+# ra số lẫn ký tự rác ("Số: 432„ /QĐ-BYT"): vẫn là dòng số ký hiệu (cơ quan ban hành dừng ở đây) và vẫn lấy
+# được ký hiệu in sẵn; số để trống vì không đáng tin (lát OCR6). Ký hiệu phải có chữ hoa ("/tờ" trong
+# "Số trang/tờ" không phải ký hiệu).
+NOTATION_ONLY = re.compile(
+    r"(?:(?<!\w)S|^[\W_]*s)[ốôoỐÔO]\s*[:.]?[^/\n]{0,8}?\s*"
+    r"(/(?:\s*[\wĐđ-]+\s*/)*\s*[\wĐđ-]*[A-ZĐ][\wĐđ-]*)"
+)
 LETTER_SUBJECT = re.compile(r"(?<!\w)V\s*/\s*v\s*[:.]?\s*(.+)", re.I)
 HEADER_LINES = 12
 # "ngày 7 tháng 7 năm 1985"; chữ "tháng" hay bị OCR đọc sai ("thánỢ`7"), chỉ cần bắt đầu bằng "th" (lát OCR5).
 DATE = re.compile(r"ngày\s+(\d{1,2})\s+th\S*?\s*(\d{1,2})\s+năm\s+(\d{4})", re.I)
 # Địa danh, ngày tháng ở cột phải bị OCR ghép vào giữa trích yếu cột trái ("đi Hà nội, ngày 15 tháng 5 năm 1996 công").
 PLACE_DATE = re.compile(r"((?:[^\W\d_]+\s+){0,2}[^\W\d_]+),\s*ngày\s+\S+\s+th\S*\s*\S*\s+năm\s+\S+")
+
+
+def find_code(line):
+    """Số ký hiệu của một dòng: "125/QĐ-UBND"; chỉ đọc được ký hiệu thì "/QĐ-UBND"; không có thì ""."""
+    code = CODE.search(line)
+    if code:
+        return re.sub(r"\s+", "", code[1])
+    notation = NOTATION_ONLY.search(line)
+    return re.sub(r"\s+", "", notation[1]) if notation else ""
+
+
+def has_number(code):
+    """Số ký hiệu có phần số ("125/QĐ-UBND"), không chỉ có ký hiệu ("/QĐ-UBND")."""
+    return bool(re.match(r"\d", code or ""))
 
 
 def _drop_place_date(match):
@@ -161,9 +183,9 @@ def extract_fields(text):
     result = dict.fromkeys(FIELDS, "")
     code_line = None
     for index, line in enumerate(header):
-        code = CODE.search(line)
+        code = find_code(line)
         if code:
-            result["code"] = re.sub(r"\s+", "", code[1])
+            result["code"] = code
             code_line = index
             break
     day = DATE.search("\n".join(header))
@@ -201,7 +223,7 @@ def extract_fields(text):
 
 
 PDF_LOCK = Lock()
-PIPELINE_VERSION = "docops-vie-header-v3"
+PIPELINE_VERSION = "docops-vie-header-v4"
 HEADER_HEIGHT = 0.42  # phần đầu trang 1 được đọc
 # Cột trái của thể thức văn bản (tên cơ quan, "Số: ...", "V/v ..."): đọc riêng một lần nữa để
 # dòng số ký hiệu không bị ghép với địa danh, ngày tháng ở cột phải. Đo trên 30 văn bản giả lập:
@@ -224,23 +246,26 @@ def model_directory():
 def first_code(text):
     """Số ký hiệu đầu tiên trong các dòng đầu của một vùng chữ, chuẩn hóa bỏ khoảng trắng."""
     for line in [s.strip() for s in text.splitlines() if s.strip()][:HEADER_LINES]:
-        code = CODE.search(line)
+        code = find_code(line)
         if code:
-            return re.sub(r"\s+", "", code[1])
+            return code
     return ""
 
 
 def left_column_organ(text):
     lines = [s.strip() for s in text.splitlines() if s.strip()][:HEADER_LINES]
-    stop = next((index for index, line in enumerate(lines) if CODE.search(line)), len(lines))
+    stop = next((index for index, line in enumerate(lines) if find_code(line)), len(lines))
     return _organ_name(lines, stop)
 
 
 def merge_left_column(values, left_text):
-    """Ưu tiên số ký hiệu đọc ở cột trái; tên cơ quan cột trái chỉ dùng khi đầu trang không có."""
+    """Ưu tiên số ký hiệu đọc ở cột trái; tên cơ quan cột trái chỉ dùng khi đầu trang không có.
+
+    Cột trái chỉ đọc được ký hiệu (thiếu số) thì không thay số ký hiệu đầy đủ đã đọc ở đầu trang (lát OCR6).
+    """
     merged = dict(values)
     code = first_code(left_text)
-    if code:
+    if code and (has_number(code) or not has_number(merged.get("code"))):
         merged["code"] = code
     if not merged.get("organName"):
         merged["organName"] = left_column_organ(left_text)
@@ -295,7 +320,8 @@ def _ocr_page(page, scale, header_crop, left_crop, word_scores):
 
 
 def filled_count(values):
-    return sum(1 for field in FIELDS if values.get(field))
+    """Số trường đọc được; số ký hiệu chỉ có ký hiệu (thiếu số) chưa tính (lát OCR6)."""
+    return sum(1 for field in FIELDS if values.get(field) and (field != "code" or has_number(values[field])))
 
 
 def tesseract_available():

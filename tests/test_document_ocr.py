@@ -362,7 +362,7 @@ def test_text_layer_also_reads_the_left_column(fake_engines):
     ]
     assert fake_engines["render"] == [], "có lớp chữ thì không nhận dạng ảnh"
     assert result["method"] == "text_layer"
-    assert result["pipeline"] == "docops-vie-header-v3"
+    assert result["pipeline"] == "docops-vie-header-v4"
     assert result["fields"]["code"] == "706/QĐ-SNV"
     assert (result["fields"]["codeNumber"], result["fields"]["codeNotation"]) == ("706", "/QĐ-SNV")
     assert result["fields"]["organName"] == "SỞ NỘI VỤ"
@@ -502,3 +502,62 @@ def test_noise_word_detection():
     noise = document_ocr_service._looks_noise
     assert [noise(word) for word in ("ÑẲẾẼ", "Ÿ", "AEIOU")] == [True, True, True]
     assert [noise(word) for word in ("HUYỆN", "ĐẢNG", "ỦY", "NGHĨA", "VÀ DU LỊCH")] == [False] * 5
+
+
+# --- OCR6: số viết tay (OCR không đọc được số) nhưng ký hiệu in sẵn -------------------------------
+# Mẫu giả lập theo kiểu lớp chữ do phần mềm máy scan tự OCR: số viết tay bị bỏ trống hoặc thành ký tự rác.
+
+def test_numberless_code_line_stops_the_organ_and_keeps_the_notation():
+    fields = extract_fields(
+        "BỘ MẪU\n"
+        "SỐ /QĐ-BM\n"
+        "CỘNG HOÀ XÃ HỘI CHỦ NGHĨA VIỆT NAM\n"
+        "Hà Nội,ngày tháng02 năm 2005\n"
+        "QUYẾT ĐỊNH CỦA BỘ TRƯỞNG BỘ MẪU\n"
+        "Về việc tặng Bằng khen\n"
+    )
+    assert fields["organName"] == "BỘ MẪU", "dòng 'SỐ /QĐ-BM' không nối vào tên cơ quan"
+    assert fields["code"] == "/QĐ-BM"
+    assert document_ocr_service.split_code(fields["code"]) == ("", "/QĐ-BM"), "số để trống, ký hiệu giữ"
+    assert fields["typeName"] == "Quyết định"
+
+
+@pytest.mark.parametrize("line, code", [
+    ("Số ^^/QĐ-BM", "/QĐ-BM"),             # số viết tay thành ký tự rác
+    ("Số:lịZ' /QĐ-BM", "/QĐ-BM"),          # rác có chữ và dấu nháy
+    ("Số: 432„ /QĐ-BM", "/QĐ-BM"),         # số đọc ra lẫn rác: không tin, bỏ số
+    ("Số: 12/2020/NĐ-CP", "12/2020/NĐ-CP"),  # số in đọc được: giữ nguyên như trước
+    ("Số trang/tờ", ""),                   # không phải ký hiệu (không có chữ hoa)
+    ("Số lượng hồ sơ đã nộp đủ / QĐ-BM", ""),  # chữ nằm giữa quá dài: không phải dòng số ký hiệu
+])
+def test_find_code_reads_the_notation_when_the_number_is_unreadable(line, code):
+    assert document_ocr_service.find_code(line) == code
+
+
+def test_left_column_notation_does_not_replace_a_full_code():
+    header = extract_fields("BỘ MẪU\nSố: 371/QĐ-BM\nQUYẾT ĐỊNH\nVề việc tặng Bằng khen\n")
+    assert header["code"] == "371/QĐ-BM"
+    merged = document_ocr_service.merge_left_column(header, "BỘ MẪU\nSố ^^/QĐ-BM\n")
+    assert merged["code"] == "371/QĐ-BM", "cột trái chỉ có ký hiệu thì không xóa số đã đọc ở đầu trang"
+
+    notation_only = dict(header, code="/QĐ-BM")
+    assert document_ocr_service.merge_left_column(notation_only, "BỘ MẪU\nSố: 372/QĐ-BM\n")["code"] == "372/QĐ-BM"
+    empty = dict(header, code="")
+    assert document_ocr_service.merge_left_column(empty, "BỘ MẪU\nSố ^^/QĐ-BM\n")["code"] == "/QĐ-BM"
+    assert document_ocr_service.left_column_organ("BỘ MẪU\nSỐ /QĐ-BM\nQUYẾT ĐỊNH\n") == "BỘ MẪU"
+
+
+def test_notation_without_number_is_not_counted_as_a_filled_code():
+    count = document_ocr_service.filled_count
+    assert count({"typeName": "Quyết định", "code": "/QĐ-BM"}) == 1
+    assert count({"typeName": "Quyết định", "code": "371/QĐ-BM"}) == 2
+
+
+def test_weak_layer_with_only_a_notation_still_tries_the_image(fake_engines):
+    """Lớp chữ cho cơ quan, tên loại và ký hiệu thiếu số: chỉ tính 2 trường (< 3) nên vẫn đọc ảnh;
+    ảnh cho số ký hiệu đầy đủ thì lấy ảnh."""
+    fake_engines["layer_text"] = "SỞ NỘI VỤ\nSỐ /QĐ-SNV\nQUYẾT ĐỊNH\n"
+    result = document_ocr_service.recognize_document("a.pdf")
+    assert len(fake_engines["render"]) == 2, "ký hiệu thiếu số không tính là đã đọc được số ký hiệu"
+    assert result["method"] == "tesseract"
+    assert result["fields"]["code"] == "706/QĐ-SNV"
