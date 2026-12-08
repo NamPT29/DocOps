@@ -1080,7 +1080,8 @@ def test_all_reviewer_write_routes_require_owned_lease(db):
         assert missing.value.detail["code"] == "submission_lease_required"
 
 
-def test_review_confirmation_completes_only_when_public_data_is_unchanged(db):
+def test_review_confirmation_always_waits_for_input_confirmation(db):
+    """XC1 (08/12/2026): kiểm xong một file thì luôn chờ người nhập xác nhận, kể cả khi không sửa ô nào."""
     author = add_user(db, "transition-author")
     reviewer = add_user(db, "transition-reviewer")
     results = []
@@ -1108,7 +1109,7 @@ def test_review_confirmation_completes_only_when_public_data_is_unchanged(db):
         results.append((suffix, result["submission_status"]))
 
     assert results == [
-        ("same", "completed"),
+        ("same", "pending_input_confirmation"),
         ("changed", "pending_input_confirmation"),
     ]
 
@@ -1278,8 +1279,8 @@ def test_author_cannot_review_own_submission_and_assigned_reviewer_can_approve(d
         db=db,
     )
     db.refresh(submission)
-    assert result["new_status"] == "completed"
-    assert submission.status == "completed"
+    assert result["new_status"] == "pending_input_confirmation"  # XC1
+    assert submission.status == "pending_input_confirmation"
     assert submission.is_checked is True
 
 

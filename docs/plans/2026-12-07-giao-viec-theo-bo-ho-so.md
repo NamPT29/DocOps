@@ -93,6 +93,27 @@ giữ mọi bộ từng nhận. Người dùng trả lời "1. A, 2. lỗi dữ 
   Admin: danh sách bộ chưa giao, giao, thu hồi/chuyển giao theo bộ; Check nhập: `…/entry-qc` theo bộ.
 - Mọi thao tác xin/giao khóa dòng dự án trước khi chọn bộ để hai người bấm cùng lúc không nhận trùng.
 
+## 2c. Kiểm xong là chờ người nhập xác nhận (người dùng chốt 08/12/2026)
+
+Người dùng báo: kiểm xong một bộ thì người kiểm "không xem được file mình đã kiểm và không xin được hồ sơ mới", muốn
+"kiểm xong thì 3 file đều ở trạng thái chờ người nhập xác nhận". Nguyên nhân: file người kiểm có sửa ô sang "chờ người
+nhập xác nhận", mà chốt bộ lại đòi mọi PDF văn bản đã "hoàn thành", nên người kiểm phải đợi người nhập; chưa chốt thì
+không xin được bộ mới; danh sách "Hồ sơ cần kiểm tra" chỉ hiện file chờ duyệt nên file đã kiểm biến mất.
+Người dùng chọn: xác nhận cả bộ một lần; bộ đạt cũng phải xác nhận như bộ không đạt; người kiểm thấy file đã kiểm đến
+khi chốt bộ.
+
+- **D16. Kiểm xong file là chờ xác nhận.** Người kiểm bấm xác nhận một file thì file luôn sang "Chờ người nhập xác nhận",
+  kể cả khi không sửa ô nào. Chốt Check nhập được khi mọi PDF văn bản của bộ đã kiểm (chờ xác nhận hoặc hoàn thành); lời
+  chặn "Bộ hồ sơ chưa kiểm xong: đã kiểm x/y PDF văn bản". File chờ xác nhận tính là đã nộp (người nhập vẫn xin bộ mới
+  được khi bộ chưa chốt).
+- **D17. Người nhập xác nhận cả bộ một lần**, sau khi bộ đã chốt, cho cả bộ đạt lẫn bộ không đạt. Mọi file của bộ (kể cả
+  bìa) đang chờ xác nhận sang "Hoàn thành", giữ giá trị người kiểm đã sửa, ghi lịch sử xác nhận như xác nhận từng file.
+  Bộ đã chốt bị khóa sửa (D11) nhưng lệnh xác nhận cả bộ vẫn chạy. Bộ đạt còn file chờ xác nhận có trạng thái mới
+  "Đạt, chờ người nhập xác nhận" (passed_unconfirmed): nằm ở "Bộ hồ sơ đang giữ", chặn xin hồ sơ mới và chặn Chuẩn hóa
+  như bộ không đạt. Bộ đạt không còn file chờ xác nhận (dữ liệu cũ, mọi file đã hoàn thành) coi như đã qua, không cần
+  xác nhận.
+- **D18. Người kiểm thấy file đã kiểm của bộ đang giữ đến khi chốt bộ** (chỉ xem). Làm ở lát XC2.
+
 ## 4. Các lát
 
 | Lát | Nội dung | Ghi chú |
@@ -111,6 +132,8 @@ giữ mọi bộ từng nhận. Người dùng trả lời "1. A, 2. lỗi dữ 
 | XH7 | Người kiểm tra: nút **Xin hồ sơ để kiểm** (Q7, D7) | cần XH5 |
 | XH8 | Chuẩn hóa và Bàn giao theo dự án (D5): bỏ cột theo hộp, chỉ chạy khi mọi bộ đã qua Check nhập. Trạng thái cũ theo hộp tính sang dự án (migration 0026, người dùng chọn 07/12/2026) | đã làm |
 | XH9 | Dọn: dữ liệu demo + kịch bản demo, thống kê/xuất Excel (người nhập theo bộ), tài liệu thiết kế, HANDOVER. Làm thành XH9a (thống kê cả hai vai), XH9b (demo không giao sẵn, kịch bản tự xin), XH9c (tài liệu) | đã làm |
+| XC1 | D16, D17 phía máy chủ: kiểm xong file luôn chờ xác nhận, chốt khi đã kiểm hết, xác nhận cả bộ cho bộ đạt và không đạt | 08/12/2026 |
+| XC2 | Giao diện: người kiểm thấy file đã kiểm đến khi chốt (D18), nút xác nhận cả bộ cho bộ đạt, nhãn hàng đợi, nhãn trạng thái mới | sau XC1 |
 
 Ước lượng: 12 lát code (thêm XH6b, XH6c, XH6d), mỗi lát một phiên làm việc. Sau khi cập nhật máy chủ thật, phân công theo hộp cũ không còn
 hiệu lực (D8): nhân viên xin lại việc. Vẫn phải sao lưu CSDL trước khi cập nhật (runbook sẽ ghi).

@@ -225,7 +225,7 @@ def api_acknowledge_dossier_entry_qc(
     current_user: dict = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """XH6: người nhập xác nhận đã xem bộ hồ sơ không đạt Check nhập."""
+    """XH6, XC1: người nhập xác nhận cả bộ hồ sơ đã chốt Check nhập (không đạt, hoặc đạt còn file chờ xác nhận)."""
     return {
         "status": "ok",
         "data": entry_qc_service.acknowledge_dossier_entry_qc(

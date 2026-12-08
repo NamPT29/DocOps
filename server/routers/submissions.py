@@ -835,11 +835,8 @@ def _confirm_review_content(submission, data, current_user, lease_token, db):
     )
     submission.data_json = json.dumps(stored_data, ensure_ascii=False)
     submission.is_checked = True
-    submission.status = (
-        "completed"
-        if assessment is not None and assessment.changed_field_count == 0
-        else "pending_input_confirmation"
-    )
+    del assessment  # XC1: kể cả không sửa ô nào, file vẫn chờ người nhập xác nhận (xác nhận cả bộ sau khi chốt)
+    submission.status = "pending_input_confirmation"
 
 
 @router.put("/submissions/{sub_id}/confirm-review")

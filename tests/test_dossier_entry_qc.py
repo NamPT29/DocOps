@@ -38,7 +38,7 @@ from server.routers.workflow import (
     api_workflow_my_work,
 )
 from server.services import entry_qc_service, workflow_service
-from server.services.dossier_assignment_service import list_action_needed_dossiers
+from server.services.dossier_assignment_service import list_action_needed_dossiers, open_dossier_work
 from server.services.project_workspace_service import sync_project_assets_to_documents
 
 D07, D08, BOX4 = "2020/003/0007", "2020/003/0008", "2020/004"
@@ -391,7 +391,7 @@ def test_failed_dossier_is_returned_to_input_holder_with_error_files(db, w):
         ("b.pdf", 5, "2020/003/0007/b.pdf")], "chỉ file có ô người kiểm đã sửa (bản nhập mới nhất)"
     status = _input_status(db, w)
     assert status["can_request"] is False
-    assert "xác nhận 1 bộ hồ sơ không đạt" in status["blocked_reason"] and "Hồ sơ 0007" in status["blocked_reason"]
+    assert "xác nhận 1 bộ hồ sơ đã có kết quả Check nhập" in status["blocked_reason"] and "Hồ sơ 0007" in status["blocked_reason"]
     assert status["held"][0]["folder_key"] == D07, "bộ chờ xác nhận lên đầu"
     assert _code(lambda: api_request_input_dossier(w["project"].id, current_user=_actor(w["nhap"]), db=db)) == (
         409, status["blocked_reason"])
@@ -464,3 +464,111 @@ def test_dossier_waiting_for_acknowledgement_is_listed_first(db, w):
     held = _input_status(db, w)["held"]
     assert [(item["folder_key"], item["entry_qc"]["state"]) for item in held] == [
         (D08, "failed"), (D07, "passed")], "bộ không đạt chờ xác nhận lên trước bộ đứng trước theo thứ tự"
+
+
+# --- XC1 (08/12/2026): kiểm xong file chờ người nhập xác nhận; chốt rồi người nhập xác nhận cả bộ một lần -----------
+
+WAIT = "pending_input_confirmation"
+
+
+def _review_history(db, w, submission, baseline, reviewed):
+    from server.models import SubmissionReviewHistory
+
+    db.add(SubmissionReviewHistory(
+        submission_id=submission.id, event_type="review_confirmed", input_user_id=w["nhap"].id,
+        reviewer_user_id=w["kiem"].id, baseline_data_json=json.dumps(baseline),
+        reviewer_data_json=json.dumps(reviewed), visible_field_count=len(reviewed), changed_field_count=1))
+    submission.data_json = json.dumps(reviewed)
+    db.commit()
+
+
+def test_reviewer_finalizes_when_files_wait_for_input_confirmation(db, w):
+    _hold_input(db, w, D07)
+    _submit(db, w, "a", total=50, errors=0, status=WAIT)
+    _submit(db, w, "b", total=50, errors=1, status="pending_review")
+    item = _input_status(db, w)["held"][0]
+    assert (item["submitted_count"], item["done"]) == (2, True), "file chờ xác nhận là đã nộp"
+    assert _input_status(db, w)["can_request"] is True, "nộp xong, chưa chốt: người nhập vẫn xin được bộ mới"
+    data = _get(db, w, D07, w["kiem"])
+    assert (data["documents_approved"], data["documents_total"], data["blocked_code"]) == (1, 2, "entry_qc_not_done")
+    assert data["blocked_reason"] == "Bộ hồ sơ chưa kiểm xong: đã kiểm 1/2 PDF văn bản."
+    reviewer_items = entry_qc_service.list_reviewer_dossiers(db, project_id=w["project"].id, user_id=w["kiem"].id)
+    assert {i["folder_key"]: i["documents_approved"] for i in reviewer_items}[D07] == 1
+    db.query(Submission).filter_by(status="pending_review").update({"status": WAIT})
+    db.commit()
+    data = _get(db, w, D07, w["kiem"])
+    assert (data["documents_approved"], data["can_finalize"], data["review_done"]) == (2, True, True)
+    reviewer_items = entry_qc_service.list_reviewer_dossiers(db, project_id=w["project"].id, user_id=w["kiem"].id)
+    assert {i["folder_key"]: i["gate_code"] for i in reviewer_items}[D07] == "entry_qc_ready"
+    result = _finalize(db, w, D07, w["kiem"])
+    assert (result["passed"], result["state"]) == (True, "passed_unconfirmed")
+    # Chốt xong người kiểm xin được bộ mới: bộ đã chốt không còn trong việc của người kiểm.
+    reviewer_items = entry_qc_service.list_reviewer_dossiers(db, project_id=w["project"].id, user_id=w["kiem"].id)
+    assert D07 not in {i["folder_key"] for i in reviewer_items}
+
+
+def test_passed_dossier_with_waiting_files_needs_whole_dossier_confirmation(db, w):
+    _hold_input(db, w, D07)
+    sync_project_assets_to_documents(db, project_id=w["project"].id)
+    sub_a = _submit(db, w, "a", total=50, errors=1, status=WAIT)
+    _review_history(db, w, sub_a, {"so": "1"}, {"so": "12"})
+    sub_b = _submit(db, w, "b", total=50, errors=0, status=WAIT)
+    sub_bia = _submit(db, w, "bia", total=5, errors=0, status=WAIT)
+    _finalize(db, w, D07, w["kiem"])  # 1/105 < 5%: đạt
+    item = {i["folder_key"]: i for i in _input_status(db, w)["held"]}[D07]
+    assert (item["entry_qc"]["state"], item["section"]) == ("passed_unconfirmed", "active")
+    assert [f["name"] for f in item["error_files"]] == ["a.pdf"], "bộ đạt cũng cho xem file người kiểm đã sửa"
+    status = _input_status(db, w)
+    assert status["can_request"] is False and "Hồ sơ 0007" in status["blocked_reason"]
+    gate = entry_qc_service.check_entry_qc_gate(db, w["project"].id, w["box3"].id)
+    assert gate["blocked"] is True
+    assert _get(db, w, D07, w["kiem"])["state"] == "passed_unconfirmed"
+    open_work = {(r["folder_key"], r["role"]) for r in open_dossier_work(db, project_id=w["project"].id)}
+    assert (D07, "input") in open_work, "thống kê: người nhập còn việc xác nhận bộ"
+    dossiers = api_list_project_dossiers(w["project"].id, current_user=_actor(w["admin"]), db=db)["data"]["dossiers"]
+    assert {d["folder_key"]: d["entry_qc"] and d["entry_qc"]["state"] for d in dossiers}[D07] == "passed_unconfirmed"
+
+    data = _ack(db, w, D07, w["nhap"])  # bộ đã chốt bị khóa sửa (D11), xác nhận cả bộ vẫn chạy
+    assert (data["state"], data["confirmed_files"], data["acknowledged_by_name"]) == ("passed", 3, "Tên nhap-xh5")
+    for submission in (sub_a, sub_b, sub_bia):
+        db.refresh(submission)
+        assert (submission.status, submission.is_checked) == ("completed", True)
+    assert json.loads(sub_a.data_json)["so"] == "12", "giữ giá trị người kiểm đã sửa"
+    from server.models import SubmissionReviewHistory
+    events = db.query(SubmissionReviewHistory).filter_by(submission_id=sub_a.id, event_type="input_confirmed").all()
+    assert [(e.confirmed_by_user_id, e.changed_field_count) for e in events] == [(w["nhap"].id, 0)]
+    item = {i["folder_key"]: i for i in _input_status(db, w)["held"]}[D07]
+    assert (item["entry_qc"]["state"], item["section"]) == ("passed", "history")
+    assert _input_status(db, w)["can_request"] is True
+    open_work = {(r["folder_key"], r["role"]) for r in open_dossier_work(db, project_id=w["project"].id)}
+    assert (D07, "input") not in open_work
+    assert _code(lambda: _ack(db, w, D07, w["nhap"])) == (409, "not_failed")
+
+
+def test_failed_dossier_confirmation_completes_waiting_files(db, w):
+    _hold_input(db, w, D08)
+    sync_project_assets_to_documents(db, project_id=w["project"].id)
+    sub_c = _submit(db, w, "c", total=100, errors=9, status=WAIT)
+    _finalize(db, w, D08, w["kiem"])
+    assert _get(db, w, D08, w["kiem"])["state"] == "failed"
+    data = _ack(db, w, D08, w["nhap"])
+    assert (data["state"], data["confirmed_files"]) == ("acknowledged", 1)
+    db.refresh(sub_c)
+    assert sub_c.status == "completed"
+
+
+def test_project_gate_waits_for_passed_dossier_confirmation(db, w):
+    for folder_key, box in ((D07, "box3"), (D08, "box3"), (BOX4, "box4")):
+        _hold_input(db, w, folder_key, box=box)
+    sync_project_assets_to_documents(db, project_id=w["project"].id)
+    _submit(db, w, "a", total=50, errors=0, status=WAIT)
+    _submit(db, w, "b", total=50, errors=0)
+    _submit(db, w, "c", total=100, errors=0)
+    _submit(db, w, "d", total=100, errors=0)
+    for folder_key, box in ((D07, "box3"), (D08, "box3"), (BOX4, "box4")):
+        _finalize(db, w, folder_key, w["kiem"], box=box)
+    gate = entry_qc_service.check_project_entry_qc_gate(db, w["project"].id)
+    assert (gate["blocked"], gate["code"]) == (True, "entry_qc_unconfirmed")
+    assert "Hồ sơ 0007" in gate["message"] and "Hồ sơ 0008" not in gate["message"], "bộ đạt cũ đã hoàn thành coi như qua"
+    _ack(db, w, D07, w["nhap"])
+    assert entry_qc_service.check_project_entry_qc_gate(db, w["project"].id)["blocked"] is False

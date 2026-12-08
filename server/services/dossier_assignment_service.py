@@ -21,7 +21,7 @@ from server.utils.dossier_utils import dossier_folder_key, dossier_label, natura
 
 ROLES = ("input", "reviewer")
 ROLE_LABELS = {"input": "người nhập", "reviewer": "người kiểm tra"}
-INPUT_DONE_STATUSES = {"pending_review", "completed"}
+INPUT_DONE_STATUSES = {"pending_review", "pending_input_confirmation", "completed"}  # XC1: chờ xác nhận cũng là đã nộp
 # XH6c (D12): bộ có PDF nhưng không có PDF văn bản nào (chỉ file bìa) là lỗi dữ liệu.
 COVER_ONLY_CODE = "dossier_cover_only"
 COVER_ONLY_MESSAGE = "Bộ hồ sơ chỉ có file bìa, chưa có PDF văn bản: tải bổ sung hoặc xóa bìa."
@@ -97,7 +97,7 @@ def cover_only_error() -> HTTPException:
 
 
 def input_done(dossier, latest_statuses) -> bool:
-    """Q3: nộp xong = mọi PDF văn bản (không tính bìa) có bản nhập mới nhất Chờ duyệt hoặc Đã duyệt."""
+    """Q3: nộp xong = mọi PDF văn bản (không tính bìa) có bản nhập mới nhất Chờ duyệt, Chờ xác nhận hoặc Đã duyệt."""
     return all(latest_statuses.get(document_id) in INPUT_DONE_STATUSES for document_id in dossier["document_ids"])
 
 
@@ -126,9 +126,10 @@ def list_project_dossiers(db, *, project_id) -> dict:
     if not project:
         raise HTTPException(status_code=404, detail="Không tìm thấy dự án")
     from server.repositories.entry_qc_repository import EntryQcRepository  # tránh vòng import
-    from server.services.entry_qc_service import result_dict
+    from server.services.entry_qc_service import awaiting_by_dossier, result_dict
 
     dossiers = project_dossiers(repository.active_assets(project_id))
+    awaiting = awaiting_by_dossier(repository, dossiers.values())
     rows = repository.active_for_project(project_id)
     users = repository.users_by_ids(row.user_id for row in rows)
     by_key = {(row.case_id, row.folder_key, row.role): row for row in rows}
@@ -143,7 +144,7 @@ def list_project_dossiers(db, *, project_id) -> dict:
             row = by_key.get((case_id, folder_key, role))
             item[role] = _assignment_dict(row, users.get(row.user_id)) if row else None
         # XH5: kết quả Check nhập của bộ (None = chưa chốt).
-        item["entry_qc"] = result_dict(qc_results.get((case_id, folder_key)))
+        item["entry_qc"] = result_dict(qc_results.get((case_id, folder_key)), awaiting=awaiting[(case_id, folder_key)])
         items.append(item)
     eligible = {
         role: [_user_dict(user) for user in repository.active_members(project_id, role) if _eligible(user, role)]
@@ -505,7 +506,7 @@ def open_dossier_work(db, *, project_id, now=None) -> list[dict]:
     chưa chốt). Trả [{case_id, folder_key, role, user_id, is_overdue}].
     """
     from server.repositories.entry_qc_repository import EntryQcRepository  # tránh vòng import
-    from server.services.entry_qc_service import result_state
+    from server.services.entry_qc_service import dossier_awaiting, needs_confirmation, result_state
 
     repository = DossierAssignmentRepository(db)
     rows = repository.active_for_project(project_id)
@@ -514,7 +515,7 @@ def open_dossier_work(db, *, project_id, now=None) -> list[dict]:
     now = now or get_utc_now()
     dossiers = project_dossiers(repository.active_assets(project_id))
     latest = repository.latest_statuses_by_document(
-        document_id for dossier in dossiers.values() for document_id in dossier["document_ids"]
+        document_id for dossier in dossiers.values() for document_id in dossier["all_document_ids"]
     )
     qc_results = EntryQcRepository(db).dossier_results(project_id)
     result = []
@@ -524,7 +525,8 @@ def open_dossier_work(db, *, project_id, now=None) -> list[dict]:
         if row.role == "input":
             dossier = dossiers.get(key)
             done = dossier is not None and input_done(dossier, latest)
-            is_open = not done or result_state(qc_row) == "failed"
+            awaiting = dossier is not None and dossier_awaiting(dossier, latest)
+            is_open = not done or needs_confirmation(result_state(qc_row, awaiting))
         else:
             done = qc_row is not None
             is_open = not done
@@ -546,14 +548,16 @@ def open_dossier_work(db, *, project_id, now=None) -> list[dict]:
 def _input_request_state(db, repository, *, project, user_id) -> dict:
     """Bộ người nhập đang giữ trong dự án, bộ còn chưa nộp xong, bộ có thể nhận và lý do không xin được (nếu có)."""
     from server.repositories.entry_qc_repository import EntryQcRepository  # tránh vòng import
-    from server.services.entry_qc_service import dossier_error_files, result_dict, result_state
+    from server.services.entry_qc_service import (
+        dossier_awaiting, dossier_error_files, needs_confirmation, result_dict, result_state,
+    )
 
     assets = repository.active_assets(project.id)
     dossiers = project_dossiers(assets)
     assets_by_document = {asset.assigned_document_id: asset for asset, _case in assets}
     rows = {(row.case_id, row.folder_key, row.role): row for row in repository.active_for_project(project.id)}
     latest = repository.latest_statuses_by_document(
-        document_id for dossier in dossiers.values() for document_id in dossier["document_ids"]
+        document_id for dossier in dossiers.values() for document_id in dossier["all_document_ids"]
     )
     qc_results = EntryQcRepository(db).dossier_results(project.id)
     now = get_utc_now()
@@ -576,18 +580,20 @@ def _input_request_state(db, repository, *, project, user_id) -> dict:
                 "due_at": _iso(input_row.due_at),
                 "is_overdue": bool(not done and input_row.due_at is not None and input_row.due_at < now),
             }
-            # XH6 (D4): kết quả Check nhập của bộ; không đạt thì kèm file có lỗi để người nhập xem lại.
+            # XH6 (D4), XC1: kết quả Check nhập của bộ; chờ xác nhận (không đạt, hoặc đạt còn file chờ xác nhận) thì
+            # kèm file người kiểm đã sửa để người nhập xem lại.
             qc_row = qc_results.get((case_id, folder_key))
-            item["entry_qc"] = result_dict(qc_row)
+            state = result_state(qc_row, dossier_awaiting(dossier, latest))
+            item["entry_qc"] = result_dict(qc_row, awaiting=state == "passed_unconfirmed")
             item["error_files"] = (dossier_error_files(db, dossier, assets_by_document)
-                                   if qc_row is not None and not qc_row.passed else [])
-            # XH6c (D13): "Bộ hồ sơ đang giữ" = chưa nộp xong, hoặc không đạt chờ xác nhận; còn lại vào "Lịch sử".
+                                   if qc_row is not None and (not qc_row.passed or needs_confirmation(state)) else [])
+            # XH6c (D13): "Bộ hồ sơ đang giữ" = chưa nộp xong, hoặc chờ xác nhận; còn lại vào "Lịch sử".
             item["cover_only"] = is_cover_only(dossier)
-            item["section"] = "active" if (not done or result_state(qc_row) == "failed") else "history"
+            item["section"] = "active" if (not done or needs_confirmation(state)) else "history"
             held.append(item)
             if not done:
                 pending.append(item)
-            if result_state(qc_row) == "failed":
+            if needs_confirmation(state):
                 unacknowledged.append(item)
         elif input_row is None and not done and not (reviewer_row is not None and reviewer_row.user_id == user_id):
             # D8: bộ nhập dở (có nháp của người khác) vẫn nhận được; bộ đã nộp xong chờ người kiểm tra (XH7).
@@ -606,8 +612,8 @@ def _input_request_state(db, repository, *, project, user_id) -> dict:
         reason = f"Nộp duyệt xong {len(pending)} bộ hồ sơ đang giữ rồi mới xin bộ mới: {names}."
     elif unacknowledged:
         names = ", ".join(item["label"] for item in unacknowledged[:3]) + (" …" if len(unacknowledged) > 3 else "")
-        reason = (f"Xem lại và xác nhận {len(unacknowledged)} bộ hồ sơ không đạt Check nhập liệu rồi mới xin bộ mới: "
-                  f"{names}.")
+        reason = (f"Xem lại và xác nhận {len(unacknowledged)} bộ hồ sơ đã có kết quả Check nhập liệu rồi mới xin bộ "
+                  f"mới: {names}.")
     elif not candidates:
         reason = "Dự án hết bộ hồ sơ chờ nhập."
     revoked = _revoked_notices(repository, project_id=project.id, user_id=user_id,
@@ -626,7 +632,7 @@ def input_request_status(db, *, project_id, user_id) -> dict:
         "project_id": project.id,
         # bộ không đạt chờ xác nhận lên đầu, rồi bộ đang nhập
         "held": sorted(state["held"], key=lambda item: (
-            (item["entry_qc"] or {}).get("state") != "failed", item["done"])),
+            (item["entry_qc"] or {}).get("state") not in ("failed", "passed_unconfirmed"), item["done"])),
         "can_request": state["reason"] is None,
         "blocked_reason": state["reason"],
         "available_count": len(state["candidates"]),

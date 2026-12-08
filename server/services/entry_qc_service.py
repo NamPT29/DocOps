@@ -9,6 +9,11 @@ Chưa xác nhận thì người đó không xin được bộ mới. Không còn
 
 Cổng sang bước sau của một hộp: mọi bộ hồ sơ của hộp đã qua Check nhập (đạt, hoặc không đạt đã được người nhập xác
 nhận). Kết quả Check nhập theo hộp cũ (``case_entry_qc_results``) không tính (D8).
+
+XC1 (người dùng chọn 08/12/2026): người kiểm duyệt xong một file thì file luôn sang "chờ người nhập xác nhận" (kể cả
+khi không sửa ô nào). Chốt được khi mọi PDF văn bản đã kiểm (chờ xác nhận hoặc hoàn thành). Sau khi chốt, người nhập
+xác nhận cả bộ một lần, cho cả bộ đạt lẫn bộ không đạt: mọi file đang chờ xác nhận của bộ sang hoàn thành. Bộ đạt chỉ
+cần xác nhận khi còn file chờ xác nhận (bộ đạt cũ, mọi file đã hoàn thành, vẫn coi như đã qua).
 """
 
 import logging
@@ -24,6 +29,7 @@ from server.models_workflow import CaseStageEvent
 from server.repositories.workflow_repository import WorkflowRepository
 from server.repositories.dossier_assignment_repository import DossierAssignmentRepository
 from server.repositories.entry_qc_repository import EntryQcRepository
+from server.repositories.submission_review_history_repository import SubmissionReviewHistoryRepository
 from server.services.dossier_assignment_service import (
     COVER_ONLY_CODE,
     COVER_ONLY_MESSAGE,
@@ -36,6 +42,8 @@ from server.services.project_policy_service import get_effective_policy
 audit_logger = logging.getLogger("server.audit.dossier_entry_qc")
 
 REVIEW_DONE_STATUS = "completed"
+CONFIRM_STATUS = "pending_input_confirmation"
+REVIEWED_STATUSES = (CONFIRM_STATUS, REVIEW_DONE_STATUS)  # XC1: file đã được người kiểm duyệt
 REOPEN_REASON_MAX_LENGTH = 300
 REOPEN_ACTION = "reopen_dossier"
 SELF_REVIEW_MESSAGE = "Người check nhập liệu không được trùng người nhập liệu (của bất kỳ PDF nào trong bộ hồ sơ)."
@@ -54,26 +62,48 @@ def _rate(error_fields, total_fields):
     return (Decimal(error_fields) * 100 / Decimal(total_fields)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
-def result_state(row) -> str:
-    """not_finalized | passed | failed (chờ người nhập xác nhận, XH6) | acknowledged (coi như qua, D4)."""
+def result_state(row, awaiting=False) -> str:
+    """not_finalized | passed | passed_unconfirmed | failed | acknowledged.
+
+    failed: không đạt, chờ người nhập xác nhận (XH6); acknowledged: không đạt đã xác nhận, coi như qua (D4).
+    passed_unconfirmed (XC1): đạt nhưng bộ còn file chờ người nhập xác nhận (``awaiting``) và chưa xác nhận cả bộ.
+    """
     if row is None:
         return "not_finalized"
     if row.passed:
-        return "passed"
+        return "passed_unconfirmed" if awaiting and row.acknowledged_at is None else "passed"
     return "acknowledged" if row.acknowledged_at is not None else "failed"
 
 
-def result_cleared(row) -> bool:
-    return result_state(row) in ("passed", "acknowledged")
+def needs_confirmation(state) -> bool:
+    """Bộ đã chốt, chờ người nhập xác nhận cả bộ (XC1)."""
+    return state in ("failed", "passed_unconfirmed")
 
 
-def result_dict(row, users=None) -> dict | None:
+def result_cleared(row, awaiting=False) -> bool:
+    return result_state(row, awaiting) in ("passed", "acknowledged")
+
+
+def dossier_awaiting(dossier, latest) -> bool:
+    """Bộ còn file (kể cả bìa) có bản nhập mới nhất chờ người nhập xác nhận; latest: {document_id: status}."""
+    return any(latest.get(document_id) == CONFIRM_STATUS for document_id in dossier["all_document_ids"])
+
+
+def awaiting_by_dossier(repository, dossiers) -> dict:
+    """{(case_id, folder_key): còn file chờ xác nhận} cho các bộ (một lượt truy vấn)."""
+    dossiers = list(dossiers)
+    latest = repository.latest_statuses_by_document(
+        document_id for dossier in dossiers for document_id in dossier["all_document_ids"])
+    return {(dossier["case_id"], dossier["folder_key"]): dossier_awaiting(dossier, latest) for dossier in dossiers}
+
+
+def result_dict(row, users=None, awaiting=False) -> dict | None:
     if row is None:
         return None
     users = users or {}
     return {
         "round": row.round,
-        "state": result_state(row),
+        "state": result_state(row, awaiting),
         "reports_total": row.reports_total,
         "reports_assessed": row.reports_assessed,
         "error_reports": row.error_reports,
@@ -94,8 +124,12 @@ def _labels(items, limit=3):
     return ", ".join(names) + ("…" if len(items) > limit else "")
 
 
-def _entry_qc_gate(dossiers, results, scope, empty_message):
-    """Mọi bộ hồ sơ đã qua Check nhập (đạt, hoặc không đạt đã được người nhập xác nhận); scope: "của hộp" / "của dự án"."""
+def _entry_qc_gate(dossiers, results, scope, empty_message, awaiting=None):
+    """Mọi bộ hồ sơ đã qua Check nhập (đạt, hoặc đã được người nhập xác nhận); scope: "của hộp" / "của dự án".
+
+    awaiting: {(case_id, folder_key): còn file chờ xác nhận} (XC1).
+    """
+    awaiting = awaiting or {}
     if not dossiers:
         return {"blocked": True, "code": "entry_qc_not_finalized", "message": empty_message}
     pending = [d for d in dossiers if (d["case_id"], d["folder_key"]) not in results]
@@ -107,14 +141,22 @@ def _entry_qc_gate(dossiers, results, scope, empty_message):
             message += (f" Trong đó {len(cover_only)} bộ chỉ có file bìa, chưa có PDF văn bản (lỗi dữ liệu: tải bổ "
                         f"sung hoặc xóa bìa): {_labels(cover_only)}.")
         return {"blocked": True, "code": "entry_qc_not_finalized", "message": message}
-    failed = [d for d in dossiers if not result_cleared(results[(d["case_id"], d["folder_key"])])]
+    def key(d):
+        return d["case_id"], d["folder_key"]
+
+    failed = [d for d in dossiers if result_state(results[key(d)]) == "failed"]
     if failed:
-        row = results[(failed[0]["case_id"], failed[0]["folder_key"])]
+        row = results[key(failed[0])]
         return {"blocked": True, "code": "entry_qc_failed",
                 "message": f"{len(failed)} bộ hồ sơ không đạt ngưỡng lỗi, chờ người nhập xác nhận đã xem: "
                            f"{failed[0]['label']} {float(row.rate_percent)}% (cần dưới "
                            f"{float(row.threshold_percent)}%)"
                            + (f", {_labels(failed[1:])}" if len(failed) > 1 else "") + "."}
+    unconfirmed = [d for d in dossiers if not result_cleared(results[key(d)], awaiting.get(key(d), False))]
+    if unconfirmed:  # XC1: bộ đạt còn file chờ người nhập xác nhận
+        return {"blocked": True, "code": "entry_qc_unconfirmed",
+                "message": f"{len(unconfirmed)} bộ hồ sơ đạt Check nhập, chờ người nhập xác nhận cả bộ: "
+                           f"{_labels(unconfirmed)}."}
     return {"blocked": False, "code": None, "message": None}
 
 
@@ -125,15 +167,19 @@ def check_entry_qc_gate(db, project_id, case_id):
         project_dossiers(DossierAssignmentRepository(db).active_assets(project_id)).items()
         if dossier_case_id == case_id
     ]
+    repository = DossierAssignmentRepository(db)
     return _entry_qc_gate(dossiers, EntryQcRepository(db).dossier_results(project_id), "của hộp",
-                          "Hộp chưa có bộ hồ sơ nào (chưa có PDF) để Check nhập liệu.")
+                          "Hộp chưa có bộ hồ sơ nào (chưa có PDF) để Check nhập liệu.",
+                          awaiting_by_dossier(repository, dossiers))
 
 
 def check_project_entry_qc_gate(db, project_id):
     """XH8 (D5): Chuẩn hóa chạy được khi mọi bộ hồ sơ của dự án đã qua Check nhập (bộ chỉ có bìa là bộ chưa xong, D12)."""
-    dossiers = list(project_dossiers(DossierAssignmentRepository(db).active_assets(project_id)).values())
+    repository = DossierAssignmentRepository(db)
+    dossiers = list(project_dossiers(repository.active_assets(project_id)).values())
     return _entry_qc_gate(dossiers, EntryQcRepository(db).dossier_results(project_id), "của dự án",
-                          "Dự án chưa có bộ hồ sơ nào (chưa có PDF) để Check nhập liệu.")
+                          "Dự án chưa có bộ hồ sơ nào (chưa có PDF) để Check nhập liệu.",
+                          awaiting_by_dossier(repository, dossiers))
 
 
 def _dossier_or_404(repository, project_id, case_id, folder_key):
@@ -156,9 +202,10 @@ def _check_permission(repository, *, project_id, case_id, folder_key, actor):
 
 
 def _review_progress(repository, dossier):
-    latest = repository.latest_statuses_by_document(dossier["document_ids"])
-    approved = sum(1 for document_id in dossier["document_ids"] if latest.get(document_id) == REVIEW_DONE_STATUS)
-    return approved, len(dossier["document_ids"])
+    """(số PDF văn bản đã kiểm, tổng, còn file chờ người nhập xác nhận); XC1: đã kiểm = chờ xác nhận hoặc hoàn thành."""
+    latest = repository.latest_statuses_by_document(dossier["all_document_ids"])
+    approved = sum(1 for document_id in dossier["document_ids"] if latest.get(document_id) in REVIEWED_STATUSES)
+    return approved, len(dossier["document_ids"]), dossier_awaiting(dossier, latest)
 
 
 def _finalize_block(*, result, approved, total, total_fields, self_review, cover_only):
@@ -170,7 +217,7 @@ def _finalize_block(*, result, approved, total, total_fields, self_review, cover
     if self_review:
         return "self_review", SELF_REVIEW_MESSAGE
     if approved < total or total == 0:
-        return "entry_qc_not_done", f"Bộ hồ sơ chưa duyệt xong: đã duyệt {approved}/{total} PDF văn bản."
+        return "entry_qc_not_done", f"Bộ hồ sơ chưa kiểm xong: đã kiểm {approved}/{total} PDF văn bản."
     if total_fields <= 0:
         return "no_fields", "Bộ hồ sơ không có trường dữ liệu nào để tính tỷ lệ lỗi."
     return None
@@ -181,7 +228,7 @@ def get_dossier_entry_qc(db, *, project_id, case_id, folder_key, actor):
     _check_permission(repository, project_id=project_id, case_id=case_id, folder_key=folder_key, actor=actor)
     dossier = _dossier_or_404(repository, project_id, case_id, folder_key)
     qc = EntryQcRepository(db)
-    approved, total = _review_progress(repository, dossier)
+    approved, total, awaiting = _review_progress(repository, dossier)
     stats = qc.quality_stats(dossier["all_document_ids"])
     policy = get_effective_policy(db, project_id=project_id)
     live = None
@@ -211,8 +258,8 @@ def get_dossier_entry_qc(db, *, project_id, case_id, folder_key, actor):
         "documents_approved": approved,
         "review_done": total > 0 and approved == total,
         "live": live,
-        "result": result_dict(result, users),
-        "state": result_state(result),
+        "result": result_dict(result, users, awaiting),
+        "state": result_state(result, awaiting),
         "can_finalize": block is None,
         # XH6b: Admin mở lại bộ đã chốt (dự án chưa khóa bàn giao).
         "can_reopen": bool(result is not None and actor.get("role") == "admin"
@@ -228,7 +275,7 @@ def finalize_dossier_entry_qc(db, *, project_id, case_id, folder_key, actor):
     _lock_project(repository, db, project_id)  # hai người bấm cùng lúc không chốt hai lần; dự án khóa bàn giao: 423
     dossier = _dossier_or_404(repository, project_id, case_id, folder_key)
     qc = EntryQcRepository(db)
-    approved, total = _review_progress(repository, dossier)
+    approved, total, awaiting = _review_progress(repository, dossier)
     stats = qc.quality_stats(dossier["all_document_ids"])
     block = _finalize_block(
         result=qc.dossier_result(case_id, folder_key), approved=approved, total=total,
@@ -256,7 +303,7 @@ def finalize_dossier_entry_qc(db, *, project_id, case_id, folder_key, actor):
         created_by_user_id=actor["id"],
     ))
     db.commit()
-    data = result_dict(row, repository.users_by_ids([actor["id"]]))
+    data = result_dict(row, repository.users_by_ids([actor["id"]]), awaiting)
     data["label"] = dossier["label"]
     return data
 
@@ -282,7 +329,13 @@ def dossier_error_files(db, dossier, assets_by_document) -> list[dict]:
 
 
 def acknowledge_dossier_entry_qc(db, *, project_id, case_id, folder_key, actor):
-    """D4: người đang giữ vai nhập của bộ xác nhận đã xem kết quả không đạt; bộ coi như qua Check nhập."""
+    """D4, XC1: người đang giữ vai nhập của bộ xác nhận cả bộ một lần (bộ không đạt, hoặc bộ đạt còn file chờ xác nhận).
+
+    Mọi file của bộ (kể cả bìa) có bản nhập mới nhất đang chờ người nhập xác nhận sang hoàn thành, ghi lịch sử xác nhận
+    như xác nhận từng file (giữ nguyên giá trị người kiểm đã sửa). Bộ đã chốt bị khóa sửa (D11) nhưng lệnh này vẫn chạy.
+    """
+    from server.services.submission_quality_service import SubmissionQualityService  # tránh vòng import
+
     repository = DossierAssignmentRepository(db)
     if repository.get_project(project_id) is None:
         raise HTTPException(status_code=404, detail="Không tìm thấy dự án")
@@ -294,19 +347,30 @@ def acknowledge_dossier_entry_qc(db, *, project_id, case_id, folder_key, actor):
             "code": "forbidden", "message": "Chỉ người đang giữ vai nhập của bộ hồ sơ được xác nhận."})
     qc = EntryQcRepository(db)
     row = qc.dossier_result(case_id, folder_key)
-    state = result_state(row)
-    if state != "failed":
+    latest = qc.latest_assessments(dossier["all_document_ids"])
+    waiting = [submission for submission, _assessment in latest.values() if submission.status == CONFIRM_STATUS]
+    state = result_state(row, bool(waiting))
+    if not needs_confirmation(state):
         message = {
             "not_finalized": ("not_finalized", "Bộ hồ sơ chưa chốt kết quả Check nhập liệu."),
-            "passed": ("not_failed", "Bộ hồ sơ đạt Check nhập, không cần xác nhận."),
+            "passed": ("not_failed", "Bộ hồ sơ đạt Check nhập và không còn file chờ xác nhận."),
             "acknowledged": ("already_acknowledged", "Bộ hồ sơ đã được xác nhận."),
         }[state]
         raise HTTPException(status_code=409, detail={"code": message[0], "message": message[1]})
+    history = SubmissionReviewHistoryRepository(db)
+    for submission in sorted(waiting, key=lambda item: item.id):
+        review = history.latest_confirmed_review(submission.id)
+        if review is not None and history.get_input_correction(review.id) is None:
+            SubmissionQualityService.apply_input_correction(submission, {}, actor["id"], db)
+        else:  # bản nhập không có lịch sử kiểm (dữ liệu cũ): chỉ đổi trạng thái
+            submission.status = REVIEW_DONE_STATUS
+            submission.is_checked = True
     row.acknowledged_at = get_utc_now()
     row.acknowledged_by_user_id = actor["id"]
     db.commit()
     data = result_dict(row, repository.users_by_ids([row.created_by_user_id, actor["id"]]))
     data["label"] = dossier["label"]
+    data["confirmed_files"] = len(waiting)
     return data
 
 
@@ -327,7 +391,7 @@ def list_reviewer_dossiers(db, *, project_id, user_id) -> list[dict]:
     items = []
     for dossier in dossiers:
         total = len(dossier["document_ids"])
-        approved = sum(1 for document_id in dossier["document_ids"] if latest.get(document_id) == REVIEW_DONE_STATUS)
+        approved = sum(1 for document_id in dossier["document_ids"] if latest.get(document_id) in REVIEWED_STATUSES)
         items.append({
             "case_id": dossier["case_id"],
             "case_key": dossier["case_key"],
