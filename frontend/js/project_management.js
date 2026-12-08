@@ -267,6 +267,8 @@ function projectDetailGroups(project) {
                 handler: () => openProjectPolicy(project.id)},
             {label: 'Mục lục hồ sơ', hint: 'Nhập file mục lục Excel', icon: 'fa-list-ol',
                 handler: () => openArrangementCatalog(project.id)},
+            {label: 'Cập nhật biểu mẫu', hint: 'Nhận cột mới thêm ở cuối biểu mẫu', icon: 'fa-table-columns',
+                handler: () => refreshProjectTemplate(project)},
         ]},
         {title: '2. Làm việc', actions: [
             {label: 'Quy trình số hóa', hint: 'Bật bước, giao hồ sơ, check nhập, chuyển bước', icon: 'fa-diagram-project',

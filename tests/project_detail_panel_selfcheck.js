@@ -57,7 +57,8 @@ vm.runInContext(fs.readFileSync('frontend/js/project_management.js', 'utf8'), sa
 // Ghi lại hàm được gọi thay cho hộp thoại thật.
 for (const name of ['openProjectAssets', 'openProjectPolicy', 'openArrangementCatalog', 'openProjectWorkflow',
     'openProjectReports', 'downloadNormalizationPlan', 'startHandoverPackage', 'downloadHandoverReport',
-    'lockProjectHandover', 'unlockProjectHandover', 'deleteProject', 'prepareProjectFolderUpdate', 'exportProjectReports']) {
+    'lockProjectHandover', 'unlockProjectHandover', 'deleteProject', 'prepareProjectFolderUpdate', 'exportProjectReports',
+    'refreshProjectTemplate']) {
     sandbox[name] = (...args) => { calls.push([name, ...args.map(a => (a && a.id) || a)]); };
 }
 
@@ -81,9 +82,9 @@ const button = (row, label) => walk(detailOf(row)).find(n => n.tagName === 'BUTT
     assert(!isOpen(a) && !isOpen(b), 'mặc định thu gọn');
     assert.equal(a.attrs['aria-expanded'], 'false');
 
-    // 4 nhóm theo thứ tự làm, 11 mục; dự án đã khóa hiện "Mở khóa bàn giao".
+    // 4 nhóm theo thứ tự làm, 12 mục (MB2: + Cập nhật biểu mẫu); dự án đã khóa hiện "Mở khóa bàn giao".
     assert.deepEqual(JSON.parse(JSON.stringify(groupsOf(a))), [
-        ['1. Chuẩn bị', 'PDF của dự án', 'Cài đặt dự án', 'Mục lục hồ sơ'],
+        ['1. Chuẩn bị', 'PDF của dự án', 'Cài đặt dự án', 'Mục lục hồ sơ', 'Cập nhật biểu mẫu'],
         ['2. Làm việc', 'Quy trình số hóa', 'Xem hồ sơ đã nhập'],
         ['3. Bàn giao', 'Xem trước đóng gói (Excel)', 'Đóng gói bàn giao', 'Tải biên bản bàn giao', 'Khóa bàn giao'],
         ['Khác', 'Xuất Excel', 'Xóa dự án'],
@@ -119,7 +120,8 @@ const button = (row, label) => walk(detailOf(row)).find(n => n.tagName === 'BUTT
     const [a2] = rows();
     const expected = {
         'PDF của dự án': ['openProjectAssets', 1], 'Cài đặt dự án': ['openProjectPolicy', 1],
-        'Mục lục hồ sơ': ['openArrangementCatalog', 1], 'Quy trình số hóa': ['openProjectWorkflow', 1],
+        'Mục lục hồ sơ': ['openArrangementCatalog', 1], 'Cập nhật biểu mẫu': ['refreshProjectTemplate', 1],
+        'Quy trình số hóa': ['openProjectWorkflow', 1],
         'Xem hồ sơ đã nhập': ['openProjectReports', 1, 'review'], 'Xem trước đóng gói (Excel)': ['downloadNormalizationPlan', 1],
         'Đóng gói bàn giao': ['startHandoverPackage', 1], 'Tải biên bản bàn giao': ['downloadHandoverReport', 1],
         'Khóa bàn giao': ['lockProjectHandover', 1], 'Xóa dự án': ['deleteProject', 1],
@@ -171,7 +173,7 @@ const button = (row, label) => walk(detailOf(row)).find(n => n.tagName === 'BUTT
     const adminPage = fs.readFileSync('frontend/admin-page.js', 'utf8');
     assert.match(adminPage, /'project-assets-upload': \(\) => startProjectAssetsUpload\(\)/);
     assert.match(adminPage, /'run-project-export': \(\) => runProjectExport\(\)/);
-    for (const asset of ['js/project_management.js?v=2.32', 'js/project_reports.js?v=1.10', 'js/project_policy.js?v=1.07',
+    for (const asset of ['js/project_management.js?v=2.33', 'js/project_reports.js?v=1.10', 'js/project_policy.js?v=1.08',
         'admin-page.js?v=18', 'css/windows-ui.css?v=17']) {
         assert(html.includes(asset), `admin.html nạp ${asset}`);
     }

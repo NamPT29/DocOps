@@ -17,6 +17,7 @@ from server.services.project_admin_service import (
     update_project_members,
 )
 from server.services.project_policy_service import get_project_policy, update_project_policy
+from server.services.project_template_refresh_service import refresh_project_template
 from server.services.normalization_plan_service import ascii_name, build_plan, plan_workbook
 from server.services.project_dashboard_service import build_dashboard
 from server.services.handover_lock_service import ensure_project_editable, lock_project, unlock_project
@@ -251,6 +252,16 @@ def api_delete_project(
         "status": "ok",
         "data": delete_project(db, project_id=project_id),
     }
+
+
+@router.post("/{project_id}/template-refresh")
+def api_refresh_project_template(
+    project_id: int,
+    current_user: dict = Depends(get_admin_user),
+    db: Session = Depends(get_db),
+):
+    """Dự án nhận cột mới thêm ở cuối biểu mẫu (MB2); đổi hoặc chèn giữa cột cũ thì từ chối."""
+    return {"status": "ok", "data": refresh_project_template(db, project_id=project_id)}
 
 
 @router.get("/{project_id}/normalization-plan")

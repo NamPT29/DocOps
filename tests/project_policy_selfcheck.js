@@ -76,9 +76,13 @@ policy.overrides.organ_code = 'H05.02.02';
 policy.overrides.box_deadline_days = 3;
 policy.overrides.fonds_code = 'P01';
 
+const alerts = [];
+let confirmAnswer = true;
+const confirms = [];
 const sandbox = {
     console,
-    alert() {},
+    alert(message) { alerts.push(message); },
+    confirm(message) { confirms.push(message); return confirmAnswer; },
     projectManagementProjects: [{ id: 7, name: 'Bộ Y tế' }],
     bootstrap: {
         Modal: { getOrCreateInstance: () => ({ show() { calls.push('show'); } }) },
@@ -91,6 +95,7 @@ const sandbox = {
     },
     async apiCall(url, options = {}) {
         calls.push({ url, method: options.method || 'GET', body: options.body });
+        if (url.endsWith('/template-refresh')) return { data: { added_fields: ['Thời hạn bảo quản'] } };
         return { data: policy };
     },
 };
@@ -141,6 +146,17 @@ vm.runInContext(source, sandbox);
     sandbox.resetProjectPolicyDefaults();
     assert.ok(fields.every(item => item.value === ''));
     assert.match(elements.projectPolicyStatus.textContent, /Lưu cài đặt/);
+
+    // MB2: Cập nhật biểu mẫu hỏi xác nhận; không đồng ý thì không gọi máy chủ.
+    calls.length = 0;
+    confirmAnswer = false;
+    assert.equal(await sandbox.refreshProjectTemplate({ id: 7, name: 'Bộ Y tế' }), false);
+    assert.equal(calls.length, 0);
+    assert.match(confirms.pop(), /^Cập nhật biểu mẫu cho dự án “Bộ Y tế”\?[\s\S]*thêm ở cuối/);
+    confirmAnswer = true;
+    assert.equal(await sandbox.refreshProjectTemplate({ id: 7, name: 'Bộ Y tế' }), true);
+    assert.deepEqual(calls.map(call => [call.url, call.method]), [['/api/projects/7/template-refresh', 'POST']]);
+    assert.equal(alerts.pop(), 'Đã cập nhật biểu mẫu cho dự án “Bộ Y tế”. Cột mới: Thời hạn bảo quản.');
 
     console.log('Project policy self-check: OK');
 })().catch(error => {

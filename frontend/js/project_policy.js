@@ -97,3 +97,19 @@ function resetProjectPolicyDefaults() {
     projectPolicyFields().forEach(field => { field.value = ''; });
     setProjectPolicyStatus('Đã xóa giá trị riêng. Bấm "Lưu cài đặt" để áp dụng mặc định QC-01.');
 }
+
+// MB2: dự án đang chạy nhận cột mới thêm ở cuối biểu mẫu (đổi tên, bỏ, chèn giữa cột cũ thì máy chủ từ chối).
+async function refreshProjectTemplate(project) {
+    if (!project || !Number(project.id)) return false;
+    const ok = confirm(
+        `Cập nhật biểu mẫu cho dự án “${project.name}”?\n\n`
+        + 'Dự án sẽ nhận các cột mới thêm ở cuối file biểu mẫu đã tải lên. Bản đã nhập giữ nguyên, ô mới để trống. '
+        + 'Nhớ đánh dấu cột mới là ô bìa trong Cấu hình biểu mẫu nếu đó là thông tin bìa.',
+    );
+    if (!ok) return false;
+    const response = await apiCall(`/api/projects/${Number(project.id)}/template-refresh`, { method: 'POST' });
+    if (!response) return false;
+    const added = (response.data && response.data.added_fields) || [];
+    alert(`Đã cập nhật biểu mẫu cho dự án “${project.name}”. Cột mới: ${added.join(', ')}.`);
+    return true;
+}
