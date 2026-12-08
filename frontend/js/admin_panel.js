@@ -200,13 +200,16 @@ function toggleSubmissionFolderOpen(folder) {
     });
 }
 
-function buildSubmissionFolderRow(folder, subs) {
+// SN5: totals = tổng số thật của cả thư mục do máy chủ đếm (folder_totals), không chỉ các dòng của trang đang xem.
+function buildSubmissionFolderRow(folder, subs, totals = null) {
     const tr = document.createElement('tr');
     tr.className = 'submission-folder-row';
     tr.dataset.submissionFolder = folder;
     const checkCell = document.createElement('td');
     checkCell.className = 'text-center';
-    const draftIds = subs.filter(sub => sub.status === 'draft').map(sub => Number(sub.id));
+    const draftIds = totals && Array.isArray(totals.draft_ids)
+        ? totals.draft_ids.map(Number)
+        : subs.filter(sub => sub.status === 'draft').map(sub => Number(sub.id));
     const label = submissionGroupLabel(subs[0]);
     if (draftIds.length > 0) {
         const checkbox = document.createElement('input');
@@ -233,7 +236,9 @@ function buildSubmissionFolderRow(folder, subs) {
     name.textContent = label;
     const count = document.createElement('span');
     count.className = 'text-muted small ms-2';
-    count.textContent = `${subs.length} bản nhập · ${draftIds.length} bản nháp chưa nộp`;
+    count.textContent = totals
+        ? `${Number(totals.documents) || 0} tệp · ${Number(totals.submissions) || 0} bản nhập · ${draftIds.length} bản nháp chưa nộp`
+        : `${subs.length} bản nhập · ${draftIds.length} bản nháp chưa nộp`;
     titleCell.appendChild(icon);
     titleCell.appendChild(name);
     titleCell.appendChild(count);
@@ -311,6 +316,8 @@ async function fetchSubmissions(page = 1) {
     url.searchParams.set('page_size', isInputSubmissionsPage() ? inputSubmissionsPageSize : submissionsPageSize);
     // On the input page an admin lists only their own work (BA 3.3).
     if (!window.location.pathname.includes('admin.html')) url.searchParams.set('mine', 'true');
+    // SN5: trang nhân viên chia trang theo thư mục hồ sơ (không cắt một thư mục ra hai trang).
+    if (isInputSubmissionsPage()) url.searchParams.set('group_by_folder', 'true');
 
     const filterTid = document.getElementById('filterTemplateId');
     if (filterTid && filterTid.value) {
@@ -347,6 +354,7 @@ async function fetchSubmissions(page = 1) {
             tbody.appendChild(buildSubmissionFolderRow(
                 currentFolder,
                 orderedSubmissions.filter(item => submissionGroupOf(item) === currentFolder),
+                res.folder_totals ? res.folder_totals[currentFolder] || null : null,
             ));
         }
         const tr = document.createElement('tr');

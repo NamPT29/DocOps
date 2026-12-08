@@ -102,8 +102,71 @@ class SubmissionRepository(BaseRepository[Submission]):
         duplicate_only: bool = False,
     ) -> tuple[list[Submission], int, int, int]:
         """Paginate reports owned by a user's current dossier assignment (XH2)."""
-        query = self._apply_filters(
+        query = self._input_user_query(
             self.session.query(Submission),
+            user_id=user_id,
+            status=status,
+            template_id=template_id,
+            start_date=start_date,
+            end_date=end_date,
+            folder_path=folder_path,
+            duplicate_only=duplicate_only,
+        )
+        total = query.count()
+        total_pages = max(1, (total + page_size - 1) // page_size)
+        current_page = min(page, total_pages)
+        rows = query.order_by(
+            Submission.created_at.desc(),
+            Submission.id.desc(),
+        ).offset(
+            (current_page - 1) * page_size
+        ).limit(page_size).all()
+        return rows, total, total_pages, current_page
+
+    def list_input_user_rows(
+        self,
+        *,
+        user_id: int,
+        status: str | None,
+        template_id: int | None,
+        start_date: str | None,
+        end_date: str | None,
+        folder_path: str | None,
+        duplicate_only: bool = False,
+    ) -> list[tuple]:
+        """SN5: (id, status, folder_path, assigned_document_id) mọi bản nhập của người nhập, mới nhất trước,
+        để chia trang theo thư mục hồ sơ và đếm tổng của từng thư mục."""
+        query = self._input_user_query(
+            self.session.query(
+                Submission.id,
+                Submission.status,
+                Submission.folder_path,
+                Submission.assigned_document_id,
+            ),
+            user_id=user_id,
+            status=status,
+            template_id=template_id,
+            start_date=start_date,
+            end_date=end_date,
+            folder_path=folder_path,
+            duplicate_only=duplicate_only,
+        )
+        return query.order_by(Submission.created_at.desc(), Submission.id.desc()).all()
+
+    def _input_user_query(
+        self,
+        query,
+        *,
+        user_id: int,
+        status: str | None,
+        template_id: int | None,
+        start_date: str | None,
+        end_date: str | None,
+        folder_path: str | None,
+        duplicate_only: bool = False,
+    ):
+        query = self._apply_filters(
+            query,
             owner_id=None,
             status=status,
             template_id=template_id,
@@ -130,16 +193,7 @@ class SubmissionRepository(BaseRepository[Submission]):
                 Submission.created_by_user_id == user_id,
             ),
         ))
-        total = query.count()
-        total_pages = max(1, (total + page_size - 1) // page_size)
-        current_page = min(page, total_pages)
-        rows = query.order_by(
-            Submission.created_at.desc(),
-            Submission.id.desc(),
-        ).offset(
-            (current_page - 1) * page_size
-        ).limit(page_size).all()
-        return rows, total, total_pages, current_page
+        return query
 
     def list_by_ids(self, submission_ids: list[int]) -> list[Submission]:
         if not submission_ids:

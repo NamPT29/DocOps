@@ -177,6 +177,7 @@ def api_get_submissions(
     page_size: int = 20,
     duplicate_only: bool = False,
     mine: bool = False,
+    group_by_folder: bool = False,
     current_user: dict = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -198,6 +199,7 @@ def api_get_submissions(
             page=page,
             page_size=page_size,
             duplicate_only=duplicate_only,
+            group_by_folder=group_by_folder,
         )
     except HTTPException:
         raise

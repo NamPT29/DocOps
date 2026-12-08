@@ -120,6 +120,14 @@ def dossier_dir_key(relative_path: object) -> str:
     return path.rsplit("/", 1)[0].casefold() if "/" in path else ""
 
 
+def submission_group_key(project_id: object, relative_path: object) -> str:
+    """SN5: khóa thư mục của bản nhập, viết giống submissionGroupOf ở admin_panel.js."""
+    path = str(relative_path or "").replace("\\", "/").strip("/")
+    cut = path.rfind("/")
+    folder = path[:cut] if cut > 0 else ""
+    return f"{int(project_id)}::{folder}" if project_id else folder
+
+
 class SubmissionService:
 
     @staticmethod
@@ -1073,12 +1081,29 @@ class SubmissionService:
         page_size: int,
         duplicate_only: bool = False,
         mine: bool = False,
+        group_by_folder: bool = False,
     ) -> dict:
         repository = SubmissionRepository(db)
         # ``mine`` lets an admin who enters data (BA 3.3) list only the reports
         # of their own assignment, exactly like other input users.
         list_everything = current_user["role"] == "admin" and not mine
-        if list_everything:
+        folder_totals = None
+        if group_by_folder and not list_everything:
+            submissions, total, total_pages, current_page, first_item, folder_totals = (
+                SubmissionService._paginate_input_user_by_folder(
+                    db,
+                    user_id=current_user["id"],
+                    status=status,
+                    template_id=template_id,
+                    start_date=start_date,
+                    end_date=end_date,
+                    folder_path=folder_path,
+                    page=page,
+                    page_size=page_size,
+                    duplicate_only=duplicate_only,
+                )
+            )
+        elif list_everything:
             submissions, total, total_pages, current_page = repository.paginate(
                 owner_id=None,
                 status=status,
@@ -1131,8 +1156,9 @@ class SubmissionService:
             result["project_id"] = project_id_of_folder(sub.folder_path)
             result["project_name"] = project_names.get(sub.folder_path)
             
-        first_item = (current_page - 1) * page_size + 1 if total else 0
-        return {
+        if folder_totals is None:
+            first_item = (current_page - 1) * page_size + 1 if total else 0
+        payload = {
             "status": "ok",
             "data": results,
             "unread_review_count": len(unread_submission_ids),
@@ -1145,4 +1171,95 @@ class SubmissionService:
                 "to": first_item + len(results) - 1 if results else 0,
             },
         }
+        if folder_totals is not None:
+            payload["folder_totals"] = folder_totals
+        return payload
+
+    @staticmethod
+    def _paginate_input_user_by_folder(
+        db: Session,
+        *,
+        user_id: int,
+        status: str | None,
+        template_id: int | None,
+        start_date: str | None,
+        end_date: str | None,
+        folder_path: str | None,
+        page: int,
+        page_size: int,
+        duplicate_only: bool = False,
+    ):
+        """SN5: trang "Hồ sơ đã nhập" chia trang theo thư mục hồ sơ, không cắt một thư mục ra hai trang.
+
+        Mỗi trang gồm các thư mục trọn vẹn (mới nhập gần nhất trước), tối đa ``page_size`` bản nhập; một thư mục
+        lớn hơn ``page_size`` chiếm riêng một trang. Kèm tổng số thật của từng thư mục trên trang.
+        Khóa thư mục giống giao diện (submissionGroupOf): "<id dự án>::<thư mục chứa PDF>" hoặc chỉ thư mục.
+        """
+        repository = SubmissionRepository(db)
+        rows = repository.list_input_user_rows(
+            user_id=user_id,
+            status=status,
+            template_id=template_id,
+            start_date=start_date,
+            end_date=end_date,
+            folder_path=folder_path,
+            duplicate_only=duplicate_only,
+        )
+        metadata = DocumentRepository(db).metadata_map({
+            document_id for _id, _status, _folder, document_id in rows if document_id is not None
+        })
+        paths: dict[int, str] = {}
+        missing_path_ids = []
+        for submission_id, _status, _folder, document_id in rows:
+            relative_path = (metadata.get(document_id) or {}).get("relative_path")
+            if relative_path:
+                paths[submission_id] = str(relative_path)
+            else:
+                missing_path_ids.append(submission_id)
+        for submission in repository.list_by_ids(missing_path_ids):
+            try:
+                data = json.loads(submission.data_json or "{}")
+            except (TypeError, ValueError):
+                data = {}
+            paths[submission.id] = str((data if isinstance(data, dict) else {}).get("_pdf_relative_path") or "")
+
+        groups: dict[str, dict] = {}
+        for submission_id, submission_status, submission_folder, document_id in rows:
+            key = submission_group_key(project_id_of_folder(submission_folder), paths.get(submission_id))
+            group = groups.setdefault(key, {"ids": [], "documents": set(), "draft_ids": []})
+            group["ids"].append(submission_id)
+            if document_id is not None:
+                group["documents"].add(document_id)
+            if submission_status == "draft":
+                group["draft_ids"].append(submission_id)
+
+        pages: list[list[str]] = []
+        size = 0
+        for key, group in groups.items():
+            count = len(group["ids"])
+            if pages and size + count <= page_size:
+                pages[-1].append(key)
+                size += count
+            else:
+                pages.append([key])
+                size = count
+        total = len(rows)
+        total_pages = max(1, len(pages))
+        current_page = min(page, total_pages)
+        page_keys = pages[current_page - 1] if pages else []
+        before = sum(len(groups[key]["ids"]) for keys in pages[:current_page - 1] for key in keys)
+        first_item = before + 1 if page_keys else 0
+        page_ids = [submission_id for key in page_keys for submission_id in groups[key]["ids"]]
+        by_id = {submission.id: submission for submission in repository.list_by_ids(page_ids)}
+        submissions = [by_id[submission_id] for submission_id in page_ids if submission_id in by_id]
+        folder_totals = {
+            key: {
+                "submissions": len(groups[key]["ids"]),
+                "documents": len(groups[key]["documents"]),
+                "drafts": len(groups[key]["draft_ids"]),
+                "draft_ids": groups[key]["draft_ids"],
+            }
+            for key in page_keys
+        }
+        return submissions, total, total_pages, current_page, first_item, folder_totals
 
