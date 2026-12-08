@@ -48,6 +48,7 @@
         cancelEdit: () => cancelEdit(),
         goToNextReviewSubmission: () => goToNextReviewSubmission(),
         goToNextQueueFile: () => goToNextQueueFile(),
+        approveWholeDossier: () => approveWholeDossier(),
         selectAllSubmissionsOnPage: () => selectAllSubmissionsOnPage(),
         clearSubmissionSelection: () => clearSubmissionSelection(),
         bulkSubmitSelectedSubmissions: () => bulkSubmitSelectedSubmissions(),

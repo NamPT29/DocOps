@@ -134,6 +134,9 @@
                                         <button type="button" class="btn btn-success btn-sm fw-semibold" data-action="refreshEmployeeProjectQueue" id="btnFetchQueue" title="Làm mới tài liệu được giao">
                                             <i class="fas fa-sync-alt"></i> Làm mới
                                         </button>
+                                        <button type="button" class="btn btn-outline-success btn-sm fw-semibold d-none" data-action="approveWholeDossier" id="approveDossierBtn" title="Đánh dấu đã kiểm mọi tệp còn chờ kiểm của bộ hồ sơ (giữ nguyên dữ liệu) rồi chốt Check nhập">
+                                            <i class="fas fa-check-double"></i> Duyệt cả bộ
+                                        </button>
                                         <button type="button" class="btn btn-primary btn-sm fw-semibold" id="ocrStartButton">Nhận dạng</button>
                                         <button type="button" class="btn btn-outline-primary btn-sm fw-semibold" id="ocrResumeButton" hidden>Tiếp tục OCR</button>
                                         <button type="button" class="btn btn-outline-secondary btn-sm" id="ocrPauseButton" hidden>Tạm dừng OCR</button>
@@ -334,7 +337,7 @@
 
     <!-- Bootstrap JS Bundle -->
     <script src="vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
-    <script src="index-page.js?v=1.07"></script>
+    <script src="index-page.js?v=1.08"></script>
     <script src="auth.js?v=102.11"></script>
     <script src="js/tab_history.js?v=1.00"></script>
     <script src="js/pdf_link_state.js?v=1.00"></script>
@@ -342,7 +345,7 @@
     <script src="js/form_renderer.js?v=101.08"></script>
     <script src="js/submission.js?v=100.13"></script>
     <script src="js/project_workspace.js?v=1.09"></script>
-    <script src="js/admin_panel.js?v=203.16"></script>
+    <script src="js/admin_panel.js?v=203.17"></script>
     <script src="js/ocr_image.js?v=2"></script>
     <script src="vendor/tesseract/tesseract.min.js?v=1"></script>
     <script src="js/employee_ocr.js?v=5"></script>

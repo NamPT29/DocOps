@@ -309,6 +309,97 @@ def finalize_dossier_entry_qc(db, *, project_id, case_id, folder_key, actor):
     return data
 
 
+APPROVE_ALL_STATUS = "pending_review"
+
+
+def approve_dossier_of_submission(db, *, submission_id, actor):
+    """SN7 (người dùng 08/12/2026: "thêm tính năng duyệt toàn bộ hồ sơ"; chọn "đánh dấu đã kiểm và chốt luôn").
+
+    Từ một bản nhập trên trang kiểm tra: mọi file "chờ kiểm duyệt" (bản mới nhất) của bộ hồ sơ chứa nó được đánh dấu
+    đã kiểm, giữ nguyên dữ liệu người nhập (như "Lưu kết quả kiểm tra" từng file mà không sửa ô nào: XC1, sang chờ người
+    nhập xác nhận), rồi chốt Check nhập của bộ. Một giao dịch: chốt không được thì không file nào đổi.
+    """
+    from server.repositories import SubmissionRepository
+    from server.services.project_workspace_service import project_id_of_folder
+
+    submission = SubmissionRepository(db).get(submission_id)
+    if submission is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy hồ sơ.")
+    qc = EntryQcRepository(db)
+    location = qc.document_dossier_locations({submission.assigned_document_id}).get(submission.assigned_document_id)
+    project_id = project_id_of_folder(submission.folder_path)
+    if location is None or not project_id:
+        raise HTTPException(status_code=404, detail="Bản nhập này không thuộc bộ hồ sơ nào của dự án.")
+    case_id, case_key, relative_path = location
+    return approve_dossier_and_finalize(
+        db, project_id=project_id, case_id=case_id,
+        folder_key=dossier_folder_key(relative_path, case_key), actor=actor,
+    )
+
+
+def approve_dossier_and_finalize(db, *, project_id, case_id, folder_key, actor):
+    import json
+
+    from server.repositories.submission_view_repository import SubmissionViewRepository
+    from server.services.handover_lock_service import ensure_submission_editable
+    from server.services.review_workflow_service import ReviewWorkflowService
+    from server.services.submission_quality_service import SubmissionQualityService
+
+    repository = DossierAssignmentRepository(db)
+    _check_permission(repository, project_id=project_id, case_id=case_id, folder_key=folder_key, actor=actor)
+    dossier = _dossier_or_404(repository, project_id, case_id, folder_key)
+    qc = EntryQcRepository(db)
+    # Chặn sớm những lý do chốt không được mà duyệt file không gỡ được.
+    block = _finalize_block(
+        result=qc.dossier_result(case_id, folder_key), approved=1, total=1, total_fields=1,
+        self_review=qc.has_submission_by_user(dossier["all_document_ids"], actor["id"]),
+        cover_only=is_cover_only(dossier),
+    )
+    if block:
+        raise HTTPException(status_code=409, detail={"code": block[0], "message": block[1]})
+    pending = sorted(
+        (
+            submission for submission, _assessment in qc.latest_assessments(dossier["all_document_ids"]).values()
+            if submission.status == APPROVE_ALL_STATUS
+        ),
+        key=lambda submission: submission.id,
+    )
+    viewers = {
+        submission_id: viewer
+        for submission_id, viewer in SubmissionViewRepository(db).active_map({s.id for s in pending}).items()
+        if viewer.get("user_id") != actor["id"]
+    }
+    if viewers:
+        names = sorted({str(viewer.get("username") or "người khác") for viewer in viewers.values()})
+        raise HTTPException(status_code=409, detail={
+            "code": "submission_in_use",
+            "message": f"Có {len(viewers)} file của bộ đang được {', '.join(names)} mở. Đóng các file đó rồi thử lại.",
+        })
+    try:
+        for submission in pending:
+            ensure_submission_editable(db, submission)
+            ReviewWorkflowService.require_assigned_reviewer(submission, actor, db)
+            stored_data = json.loads(submission.data_json or "{}")
+            stored_data.pop("_wrong_fields", None)
+            SubmissionQualityService.assess_confirmed_review(submission, stored_data, actor["id"], db)
+            submission.data_json = json.dumps(stored_data, ensure_ascii=False)
+            submission.is_checked = True
+            submission.status = CONFIRM_STATUS
+        db.flush()
+        data = finalize_dossier_entry_qc(
+            db, project_id=project_id, case_id=case_id, folder_key=folder_key, actor=actor,
+        )
+    except Exception:
+        db.rollback()
+        raise
+    data["approved_files"] = len(pending)
+    audit_logger.info(
+        "approve_all dossier project=%s case=%s folder=%s files=%s by=%s",
+        project_id, case_id, folder_key, len(pending), actor["id"],
+    )
+    return data
+
+
 def dossier_error_files(db, dossier, assets_by_document) -> list[dict]:
     """File có lỗi của bộ: bản nhập mới nhất có ô người kiểm đã sửa (thứ tự đường dẫn)."""
     latest = EntryQcRepository(db).latest_assessments(dossier["all_document_ids"])

@@ -1279,6 +1279,7 @@ async function editSubmission(id, isCopied = false) {
         res.folder_files,
         data._pdf_uuid
     );
+    setApproveDossierButton(Boolean(loadedReviewFolder));
     if (!loadedReviewFolder && attachedPdf) {
         addFileToQueueAndSelect(attachedPdf, data._pdf_uuid, data._pdf_url, {
             relative_path: data._pdf_relative_path,
@@ -1288,6 +1289,49 @@ async function editSubmission(id, isCopied = false) {
         });
     } else {
         window.pdfLinkState.setLinked(false);
+    }
+}
+
+// SN7: nút "Duyệt cả bộ" (trang kiểm tra, cạnh Làm mới): mọi tệp còn chờ kiểm của bộ được đánh dấu đã kiểm, giữ
+// nguyên dữ liệu người nhập, rồi chốt Check nhập (người dùng 08/12/2026). Máy chủ quyết định được hay không.
+function setApproveDossierButton(visible) {
+    const button = document.getElementById('approveDossierBtn');
+    if (button) button.classList.toggle('d-none', !visible);
+}
+
+function pendingReviewFilesInQueue() {
+    const queue = typeof uploadedFilesQueue !== 'undefined' && Array.isArray(uploadedFilesQueue) ? uploadedFilesQueue : [];
+    return queue.filter(file => file.temporary_view === true && file.review_status === 'pending_review');
+}
+
+function approveDossierConfirmMessage(count, label) {
+    const name = label ? ` "${label}"` : '';
+    return `Duyệt ${count} tệp còn chờ kiểm của bộ hồ sơ${name} và chốt Check nhập?\n`
+        + 'Dữ liệu giữ nguyên như người nhập đã nhập. Sau khi chốt không sửa được nữa.';
+}
+
+async function approveWholeDossier() {
+    const submissionId = typeof currentEditingId !== 'undefined' ? currentEditingId : null;
+    if (submissionId === null || submissionId === undefined) return false;
+    const pending = pendingReviewFilesInQueue();
+    const label = (document.getElementById('queueExplorerCurrentFolder')?.textContent || '').replace(/^\s*\/\s*/, '').trim();
+    if (!confirm(approveDossierConfirmMessage(pending.length, label))) return false;
+    const button = document.getElementById('approveDossierBtn');
+    if (button) button.disabled = true;
+    try {
+        const res = await apiCall(
+            `/api/submissions/${Number(submissionId)}/approve-dossier`,
+            { method: 'POST' },
+            'Không thể duyệt cả bộ hồ sơ',
+        );
+        if (!res) return false;
+        const result = res.data || {};
+        alert(`Đã duyệt ${Number(result.approved_files) || 0} tệp và chốt Check nhập: `
+            + `${result.passed ? 'Đạt' : 'Không đạt'} (tỷ lệ lỗi ${Number(result.rate_percent) || 0}%).`);
+        await editSubmission(submissionId);
+        return true;
+    } finally {
+        if (button) button.disabled = false;
     }
 }
 

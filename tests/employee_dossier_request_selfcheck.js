@@ -17,7 +17,7 @@ assert.match(html, /<details id="employeeDossierHistory" class="[^"]*\bd-none\b[
 assert.match(html, /id="employeeDossierHistoryList"/);
 assert.match(html, /id="employeeDossierHistoryCount"/);
 assert.match(html, /js\/project_workspace\.js\?v=1\.09/);
-assert.match(html, /index-page\.js\?v=1\.07/);
+assert.match(html, /index-page\.js\?v=1\.08/);
 assert.match(indexPage, /requestInputDossier: \(\) => requestInputDossier\(\)/);
 assert.doesNotMatch(workspaceJs, /innerHTML/);
 

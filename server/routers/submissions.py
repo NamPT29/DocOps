@@ -876,6 +876,19 @@ def api_confirm_submission_review(
         raise
 
 
+@router.post("/submissions/{sub_id}/approve-dossier")
+def api_approve_dossier_of_submission(
+    sub_id: int,
+    current_user: dict = Depends(get_reviewer_user),
+    db: Session = Depends(get_db),
+):
+    """SN7: duyệt mọi file chờ kiểm của bộ hồ sơ chứa bản nhập này (giữ nguyên dữ liệu) rồi chốt Check nhập."""
+    return {
+        "status": "ok",
+        "data": entry_qc_service.approve_dossier_of_submission(db, submission_id=sub_id, actor=current_user),
+    }
+
+
 @router.put("/submissions/{sub_id}/toggle_check")
 def api_toggle_check(
     sub_id: int,
