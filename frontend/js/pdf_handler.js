@@ -505,41 +505,64 @@ const UNSUBMITTED_REVIEW_MESSAGE = 'Bản nhập này người nhập chưa nộ
 // SN1: "Số của văn bản" đề xuất = số của file văn bản gần nhất phía trước cùng bộ + 1 (máy chủ tính).
 // Chỉ cho tệp chưa nhập ở hàng chờ nhập. Đề xuất thắng OCR (ghi đè ô OCR vừa điền, OCR sau đó không đè lại vì
 // ô đã có giá trị); không đè số người nhập đã gõ hay bản nháp đã lưu.
-// SN2: danh sách chọn (datalist) cho Ngày ký (ngày của file trước) và Người ký (2 người gần nhất): hiện khi bấm vào
-// ô, chọn thì điền; không tự điền. Đổi tệp thì xóa danh sách cũ.
+// SN2: gợi ý cho Ngày ký (ngày của file trước) và Người ký (2 người gần nhất): bấm hoặc chuyển tới ô thì hiện danh sách
+// ngay dưới ô, chọn thì điền; không tự điền. Đổi tệp thì xóa gợi ý cũ. Ô biểu mẫu là <textarea> nên không dùng được
+// <datalist> (SN2d): tự dựng danh sách bằng nút Bootstrap.
+let entryChoiceValues = {};
+
+function hideEntryChoiceMenu() {
+    document.querySelectorAll('[data-entry-choice-menu]').forEach(menu => menu.remove());
+}
+
 function clearEntryChoices() {
+    entryChoiceValues = {};
+    hideEntryChoiceMenu();
     document.querySelectorAll('#dataForm [data-entry-choices]').forEach(input => {
-        if (!input.dataset?.entryChoices) return;
-        input.removeAttribute('list');
-        delete input.dataset.entryChoices;
+        if (input.dataset?.entryChoices) delete input.dataset.entryChoices;
     });
-    document.querySelectorAll('datalist[data-entry-choices]').forEach(list => list.remove());
+}
+
+function pickEntryChoice(input, value) {
+    input.value = value;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    hideEntryChoiceMenu();
 }
 
 function showEntryChoicePicker(event) {
     const input = event.currentTarget;
-    if (!input.dataset.entryChoices || typeof input.showPicker !== 'function') return;
-    try { input.showPicker(); } catch (error) { /* trình duyệt không mở được danh sách bằng lệnh: người dùng gõ hoặc bấm mũi tên */ }
+    const values = entryChoiceValues[input.name];
+    hideEntryChoiceMenu();
+    if (!input.dataset.entryChoices || !Array.isArray(values) || !values.length) return;
+    const menu = document.createElement('div');
+    menu.className = 'list-group mt-1 shadow-sm';
+    menu.dataset.entryChoiceMenu = 'true';
+    values.forEach(value => {
+        const option = document.createElement('button');
+        option.type = 'button';
+        option.className = 'list-group-item list-group-item-action py-1 small';
+        option.textContent = String(value);
+        option.title = 'Gợi ý từ file trước, bấm để điền';
+        // Giữ focus ở ô nhập để blur không đóng danh sách trước khi click xong.
+        option.addEventListener('mousedown', mouseEvent => mouseEvent.preventDefault());
+        option.addEventListener('click', () => pickEntryChoice(input, String(value)));
+        menu.appendChild(option);
+    });
+    input.insertAdjacentElement('afterend', menu);
 }
 
 function applyEntryChoices(choices) {
     Object.entries(choices || {}).forEach(([field, values]) => {
         const input = document.querySelector(`#dataForm [name="${field}"]`);
         if (!input || input.disabled || input.readOnly || !Array.isArray(values) || !values.length) return;
-        const list = document.createElement('datalist');
-        list.id = `entryChoices_${field}`;
-        list.dataset.entryChoices = 'true';
-        values.forEach(value => {
-            const option = document.createElement('option');
-            option.value = String(value);
-            list.appendChild(option);
-        });
-        document.body.appendChild(list);
-        input.setAttribute('list', list.id);
+        entryChoiceValues[field] = values.map(String);
         input.dataset.entryChoices = 'true';
         if (!input.dataset.entryChoicePicker) {
             input.dataset.entryChoicePicker = 'true';
             input.addEventListener('click', showEntryChoicePicker);
+            input.addEventListener('focus', showEntryChoicePicker);
+            input.addEventListener('blur', hideEntryChoiceMenu);
+            input.addEventListener('keydown', keyEvent => { if (keyEvent.key === 'Escape') hideEntryChoiceMenu(); });
         }
     });
 }
