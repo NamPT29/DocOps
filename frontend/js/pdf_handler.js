@@ -509,6 +509,7 @@ const UNSUBMITTED_REVIEW_MESSAGE = 'Bản nhập này người nhập chưa nộ
 // ô, chọn thì điền; không tự điền. Đổi tệp thì xóa danh sách cũ.
 function clearEntryChoices() {
     document.querySelectorAll('#dataForm [data-entry-choices]').forEach(input => {
+        if (!input.dataset?.entryChoices) return;
         input.removeAttribute('list');
         delete input.dataset.entryChoices;
     });
