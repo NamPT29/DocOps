@@ -94,6 +94,22 @@ class ProjectReportingRepository:
             ).all()
         ]
 
+    def export_document_paths(self, project_id) -> dict:
+        """XE1: {văn bản: (đường dẫn PDF, khóa hộp)} của PDF đang dùng trong dự án, để chia sheet Hồ sơ / Văn bản."""
+        rows = self.session.query(
+            ProjectDocumentAsset.assigned_document_id,
+            ProjectDocumentAsset.relative_path,
+            ProjectCase.case_key,
+        ).join(
+            ProjectCase,
+            ProjectCase.id == ProjectDocumentAsset.case_id,
+        ).filter(
+            ProjectDocumentAsset.project_id == project_id,
+            ProjectDocumentAsset.status == "active",
+            ProjectDocumentAsset.assigned_document_id.isnot(None),
+        ).all()
+        return {document_id: (relative_path, case_key) for document_id, relative_path, case_key in rows}
+
     def submissions_for_export(self, project_id, *, include_pending_review):
         statuses = (
             PROJECT_EXPORT_ALL_STATUSES

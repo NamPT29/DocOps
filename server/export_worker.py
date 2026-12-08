@@ -15,6 +15,7 @@ from server.settings import settings
 from server.repositories import LookupRepository, SubmissionRepository
 from server.repositories.project_reporting_repository import ProjectReportingRepository
 from server.services.excel_service import export_submissions_to_excel
+from server.services.project_export_layout import build_dossier_layout
 from server.services.export_job_service import (
     export_job_output_path,
     read_export_job,
@@ -75,7 +76,15 @@ def run_export_job(args) -> int:
                         project.id,
                         include_pending_review=args.include_pending_review,
                     )
+                    # XE1: xuất theo dự án chia sheet Hồ sơ (thông tin Bìa) / Văn bản (bỏ cột Bìa, dòng file bìa).
+                    dossier_layout = build_dossier_layout(
+                        submissions,
+                        project_repository.export_document_paths(project.id),
+                        template_config_json=project.template_config_json_snapshot,
+                        form_schema_json=project.form_schema_json_snapshot,
+                    )
                 else:
+                    dossier_layout = None
                     template = LookupRepository(db).get_template(args.template_id)
                     if not template:
                         raise RuntimeError("Không tìm thấy template mẫu")
@@ -100,6 +109,7 @@ def run_export_job(args) -> int:
                     submissions,
                     str(output_path),
                     timesheet_rows=daily_timesheet_rows(db, submissions),
+                    dossier_layout=dossier_layout,
                 )
                 payload = read_export_job(job_id) or {}
                 update_export_job(

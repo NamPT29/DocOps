@@ -5,7 +5,7 @@ import logging
 import shutil
 import openpyxl
 from copy import copy
-from openpyxl.styles import Font
+from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 
@@ -200,15 +200,93 @@ def _append_timesheet_sheet(workbook, rows):
     worksheet.freeze_panes = "A2"
 
 
+DOSSIER_SHEET_TITLE = "Hồ sơ"
+DOCUMENT_SHEET_TITLE = "Văn bản"
+DOSSIER_FOLDER_HEADER = "Thư mục"
+DOSSIER_COUNT_HEADER = "Số văn bản"
+DOCUMENT_FILE_HEADER = "Tên file"
+# XE1: ô Bìa còn trống ở sheet Hồ sơ tô vàng để Admin thấy chỗ thiếu trước khi bàn giao.
+MISSING_COVER_FILL = PatternFill(fill_type="solid", start_color="FFFF00", end_color="FFFF00")
+
+
+def _delete_columns(worksheet, columns):
+    """Xóa các cột (1-based) của sheet dữ liệu, giữ ô gộp tiêu đề và độ rộng cột của phần còn lại.
+
+    openpyxl ``delete_cols`` không dời ô gộp và độ rộng cột: gỡ gộp trước, xóa, rồi gộp lại theo vị trí mới.
+    """
+    deleted = sorted({int(column) for column in columns if 0 < int(column) <= worksheet.max_column})
+    if not deleted:
+        return
+    max_column = worksheet.max_column
+
+    def shifted(column):
+        return column - sum(1 for value in deleted if value < column)
+
+    widths = {
+        column: worksheet.column_dimensions[get_column_letter(column)].width
+        for column in range(1, max_column + 1)
+    }
+    merges = []
+    for merged in list(worksheet.merged_cells.ranges):
+        bounds = (merged.min_row, merged.min_col, merged.max_row, merged.max_col)
+        worksheet.unmerge_cells(str(merged))
+        kept = [column for column in range(bounds[1], bounds[3] + 1) if column not in deleted]
+        if kept and kept[0] != bounds[1]:
+            # Ô đầu của vùng gộp bị xóa: chuyển chữ và kiểu sang ô đầu còn lại.
+            source = worksheet.cell(bounds[0], bounds[1])
+            target = worksheet.cell(bounds[0], kept[0])
+            target.value = source.value
+            target._style = copy(source._style)
+        merges.append((bounds[0], bounds[2], kept))
+    for column in reversed(deleted):
+        worksheet.delete_cols(column)
+    for column in range(1, max_column + 1):
+        worksheet.column_dimensions.pop(get_column_letter(column), None)
+    for column, width in widths.items():
+        if column not in deleted and width:
+            worksheet.column_dimensions[get_column_letter(shifted(column))].width = width
+    for first_row, last_row, kept in merges:
+        if not kept:
+            continue
+        start, end = shifted(kept[0]), shifted(kept[-1])
+        if first_row != last_row or start != end:
+            worksheet.merge_cells(start_row=first_row, start_column=start, end_row=last_row, end_column=end)
+
+
+def _append_dossier_sheet(workbook, layout, process_value):
+    """Sheet "Hồ sơ" đặt đầu file: mỗi thư mục hồ sơ một dòng, ô Bìa trống tô vàng."""
+    worksheet = workbook.create_sheet(_unique_sheet_title(workbook, DOSSIER_SHEET_TITLE), 0)
+    headers = [DOSSIER_FOLDER_HEADER, *(layout.cover_labels[column] for column in layout.cover_columns),
+               DOSSIER_COUNT_HEADER]
+    worksheet.append(headers)
+    for cell in worksheet[1]:
+        cell.font = Font(bold=True)
+    for row in layout.dossier_rows:
+        values = [process_value(column, row["values"].get(column, "")) for column in layout.cover_columns]
+        worksheet.append([row["folder"], *values, row["documents"]])
+        for offset, value in enumerate(values, start=2):
+            if value is None or not str(value).strip():
+                worksheet.cell(worksheet.max_row, offset).fill = copy(MISSING_COVER_FILL)
+    worksheet.column_dimensions["A"].width = 16
+    for column in range(2, len(headers)):
+        worksheet.column_dimensions[get_column_letter(column)].width = 24
+    worksheet.column_dimensions[get_column_letter(len(headers))].width = 12
+    worksheet.freeze_panes = "B2"
+    return worksheet
+
+
 def export_submissions_to_excel(
     template_file_path: str,
     submissions: list,
     download_path: str,
     timesheet_rows: list | None = None,
+    dossier_layout=None,
 ):
     """
     Exports a list of submissions into a provided Excel template.
     When ``timesheet_rows`` is given, a "Chấm công theo ngày" sheet is appended.
+    XE1: with ``dossier_layout`` (project export), the data sheet becomes "Văn bản" (document files only, cover
+    columns removed, folder and file name appended) and a "Hồ sơ" sheet (one row per dossier) is added first.
     Returns the path to the exported file.
     """
     workbook = None
@@ -244,7 +322,11 @@ def export_submissions_to_excel(
                     value = parts[0].strip()
             return value
 
-        for row_offset, submission in enumerate(submissions):
+        rows = (
+            [submission for submission, _folder, _filename in dossier_layout.document_rows]
+            if dossier_layout is not None else submissions
+        )
+        for row_offset, submission in enumerate(rows):
             data_dict = json.loads(submission.data_json)
             target_row = data_start_row + row_offset
 
@@ -264,6 +346,25 @@ def export_submissions_to_excel(
                         column=column_index + 1,
                         value=process_value(column_index, value),
                     )
+
+        if dossier_layout is not None:
+            header_row = data_start_row - 1  # hàng tiêu đề ngay trên dữ liệu (nhãn ô của biểu mẫu)
+            first_new = template_column_count + 1
+            for offset, (header, values) in enumerate((
+                (DOSSIER_FOLDER_HEADER, [folder for _s, folder, _f in dossier_layout.document_rows]),
+                (DOCUMENT_FILE_HEADER, [filename for _s, _folder, filename in dossier_layout.document_rows]),
+            )):
+                column = first_new + offset
+                header_cell = worksheet.cell(header_row, column, header)
+                header_cell._style = copy(worksheet.cell(header_row, template_column_count)._style)
+                worksheet.column_dimensions[get_column_letter(column)].width = 16 if offset == 0 else 22
+                for row_offset, value in enumerate(values):
+                    cell = worksheet.cell(data_start_row + row_offset, column, value)
+                    cell.border = copy(template_borders[-1]) if template_borders else cell.border
+            _delete_columns(worksheet, [column + 1 for column in dossier_layout.cover_columns])
+            worksheet.title = _unique_sheet_title(workbook, DOCUMENT_SHEET_TITLE)
+            _append_dossier_sheet(workbook, dossier_layout, process_value)
+            workbook.active = 0
 
         if timesheet_rows is not None:
             _append_timesheet_sheet(workbook, timesheet_rows)
