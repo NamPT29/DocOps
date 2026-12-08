@@ -67,11 +67,11 @@ def world(db, tmp_path, monkeypatch):
         return document
 
     asset("2005/001/01/00_BIA.pdf", "999")  # đứng trước 0000001.pdf theo thứ tự tên
-    asset("2005/001/01/0000001.pdf", "230", {"col_5": " 231 ", "col_7": "01/02/2005", "col_10": "Trần Văn A"})
+    asset("2005/001/01/0000001.pdf", "230", {"col_5": " 231 ", "col_7": "01/02/2005", "col_10": "Nguyễn Văn C"})
     asset("2005/001/01/0000002.pdf")
     asset("2005/001/01/0000003.pdf", {"col_5": "", "col_7": "", "col_10": "Lê Thị B"})
-    asset("2005/001/01/0000010.pdf", "007")
-    asset("2005/001/01/0000004.pdf", {"col_5": "003", "col_7": "05/02/2005", "col_10": "Trần Văn A"})
+    asset("2005/001/01/0000010.pdf", {"col_5": "007", "col_10": "Trần Văn A"})
+    asset("2005/001/01/0000004.pdf", {"col_5": "003", "col_7": "05/02/2005", "col_10": "Lê Thị B"})
     asset("2005/001/01/0000005.pdf", {"col_5": "41/BC", "col_10": "  Lê   Thị B "})
     asset("2005/001/01/0000006.pdf", "500", status="replaced")
     asset("2005/001/01/0000020.pdf")
@@ -88,7 +88,7 @@ def suggest(world, path):
 def test_nearest_previous_file_plus_one(world):
     assert suggest(world, "2005/001/01/0000002.pdf") == {
         "field": "col_5", "value": "232", "from_file": "0000001.pdf",
-        "choices": {"col_7": ["01/02/2005"], "col_10": ["Trần Văn A"]},
+        "choices": {"col_7": ["01/02/2005"], "col_10": ["Nguyễn Văn C"]},
     }, "lần lưu mới nhất của file ngay trước, bỏ khoảng trắng; file bìa không tính"
     assert suggest(world, "2005/001/01/0000003.pdf")["value"] == "232", "file trước chưa lưu số thì lùi tiếp"
     fifth = suggest(world, "2005/001/01/0000005.pdf")
@@ -102,11 +102,10 @@ def test_nearest_previous_file_plus_one(world):
 def test_signing_date_of_the_previous_file_and_two_latest_signers(world):
     """SN2: Ngày ký = ngày của file gần nhất phía trước có ngày; Người ký = 2 người khác nhau gần nhất."""
     tenth = suggest(world, "2005/001/01/0000010.pdf")
-    assert tenth["choices"] == {"col_7": ["05/02/2005"], "col_10": ["Lê Thị B", "Trần Văn A"]}, \
-        "0000005 không có ngày thì lấy 0000004; người ký bỏ khoảng trắng thừa, không lặp"
-    assert suggest(world, "2005/001/01/0000004.pdf")["choices"] == {
-        "col_7": ["01/02/2005"], "col_10": ["Lê Thị B", "Trần Văn A"],
-    }
+    assert tenth["choices"] == {"col_7": ["05/02/2005"], "col_10": ["Lê Thị B", "Nguyễn Văn C"]}, \
+        "0000005 không có ngày thì lấy 0000004; người ký bỏ khoảng trắng thừa, ba file liền Lê Thị B chỉ tính một"
+    assert suggest(world, "2005/001/01/0000020.pdf")["choices"]["col_10"] == ["Trần Văn A", "Lê Thị B"], \
+        "chỉ 2 người gần nhất"
     assert suggest(world, "2005/001/01/0000001.pdf")["choices"] == {}, "file đầu tiên không có gợi ý"
 
 
