@@ -199,9 +199,9 @@ async function runTests() {
         assert.deepEqual(table.map(row => row.buttons.map(node => node.textContent)), EXPECTED_BUTTONS);
         assert.deepEqual(table[0].cells.slice(0, 3), ['Hộp 1', 'Chuẩn hóa', 'Chờ']);
         assert.deepEqual(table[1].cells.slice(0, 3),
-                         ['2020 / Hộp 8 / Hồ sơ 0003', 'Check nhập', 'Duyệt xong, chờ chốt Check nhập (đã duyệt 2/2 PDF)']);
+                         ['2020 / Hộp 8 / Hồ sơ 0003', 'Check nhập', 'Kiểm xong, chờ chốt Check nhập (đã kiểm 2/2 PDF)']);
         assert.deepEqual(table[2].cells.slice(0, 3),
-                         ['2020 / Hộp 8 / Hồ sơ 0004', 'Check nhập', 'Chưa duyệt xong PDF (đã duyệt 1/3 PDF)']);
+                         ['2020 / Hộp 8 / Hồ sơ 0004', 'Check nhập', 'Chưa kiểm xong PDF (đã kiểm 1/3 PDF)']);
         assert.doesNotMatch(source, /chờ Admin duyệt/, 'Bỏ Admin duyệt kèm lý do (D4)');
         assert.match(html, /<th>Bộ hồ sơ<\/th>/, 'Cột đầu là Bộ hồ sơ');
         assert.doesNotMatch(source, /arrangement|scan_qc|"Scan"/, 'my_work.js không còn nhãn 3 bước đã bỏ');

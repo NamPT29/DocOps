@@ -298,6 +298,7 @@ class ReviewRepository(BaseRepository[SubmissionReviewAssignment]):
         offset: int | None = None,
         limit: int | None = None,
         duplicate_only: bool = False,
+        statuses: tuple[str, ...] = ("pending_review",),
     ) -> list[Submission]:
         normalized = normalize_folder_path(folder_path)
         query = self.session.query(Submission).join(
@@ -307,7 +308,7 @@ class ReviewRepository(BaseRepository[SubmissionReviewAssignment]):
             SubmissionReviewAssignment.reviewer_user_id == reviewer_id,
             Submission.created_by_user_id != reviewer_id,
             or_(Submission.submitted_by_user_id.is_(None), Submission.submitted_by_user_id != reviewer_id),
-            Submission.status == "pending_review",
+            Submission.status.in_(statuses),
             Submission.folder_path_key == folder_path_key(normalized),
             Submission.folder_path == normalized,
         )
@@ -328,35 +329,6 @@ class ReviewRepository(BaseRepository[SubmissionReviewAssignment]):
         if limit is not None:
             query = query.limit(limit)
         return query.all()
-
-    def reviewer_folder_submissions_count(
-        self,
-        reviewer_id: int,
-        folder_path: str,
-        template_id: int | None,
-        duplicate_only: bool = False,
-    ) -> int:
-        normalized = normalize_folder_path(folder_path)
-        query = self.session.query(Submission.id).join(
-            SubmissionReviewAssignment,
-            SubmissionReviewAssignment.submission_id == Submission.id,
-        ).filter(
-            SubmissionReviewAssignment.reviewer_user_id == reviewer_id,
-            Submission.created_by_user_id != reviewer_id,
-            or_(Submission.submitted_by_user_id.is_(None), Submission.submitted_by_user_id != reviewer_id),
-            Submission.status == "pending_review",
-            Submission.folder_path_key == folder_path_key(normalized),
-            Submission.folder_path == normalized,
-        )
-        if duplicate_only:
-            query = query.filter(
-                Submission.assigned_document_id.in_(
-                    duplicate_document_ids_query(self.session)
-                )
-            )
-        if template_id:
-            query = query.filter(Submission.template_id == template_id)
-        return query.count()
 
     def reviewer_has_linked_submission(
         self,

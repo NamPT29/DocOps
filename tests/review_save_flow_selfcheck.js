@@ -60,7 +60,7 @@ vm.runInContext(fs.readFileSync('frontend/js/submission.js', 'utf8'), sandbox);
     assert.equal(sandbox.window.reviewApproved, true);
     assert.equal(sandbox.window.reviewEditMode, false);
     assert.equal(reopenedSubmissionId, 71);
-    assert.match(alerts.at(-1), /không có thay đổi và đã hoàn thành/);
+    assert.match(alerts.at(-1), /Hồ sơ chờ người nhập xác nhận/, "XC1: kiểm xong luôn chờ người nhập xác nhận");
 
     nextStatus = 'pending_input_confirmation';
     sandbox.window.reviewEditMode = true;
@@ -69,7 +69,7 @@ vm.runInContext(fs.readFileSync('frontend/js/submission.js', 'utf8'), sandbox);
     assert.equal(requestedUrl, '/api/submissions/71/confirm-review');
     assert.equal(sandbox.window.reviewApproved, true);
     assert.equal(sandbox.window.reviewEditMode, false);
-    assert.match(alerts.at(-1), /chuyển cho người nhập kiểm tra lại/);
+    assert.match(alerts.at(-1), /Hồ sơ chờ người nhập xác nhận/);
 
     console.log('Review save flow self-check: OK');
 })().catch(error => {

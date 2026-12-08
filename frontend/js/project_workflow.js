@@ -304,6 +304,7 @@ function renderWorkflowDossiers(data) {
 // XH5: kết quả Check nhập của bộ hồ sơ và nút mở hộp thoại Check nhập (js/project_entry_qc.js).
 const DOSSIER_ENTRY_QC_LABELS = {
     passed: ['Đạt', 'text-success'],
+    passed_unconfirmed: ['Đạt, chờ người nhập xác nhận cả bộ', 'text-info'],
     failed: ['Không đạt, chờ người nhập xác nhận', 'text-danger'],
     acknowledged: ['Không đạt, người nhập đã xác nhận', 'text-warning'],
 };

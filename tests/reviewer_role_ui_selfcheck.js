@@ -77,8 +77,8 @@ assert(!employeeHtml.includes('notificationModal') && !employeeHtml.includes('fa
 for (const file of ['frontend/auth.js', 'frontend/index-page.js']) {
     assert(!/otification/.test(fs.readFileSync(file, 'utf8')), `${file} không còn mã thông báo`);
 }
-assert(adminHtml.includes('js/admin_panel.js?v=203.14'));
-assert(employeeHtml.includes('js/admin_panel.js?v=203.14'));
+assert(adminHtml.includes('js/admin_panel.js?v=203.15'));
+assert(employeeHtml.includes('js/admin_panel.js?v=203.15'));
 assert(!adminHtml.includes('id="reviewFolderTree"'));
 assert(employeeHtml.includes('id="reviewFolderTree"'));
 assert(!adminHtml.includes('id="newUserCanReview"'));

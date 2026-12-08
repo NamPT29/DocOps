@@ -195,17 +195,11 @@ async function submitData(targetStatus = 'draft') {
             if (isReviewEdit) {
                 window.reviewApproved = true;
                 window.reviewEditMode = false;
-                const completedWithoutChanges = res.submission_status === 'completed';
+                // XC1 (D16): kiểm xong luôn chờ người nhập xác nhận (cả bộ, sau khi chốt Check nhập).
                 if (typeof updateReviewConfirmationStatus === 'function') {
-                    updateReviewConfirmationStatus(
-                        completedWithoutChanges ? 'completed' : 'confirmed',
-                        false,
-                        res.submission_status || null,
-                    );
+                    updateReviewConfirmationStatus('confirmed', false, res.submission_status || null);
                 }
-                alert(completedWithoutChanges
-                    ? 'Đã lưu kiểm tra. Hồ sơ không có thay đổi và đã hoàn thành.'
-                    : 'Đã lưu chỉnh sửa và chuyển cho người nhập kiểm tra lại.');
+                alert('Đã lưu kết quả kiểm tra. Hồ sơ chờ người nhập xác nhận.');
                 await editSubmission(currentEditingId);
                 return;
             }

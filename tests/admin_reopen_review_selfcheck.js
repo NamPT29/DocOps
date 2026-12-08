@@ -26,6 +26,8 @@ const sandbox = {
         getElementById(id) {
             if (id === 'submissionsTableBody') return tableBody;
             if (id === 'submissionsPagination') return pagination;
+            if (id === 'reviewTableBody') return tableBody;
+            if (id === 'reviewSubmissionsPagination') return pagination;
             return null;
         },
         createElement(tagName) {
@@ -96,6 +98,26 @@ const approvedSubmission = [{
         { page: 1, total: 1, total_pages: 1, from: 1, to: 1 },
     );
     assert.doesNotMatch(tableBody.children[0].innerHTML, /Về chờ duyệt/);
+
+    // XC2 (D18): "Hồ sơ cần kiểm tra" của người kiểm: file đã kiểm của bộ chưa chốt chỉ có nút Xem.
+    tableBody.children.length = 0;
+    sandbox.renderAdminSubmissionsTable(
+        [{ ...approvedSubmission[0], id: 51, status: 'pending_review' },
+         { ...approvedSubmission[0], id: 52, status: 'pending_input_confirmation' },
+         { ...approvedSubmission[0], id: 53, status: 'completed' }],
+        'reviewTableBody',
+        true,
+        { page: 1, total: 3, total_pages: 1, from: 1, to: 3 },
+    );
+    const reviewRows = tableBody.children.map(row => row.innerHTML);
+    assert.match(reviewRows[0], /Kiểm tra\/Sửa/);
+    assert.doesNotMatch(reviewRows[0], /fa-eye"><\/i> Xem/);
+    for (const row of reviewRows.slice(1)) {
+        assert.match(row, /fa-eye"><\/i> Xem<\/a>/);
+        assert.doesNotMatch(row, /Kiểm tra\/Sửa/);
+    }
+    assert.match(reviewRows[1], /Chờ người nhập xác nhận/);
+    assert.match(reviewRows[2], /check_id=53&amp;return_to=review|check_id=53&return_to=review/);
 
     sandbox.currentUser = { id: 1, role: 'admin' };
     sandbox.fetchReviewSubmissions = async () => { reviewRefreshes++; };

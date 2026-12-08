@@ -61,11 +61,16 @@ vm.createContext(sandbox);
 const source = readLf('frontend/js/pdf_handler.js');
 vm.runInContext(source, sandbox);
 
-// 1. Đếm tiến độ: bản nhập dùng completed, bản kiểm duyệt dùng review_status.
+// 1. Đếm tiến độ: bản nhập dùng completed; danh sách mở từ bản nhập (có review_status) đếm file đã kiểm
+// (XC2: chờ người nhập xác nhận hoặc hoàn thành).
 assert.equal(sandbox.queueProgressText([]), 'Đã nhập 0/0');
+assert.equal(sandbox.queueProgressText([{ completed: true }, { completed: false }]), 'Đã nhập 1/2');
 assert.equal(sandbox.queueProgressText([
-    { completed: true }, { completed: false }, { review_status: 'completed' }, { review_status: 'pending_review' },
-]), 'Đã nhập 2/4');
+    { review_status: 'completed' }, { review_status: 'pending_input_confirmation' }, { review_status: 'pending_review' },
+]), 'Đã kiểm 2/3');
+assert.equal(sandbox.queueProgressPercent([
+    { review_status: 'pending_input_confirmation' }, { review_status: 'pending_review' },
+]), 50);
 
 // 2. Danh sách folder: huy hiệu ghi x/y, xanh khi nhập đủ; dòng tiến độ tính trên cả hàng chờ.
 vm.runInContext(`

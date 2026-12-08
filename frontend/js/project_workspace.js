@@ -111,7 +111,7 @@ function formatDossierDue(value) {
 }
 
 // XH4: bộ hồ sơ đang giữ trong dự án và nút Xin hồ sơ mới (nộp duyệt xong các bộ đang giữ mới xin được).
-// XH6c (D13): "Bộ hồ sơ đang giữ" = chưa nộp xong hoặc không đạt chờ xác nhận; bộ đã nộp xong vào "Lịch sử"
+// XH6c (D13): "Bộ hồ sơ đang giữ" = chưa nộp xong hoặc chờ xác nhận cả bộ (XC1); bộ đã nộp xong vào "Lịch sử"
 // (thu gọn, mỗi dòng ghi trạng thái). Máy chủ quyết định phần (item.section).
 function renderEmployeeDossierItem(item) {
     const li = document.createElement('li');
@@ -186,8 +186,11 @@ function renderEmployeeDossiers(data) {
     }
 }
 
-// XH6 (D4): kết quả Check nhập của bộ. Không đạt: trả về người nhập, liệt kê file có lỗi (bấm mở lại bản nhập,
-// ô người kiểm đã sửa được tô sáng) và nút xác nhận đã xem; xác nhận xong bộ coi như qua Check nhập.
+// XH6 (D4), XC1 (D17): kết quả Check nhập của bộ. Chốt xong, người nhập xác nhận cả bộ một lần, cho cả bộ không đạt
+// (failed) và bộ đạt còn file chờ xác nhận (passed_unconfirmed): liệt kê file người kiểm đã sửa (bấm mở lại bản nhập,
+// ô đã sửa được tô sáng) và nút "Xác nhận cả bộ"; xác nhận xong mọi file của bộ hoàn thành.
+const DOSSIER_CONFIRM_STATES = ['failed', 'passed_unconfirmed'];
+
 function renderDossierEntryQcResult(li, item) {
     const result = item.entry_qc;
     if (!result) return;
@@ -198,12 +201,15 @@ function renderDossierEntryQcResult(li, item) {
     if (result.state === 'passed') {
         summary.className = 'text-success';
         summary.textContent = `Check nhập: Đạt, tỷ lệ lỗi ${rate}.`;
+    } else if (result.state === 'passed_unconfirmed') {
+        summary.className = 'text-primary fw-bold';
+        summary.textContent = `Check nhập: Đạt, tỷ lệ lỗi ${rate}. Xem lại các file người kiểm đã sửa (nếu có) rồi bấm "Xác nhận cả bộ".`;
     } else if (result.state === 'acknowledged') {
         summary.className = 'text-muted';
-        summary.textContent = `Check nhập: Không đạt, tỷ lệ lỗi ${rate}. Bạn đã xác nhận đã xem.`;
+        summary.textContent = `Check nhập: Không đạt, tỷ lệ lỗi ${rate}. Bạn đã xác nhận cả bộ.`;
     } else {
         summary.className = 'text-danger fw-bold';
-        summary.textContent = `Check nhập: Không đạt, tỷ lệ lỗi ${rate}. Xem lại các file có lỗi (ô người kiểm đã sửa được tô sáng) rồi bấm xác nhận.`;
+        summary.textContent = `Check nhập: Không đạt, tỷ lệ lỗi ${rate}. Xem lại các file có lỗi (ô người kiểm đã sửa được tô sáng) rồi bấm "Xác nhận cả bộ".`;
     }
     box.appendChild(summary);
     if (result.state !== 'passed') {
@@ -217,11 +223,13 @@ function renderDossierEntryQcResult(li, item) {
             box.appendChild(button);
         });
     }
-    if (result.state === 'failed') {
+    if (DOSSIER_CONFIRM_STATES.includes(result.state)) {
         const confirmButton = document.createElement('button');
         confirmButton.type = 'button';
-        confirmButton.className = 'btn btn-sm btn-outline-danger d-block mt-1';
-        confirmButton.textContent = 'Đã xem, xác nhận';
+        confirmButton.className = result.state === 'failed'
+            ? 'btn btn-sm btn-outline-danger d-block mt-1'
+            : 'btn btn-sm btn-outline-primary d-block mt-1';
+        confirmButton.textContent = 'Xác nhận cả bộ';
         confirmButton.addEventListener('click', () => acknowledgeDossierEntryQc(item, confirmButton));
         box.appendChild(confirmButton);
     }
@@ -242,7 +250,10 @@ function openDossierErrorFile(file) {
 async function acknowledgeDossierEntryQc(item, button) {
     const projectId = Number(window.activeProjectId);
     if (!projectId) return;
-    if (!window.confirm(`Xác nhận đã xem kết quả Check nhập không đạt của ${item.label}?`)) return;
+    const passed = item.entry_qc && item.entry_qc.state === 'passed_unconfirmed';
+    if (!window.confirm(`Xác nhận cả bộ ${item.label}`
+        + (passed ? ' (Check nhập đạt)' : ' (Check nhập không đạt)')
+        + '? Mọi file chờ xác nhận của bộ sẽ hoàn thành, giữ giá trị người kiểm đã sửa.')) return;
     if (button) button.disabled = true;
     const response = await apiCall(`/api/projects/${projectId}/workflow/dossiers/entry-qc/acknowledge`, {
         method: 'POST',
@@ -254,7 +265,10 @@ async function acknowledgeDossierEntryQc(item, button) {
         return;
     }
     await loadEmployeeDossiers(projectId);
-    if (typeof showSuccessToast === 'function') showSuccessToast(`Đã xác nhận ${item.label}.`);
+    const confirmed = Number((response.data && response.data.confirmed_files) || 0);
+    if (typeof showSuccessToast === 'function') {
+        showSuccessToast(`Đã xác nhận cả bộ ${item.label}` + (confirmed ? `: ${confirmed} file hoàn thành.` : '.'));
+    }
 }
 
 async function loadEmployeeDossiers(projectId) {

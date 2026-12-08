@@ -42,6 +42,7 @@ from server.services.export_job_service import (
 )
 from server.services.api_rate_limit_service import enforce_heavy_api_rate_limit
 from server.services.submission_quality_service import SubmissionQualityService
+from server.services import entry_qc_service
 from server.utils.template_storage import template_file_path as stored_template_path
 from server.utils.folder_utils import (
     NO_FOLDER_SENTINEL,
@@ -390,23 +391,19 @@ def api_get_review_folder_submissions(
             duplicate_only=duplicate_only,
         )
     else:
-        total = review_repository.reviewer_folder_submissions_count(
+        # D18 (XC2): người kiểm thấy cả file đã kiểm của bộ chưa chốt (chỉ xem), đến khi chốt bộ.
+        visible = entry_qc_service.reviewer_visible_submissions(db, review_repository.reviewer_folder_submissions(
             current_user["id"],
             folder_path,
             template_id,
             duplicate_only=duplicate_only,
-        )
+            statuses=("pending_review", *entry_qc_service.REVIEWED_STATUSES),
+        ))
+        total = len(visible)
         total_pages = max(1, (total + page_size - 1) // page_size)
         current_page = min(page, total_pages)
         start_index = (current_page - 1) * page_size
-        submissions_in_folder = review_repository.reviewer_folder_submissions(
-            current_user["id"],
-            folder_path,
-            template_id,
-            offset=start_index,
-            limit=page_size,
-            duplicate_only=duplicate_only,
-        )
+        submissions_in_folder = visible[start_index:start_index + page_size]
 
     document_metadata = _load_submission_document_metadata(submissions_in_folder, db)
     assignment_map = review_repository.assignment_map(submissions_in_folder)

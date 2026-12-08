@@ -232,16 +232,29 @@ function isQueueFileCompleted(file) {
     return reviewStatus.length > 0 ? reviewStatus === 'completed' : file?.completed === true;
 }
 
+// XC2 (D16): danh sách mở từ một bản nhập (có trạng thái kiểm) đếm file đã kiểm: chờ người nhập xác nhận hoặc hoàn
+// thành. Danh sách nhập thường đếm file đã nhập như cũ.
+const QUEUE_REVIEWED_STATUSES = ['pending_input_confirmation', 'completed'];
+
+function isQueueReviewList(files) {
+    return files.some(file => typeof file?.review_status === 'string' && file.review_status.length > 0);
+}
+
+function queueDoneCount(files) {
+    const list = Array.isArray(files) ? files : [];
+    if (isQueueReviewList(list)) return list.filter(file => QUEUE_REVIEWED_STATUSES.includes(file?.review_status)).length;
+    return list.filter(isQueueFileCompleted).length;
+}
+
 function queueProgressPercent(files) {
     const list = Array.isArray(files) ? files : [];
     if (list.length === 0) return 0;
-    return Math.round((list.filter(isQueueFileCompleted).length * 100) / list.length);
+    return Math.round((queueDoneCount(list) * 100) / list.length);
 }
 
 function queueProgressText(files) {
     const list = Array.isArray(files) ? files : [];
-    const done = list.filter(isQueueFileCompleted).length;
-    return `Đã nhập ${done}/${list.length}`;
+    return `${isQueueReviewList(list) ? 'Đã kiểm' : 'Đã nhập'} ${queueDoneCount(list)}/${list.length}`;
 }
 
 function appendQueueFileRow(fileQueueList, file, index) {
@@ -375,7 +388,7 @@ function renderFileQueue() {
                 template.textContent = label.box ? `Hộp ${label.box}` : folder.templateName;
                 const count = document.createElement('span');
                 count.className = 'badge bg-secondary rounded-pill';
-                const done = folder.entries.filter(entry => isQueueFileCompleted(entry.file)).length;
+                const done = queueDoneCount(folder.entries.map(entry => entry.file));
                 count.textContent = `${done}/${folder.entries.length}`;
                 if (done === folder.entries.length) count.className = 'badge bg-success rounded-pill';
                 count.title = queueProgressText(folder.entries.map(entry => entry.file));

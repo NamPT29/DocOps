@@ -71,19 +71,20 @@ sandbox.editSubmission = async id => { reopenedSubmissionId = id; };
     assert.equal(sandbox.window.reviewApproved, true);
     assert.equal(sandbox.window.reviewEditMode, false);
     assert.equal(reopenedSubmissionId, 71);
-    assert.match(alerts.at(-1), /chuyển cho người nhập xác nhận/);
+    assert.match(alerts.at(-1), /Hồ sơ chờ người nhập xác nhận/);
 
     sandbox.updateReviewConfirmationStatus('confirmed', false);
     assert.equal(statusBadge.textContent, 'Đã kiểm duyệt');
+    assert.match(statusHelp.textContent, /chờ người nhập xác nhận cả bộ/);
     assert.equal(reviewCheckbox.checked, true);
     assert.equal(reviewCheckbox.disabled, true);
 
-    nextSubmissionStatus = 'completed';
-    reviewCheckbox.checked = true;
-    await sandbox.confirmReviewSubmission(reviewCheckbox);
+    // XC1: mở lại bản đã được người nhập xác nhận cả bộ (hoàn thành).
+    sandbox.updateReviewConfirmationStatus('confirmed', false, 'completed');
     assert.equal(statusBadge.textContent, 'Hoàn thành');
-    assert.match(statusHelp.textContent, /không thay đổi nội dung/);
-    assert.match(alerts.at(-1), /không có thay đổi và đã hoàn thành/);
+    assert.match(statusHelp.textContent, /Người nhập đã xác nhận/);
+    sandbox.updateReviewConfirmationStatus('pending', true);
+    assert.match(statusHelp.textContent, /chuyển sang chờ người nhập xác nhận/);
 
     const indexHtml = fs.readFileSync('frontend/index.html', 'utf8');
     const panelSource = fs.readFileSync('frontend/js/admin_panel.js', 'utf8');

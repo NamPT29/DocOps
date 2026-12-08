@@ -36,6 +36,7 @@ function _entryQcTime(value) {
 // XH5: Check nhập liệu theo bộ hồ sơ. Kết quả: passed | failed (chờ người nhập xác nhận, XH6) | acknowledged.
 const ENTRY_QC_RESULT_LABELS = {
     passed: 'Đạt',
+    passed_unconfirmed: 'Đạt, chờ người nhập xác nhận cả bộ',
     failed: 'Không đạt, chờ người nhập xác nhận đã xem',
     acknowledged: 'Không đạt, người nhập đã xác nhận',
 };
@@ -94,12 +95,12 @@ async function openEntryQc(caseId, folderKey, label) {
         const data = await _loadEntryQcData(projectId, caseId, folderKey, contentBox, errorBox);
         if (!data) return;
 
-        // 1. Tiến độ duyệt của bộ
+        // 1. Tiến độ kiểm của bộ (XC1: file chờ người nhập xác nhận cũng là đã kiểm)
         const statusDiv = _entryQcElement('div', 'mb-3');
-        statusDiv.appendChild(_entryQcElement('strong', '', 'Đã duyệt: '));
+        statusDiv.appendChild(_entryQcElement('strong', '', 'Đã kiểm: '));
         statusDiv.appendChild(document.createTextNode(
             `${Number(data.documents_approved || 0)}/${Number(data.documents_total || 0)} PDF văn bản`
-            + (data.review_done ? ' (duyệt xong)' : '')));
+            + (data.review_done ? ' (kiểm xong)' : '')));
         contentBox.appendChild(statusDiv);
 
         // 2. Số liệu hiện tại (live)

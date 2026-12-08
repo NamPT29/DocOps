@@ -1,5 +1,6 @@
 // XH4: trang nhập hiện "Bộ hồ sơ đang giữ" và nút "Xin hồ sơ mới" (Q2–Q6).
-// XH6 (D4): bộ không đạt Check nhập: file có lỗi (mở lại bản nhập) và nút xác nhận đã xem.
+// XH6 (D4): bộ không đạt Check nhập: file có lỗi (mở lại bản nhập) và nút xác nhận cả bộ.
+// XC2 (D17): bộ đạt còn file chờ xác nhận (passed_unconfirmed) cũng có file đã sửa và nút "Xác nhận cả bộ".
 // XH6c (D13): bộ đã nộp xong vào phần "Lịch sử" (thu gọn); bộ chỉ có bìa (D12) ghi chờ Admin xử lý.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -15,7 +16,7 @@ assert.match(html, /id="requestDossierButton" data-action="requestInputDossier"/
 assert.match(html, /<details id="employeeDossierHistory" class="[^"]*\bd-none\b[^"]*">/, 'Lịch sử mặc định thu gọn, ẩn khi trống');
 assert.match(html, /id="employeeDossierHistoryList"/);
 assert.match(html, /id="employeeDossierHistoryCount"/);
-assert.match(html, /js\/project_workspace\.js\?v=1\.07/);
+assert.match(html, /js\/project_workspace\.js\?v=1\.08/);
 assert.match(html, /index-page\.js\?v=1\.06/);
 assert.match(indexPage, /requestInputDossier: \(\) => requestInputDossier\(\)/);
 assert.doesNotMatch(workspaceJs, /innerHTML/);
@@ -143,11 +144,11 @@ function fakeElement(tag) {
         blocked_reason: 'Xem lại và xác nhận 1 bộ hồ sơ không đạt Check nhập liệu rồi mới xin bộ mới: Hộp 3 / Hồ sơ 0006.' };
     ctx.renderEmployeeDossiers(ACK_BLOCKED);
     const [failedLi, passedLi, ackedLi] = elements.employeeDossierList.children;
-    assert.ok(texts(failedLi).includes('Check nhập: Không đạt, tỷ lệ lỗi 9% (ngưỡng 5%). Xem lại các file có lỗi (ô người kiểm đã sửa được tô sáng) rồi bấm xác nhận.'));
-    assert.deepEqual(buttons(failedLi).map(b => b.textContent), ['b.pdf (3 ô đã sửa)', 'mat.pdf (1 ô đã sửa)', 'Đã xem, xác nhận']);
+    assert.ok(texts(failedLi).includes('Check nhập: Không đạt, tỷ lệ lỗi 9% (ngưỡng 5%). Xem lại các file có lỗi (ô người kiểm đã sửa được tô sáng) rồi bấm "Xác nhận cả bộ".'));
+    assert.deepEqual(buttons(failedLi).map(b => b.textContent), ['b.pdf (3 ô đã sửa)', 'mat.pdf (1 ô đã sửa)', 'Xác nhận cả bộ']);
     assert.ok(texts(passedLi).includes('Check nhập: Đạt, tỷ lệ lỗi 1% (ngưỡng 5%).'));
     assert.deepEqual(buttons(passedLi), [], 'Bộ đạt: không có file lỗi, không có nút xác nhận');
-    assert.ok(texts(ackedLi).includes('Check nhập: Không đạt, tỷ lệ lỗi 9% (ngưỡng 5%). Bạn đã xác nhận đã xem.'));
+    assert.ok(texts(ackedLi).includes('Check nhập: Không đạt, tỷ lệ lỗi 9% (ngưỡng 5%). Bạn đã xác nhận cả bộ.'));
     assert.deepEqual(buttons(ackedLi).map(b => b.textContent), ['b.pdf (3 ô đã sửa)', 'mat.pdf (1 ô đã sửa)'], 'Đã xác nhận: không còn nút xác nhận');
     assert.equal(elements.requestDossierButton.disabled, true);
     assert.equal(elements.employeeDossierStatus.textContent, ACK_BLOCKED.blocked_reason);
@@ -175,8 +176,26 @@ function fakeElement(tag) {
           body: { case_id: 7, folder_key: '2020/003/0006' } },
         { url: '/api/projects/5/dossiers/request-input', method: 'GET' },
     ]);
-    assert.deepEqual(toasts, ['Đã xác nhận Hộp 3 / Hồ sơ 0006.']);
+    assert.deepEqual(toasts, ['Đã xác nhận cả bộ Hộp 3 / Hồ sơ 0006.']);
     assert.equal(elements.requestDossierButton.disabled, false, 'Tải lại khung theo máy chủ');
+
+    // XC2 (D17): bộ đạt còn file chờ xác nhận: file người kiểm đã sửa và nút "Xác nhận cả bộ"; báo số file hoàn thành.
+    const UNCONFIRMED = Object.assign({}, PASSED, { folder_key: '2020/003/0007', label: 'Hộp 3 / Hồ sơ 0007',
+        entry_qc: { state: 'passed_unconfirmed', passed: true, rate_percent: 1, threshold_percent: 5 },
+        error_files: [{ name: 'b.pdf', relative_path: '2020/003/0006/b.pdf', submission_id: 71, changed_field_count: 1 }] });
+    ctx.renderEmployeeDossiers({ held: [UNCONFIRMED], can_request: false, available_count: 2, blocked_reason: 'x' });
+    const unconfirmedLi = elements.employeeDossierList.children[0];
+    assert.ok(texts(unconfirmedLi).includes('Check nhập: Đạt, tỷ lệ lỗi 1% (ngưỡng 5%). Xem lại các file người kiểm đã sửa (nếu có) rồi bấm "Xác nhận cả bộ".'));
+    assert.deepEqual(buttons(unconfirmedLi).map(b => b.textContent), ['b.pdf (1 ô đã sửa)', 'Xác nhận cả bộ']);
+    calls.length = 0;
+    toasts.length = 0;
+    reply = (url, options) => (options && options.method === 'POST'
+        ? { status: 'ok', data: { state: 'passed', confirmed_files: 3 } }
+        : { status: 'ok', data: { held: [PASSED], can_request: true, blocked_reason: null, available_count: 2 } });
+    await withTimeout(buttons(unconfirmedLi).at(-1).listeners.click(), 'Xác nhận bộ đạt bị treo');
+    assert.deepEqual(calls[0], { url: '/api/projects/5/workflow/dossiers/entry-qc/acknowledge', method: 'POST',
+        body: { case_id: 7, folder_key: '2020/003/0007' } });
+    assert.deepEqual(toasts, ['Đã xác nhận cả bộ Hộp 3 / Hồ sơ 0007: 3 file hoàn thành.']);
 
     // Máy chủ từ chối: không báo thành công, bật lại nút.
     ctx.renderEmployeeDossiers(ACK_BLOCKED);
@@ -213,7 +232,7 @@ function fakeElement(tag) {
     assert.equal(elements.employeeDossierHistoryCount.textContent, '4');
     assert.equal(elements.employeeDossierHistory.classList.contains('d-none'), false, 'Có lịch sử thì hiện');
     assert.ok(texts(historyItems[0]).includes('Check nhập: Đạt, tỷ lệ lỗi 1% (ngưỡng 5%).'));
-    assert.ok(texts(historyItems[1]).includes('Check nhập: Không đạt, tỷ lệ lỗi 9% (ngưỡng 5%). Bạn đã xác nhận đã xem.'));
+    assert.ok(texts(historyItems[1]).includes('Check nhập: Không đạt, tỷ lệ lỗi 9% (ngưỡng 5%). Bạn đã xác nhận cả bộ.'));
     assert.equal(historyItems[2].children[1].textContent, 'Đã nộp xong (đã nộp 2/2 PDF), chờ kiểm');
     assert.equal(historyItems[3].children[1].textContent, 'Bộ chỉ có file bìa, chưa có PDF văn bản: chờ Admin xử lý');
     // Chỉ còn lịch sử: lời trạng thái coi như chưa giữ bộ nào.

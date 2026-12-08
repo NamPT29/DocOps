@@ -38,6 +38,7 @@ from server.services.dossier_assignment_service import (
     project_dossiers,
 )
 from server.services.project_policy_service import get_effective_policy
+from server.utils.dossier_utils import dossier_folder_key
 
 audit_logger = logging.getLogger("server.audit.dossier_entry_qc")
 
@@ -372,6 +373,29 @@ def acknowledge_dossier_entry_qc(db, *, project_id, case_id, folder_key, actor):
     data["label"] = dossier["label"]
     data["confirmed_files"] = len(waiting)
     return data
+
+
+def reviewer_visible_submissions(db, submissions) -> list:
+    """D18 (XC2): danh sách "Hồ sơ cần kiểm tra" của người kiểm: bản chờ duyệt, cộng bản đã kiểm (chờ người nhập xác
+    nhận / hoàn thành) là bản nhập mới nhất của PDF thuộc bộ chưa chốt Check nhập. Chốt bộ xong thì bản đã kiểm ẩn đi."""
+    submissions = list(submissions)
+    reviewed = [s for s in submissions if s.status in REVIEWED_STATUSES and s.assigned_document_id is not None]
+    keep = set()
+    if reviewed:
+        qc = EntryQcRepository(db)
+        document_ids = {s.assigned_document_id for s in reviewed}
+        latest = qc.latest_assessments(document_ids)
+        locations = qc.document_dossier_locations(document_ids)
+        finalized = qc.finalized_keys({location[0] for location in locations.values()})
+        for submission in reviewed:
+            location = locations.get(submission.assigned_document_id)
+            newest = latest.get(submission.assigned_document_id, (None, None))[0]
+            if location is None or newest is None or newest.id != submission.id:
+                continue
+            case_id, case_key, relative_path = location
+            if (case_id, dossier_folder_key(relative_path, case_key)) not in finalized:
+                keep.add(submission.id)
+    return [s for s in submissions if s.status == "pending_review" or s.id in keep]
 
 
 def list_reviewer_dossiers(db, *, project_id, user_id) -> list[dict]:

@@ -183,7 +183,7 @@ async function runTest() {
     assert.doesNotMatch(workflowSource, /openEntryQc\(item\.case_id/, 'Bảng hộp không còn nút Check nhập theo hộp');
     assert.doesNotMatch(source, /Duyệt kèm lý do|\/resolve|entry-qc\/round1|\/cases\//, 'Bỏ duyệt kèm lý do và API theo hộp (D4)');
 
-    // (a) duyệt xong, chưa chốt -> có 'Chốt kết quả'
+    // (a) kiểm xong, chưa chốt -> có 'Chốt kết quả'
     let refreshCount = 0;
     sandbox.refreshProjectWorkflow = () => { refreshCount++; };
     routes = {
@@ -193,7 +193,7 @@ async function runTest() {
     let { overlay, txt } = await open('Hộp 3 / Hồ sơ 0008');
     assert.equal(requests[requests.length - 1].url, GET_0008.slice(4));
     assert.match(txt, /Check nhập liệu: Hộp 3 \/ Hồ sơ 0008/);
-    assert.match(txt, /Đã duyệt:\s+2\/2 PDF văn bản \(duyệt xong\)/);
+    assert.match(txt, /Đã kiểm:\s+2\/2 PDF văn bản \(kiểm xong\)/);
     assert.match(txt, /Chưa có phiếu nào được kiểm/);
     const btnChot = buttonOf(overlay, 'Chốt kết quả');
     assert.ok(btnChot, 'Có nút Chốt kết quả');
@@ -223,14 +223,14 @@ async function runTest() {
     assert.equal(refreshCount, 0);
     assert.equal(toasts.length, 1, 'TB1: lỗi 409 không báo thành công');
 
-    // (b) chưa duyệt xong -> không có nút, hiện lý do
+    // (b) chưa kiểm xong -> không có nút, hiện lý do
     routes = { [GET_0008]: () => summary({ documents_approved: 1, review_done: false, can_finalize: false,
-        blocked_code: 'entry_qc_not_done', blocked_reason: 'Bộ hồ sơ chưa duyệt xong: đã duyệt 1/2 PDF văn bản.' }) };
+        blocked_code: 'entry_qc_not_done', blocked_reason: 'Bộ hồ sơ chưa kiểm xong: đã kiểm 1/2 PDF văn bản.' }) };
     ({ overlay, txt } = await open('Hộp 3 / Hồ sơ 0008'));
     assert.doesNotMatch(txt, /Chốt kết quả/);
-    assert.match(txt, /Đã duyệt:\s+1\/2 PDF văn bản/);
-    assert.doesNotMatch(txt, /duyệt xong\)/);
-    assert.match(txt, /chưa duyệt xong: đã duyệt 1\/2/);
+    assert.match(txt, /Đã kiểm:\s+1\/2 PDF văn bản/);
+    assert.doesNotMatch(txt, /kiểm xong\)/);
+    assert.match(txt, /chưa kiểm xong: đã kiểm 1\/2/);
 
     // (c) đã chốt không đạt -> kết quả, chờ người nhập xác nhận; không có nút duyệt nào
     process.env.TZ = 'Asia/Ho_Chi_Minh';
@@ -257,6 +257,12 @@ async function runTest() {
     ({ txt } = await open('Hộp 3 / Hồ sơ 0008'));
     assert.match(txt, /Kết quả: 1% \/ ngưỡng 5% - Đạt/);
     assert.doesNotMatch(txt, /Chốt kết quả/);
+
+    // (e2) XC1: đạt, bộ còn file chờ người nhập xác nhận cả bộ
+    routes = { [GET_0008]: () => summary({ can_finalize: false, state: 'passed_unconfirmed',
+        result: { round: 1, state: 'passed_unconfirmed', passed: true, rate_percent: 1, threshold_percent: 5 } }) };
+    ({ txt } = await open('Hộp 3 / Hồ sơ 0008'));
+    assert.match(txt, /Kết quả: 1% \/ ngưỡng 5% - Đạt, chờ người nhập xác nhận cả bộ/);
 
     // (f) rate 5, ngưỡng 5 -> dự kiến không đạt; số liệu theo phiếu
     routes = { [GET_0008]: () => summary({ live: { reports_total: 10, reports_assessed: 10, error_reports: 2,

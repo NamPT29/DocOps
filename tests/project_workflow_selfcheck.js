@@ -162,5 +162,11 @@ vm.runInContext('this.__testTransition = async (caseId, stageKey, action) => awa
     assert.deepEqual(texts(els.workflowCasesHead.children[0]), ['Hồ sơ', 'Nhập liệu', 'Check nhập']);
     assert.equal(els.workflowCasesBody.children[0].children.length, 3);
 
+    // 7. XC1: ô Check nhập của bộ đạt còn file chờ người nhập xác nhận cả bộ.
+    const qcCell = sandbox.renderDossierEntryQcCell({ case_id: 1, folder_key: 'h1/01', label: 'Hộp 1 / Hồ sơ 01',
+        entry_qc: { state: 'passed_unconfirmed', passed: true, rate_percent: 1, threshold_percent: 5 } });
+    assert.equal(qcCell.children[0].textContent, 'Đạt, chờ người nhập xác nhận cả bộ (1% / ngưỡng 5%)');
+    assert.match(qcCell.children[0].className, /text-info/);
+
     console.log('Project workflow self-check passed.');
 })().catch(e => { console.error(e); process.exitCode = 1; });

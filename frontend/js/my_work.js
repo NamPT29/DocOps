@@ -166,8 +166,8 @@ const STATUS_LABELS = {
     done: "Xong",
 
     // XH5: Check nhập theo bộ hồ sơ
-    entry_qc_waiting_review: "Chưa duyệt xong PDF",
-    entry_qc_ready: "Duyệt xong, chờ chốt Check nhập",
+    entry_qc_waiting_review: "Chưa kiểm xong PDF",
+    entry_qc_ready: "Kiểm xong, chờ chốt Check nhập",
 };
 
 function renderMyWorkTable(items) {
@@ -192,7 +192,7 @@ function renderMyWorkTable(items) {
         
         const tdStatus = document.createElement('td');
         const statusLabel = item.gate_code ? STATUS_LABELS[item.gate_code] : STATUS_LABELS[item.status] || item.status;
-        const progress = item.documents_total ? ` (đã duyệt ${Number(item.documents_approved || 0)}/${Number(item.documents_total)} PDF)` : '';
+        const progress = item.documents_total ? ` (đã kiểm ${Number(item.documents_approved || 0)}/${Number(item.documents_total)} PDF)` : '';
         tdStatus.textContent = `${statusLabel || item.status || ''}${progress}`;
         tr.appendChild(tdStatus);
         

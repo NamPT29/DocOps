@@ -753,7 +753,11 @@ function renderAdminSubmissionsTable(data, tbodyId, isReviewTab, pagination = nu
         }
 
         const reviewTarget = isReviewTab ? '' : ' target="_blank"';
-        let actions = `<a class="btn btn-sm btn-outline-primary" href="${safeSubmissionUrl}"${reviewTarget} title="Mở để kiểm tra và chỉnh sửa"><i class="fas fa-search"></i> Kiểm tra/Sửa</a>`;
+        // D18 (XC2): file đã kiểm của bộ chưa chốt vẫn hiện trong "Hồ sơ cần kiểm tra", chỉ xem.
+        const reviewedOnly = isReviewTab && sub.status !== 'pending_review';
+        let actions = reviewedOnly
+            ? `<a class="btn btn-sm btn-outline-secondary" href="${safeSubmissionUrl}" title="Đã kiểm; chỉ xem đến khi chốt Check nhập của bộ hồ sơ"><i class="fas fa-eye"></i> Xem</a>`
+            : `<a class="btn btn-sm btn-outline-primary" href="${safeSubmissionUrl}"${reviewTarget} title="Mở để kiểm tra và chỉnh sửa"><i class="fas fa-search"></i> Kiểm tra/Sửa</a>`;
         if (sub.is_being_viewed || sub.viewing_user_name) {
             const viewerName = escapeHTML(sub.viewing_user_name || 'Người dùng khác');
             statusBadge += `<span class='badge bg-info text-dark ms-1'><i class='fas fa-eye'></i> Báo cáo đang có người xem: ${viewerName}</span>`;
@@ -817,14 +821,14 @@ function updateReviewConfirmationStatus(status, canConfirm = false, submissionSt
             ? (isCompleted ? 'Hoàn thành' : 'Đã kiểm duyệt')
             : (isSaving ? 'Đang lưu...' : 'Chưa kiểm duyệt');
     }
-    if (help) {
+    if (help) {  // XC1 (D16): kiểm xong luôn chờ người nhập xác nhận cả bộ sau khi chốt Check nhập
         help.textContent = isCompleted
-            ? 'Người kiểm không thay đổi nội dung; hồ sơ đã hoàn thành ngay.'
+            ? 'Người nhập đã xác nhận; hồ sơ đã hoàn thành.'
             : (isConfirmed
-                ? 'Nội dung đã được lưu và chuyển cho người nhập kiểm tra lại.'
+                ? 'Đã kiểm xong. Hồ sơ chờ người nhập xác nhận cả bộ sau khi chốt Check nhập.'
             : (isSaving
                 ? 'Hệ thống đang lưu chỉnh sửa và xác nhận kiểm duyệt.'
-                : 'Nhấn “Lưu kết quả kiểm tra”; hồ sơ không đổi sẽ hoàn thành ngay.'));
+                : 'Nhấn “Lưu kết quả kiểm tra”; hồ sơ chuyển sang chờ người nhập xác nhận.'));
     }
 }
 
@@ -854,15 +858,8 @@ async function confirmReviewSubmission(checkbox) {
 
         window.reviewApproved = true;
         window.reviewEditMode = false;
-        const completedWithoutChanges = result.submission_status === 'completed';
-        updateReviewConfirmationStatus(
-            completedWithoutChanges ? 'completed' : 'confirmed',
-            false,
-            result.submission_status || null,
-        );
-        alert(completedWithoutChanges
-            ? 'Đã xác nhận kiểm duyệt. Hồ sơ không có thay đổi và đã hoàn thành.'
-            : 'Đã lưu chỉnh sửa và chuyển cho người nhập xác nhận.');
+        updateReviewConfirmationStatus('confirmed', false, result.submission_status || null);
+        alert('Đã lưu kết quả kiểm tra. Hồ sơ chờ người nhập xác nhận.');
         await editSubmission(submissionId);
     } catch (error) {
         window.reviewApproved = false;
@@ -1218,8 +1215,8 @@ async function editSubmission(id, isCopied = false) {
             res.submission_status,
         );
 
-        // Một lần lưu vừa ghi nội dung vừa kết thúc bước kiểm tra. Máy chủ tự
-        // quyết định hoàn thành ngay hay trả hồ sơ cho người nhập.
+        // Một lần lưu vừa ghi nội dung vừa kết thúc bước kiểm tra; XC1: hồ sơ luôn
+        // chuyển cho người nhập xác nhận (cả bộ, sau khi chốt Check nhập).
         const draftBtn = document.getElementById('draftBtn');
         if (draftBtn) {
             draftBtn.classList.toggle('d-none', !reviewEditMode);

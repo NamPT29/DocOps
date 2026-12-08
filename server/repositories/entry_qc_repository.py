@@ -135,6 +135,22 @@ class EntryQcRepository:
             )
         return rows
 
+    def document_dossier_locations(self, document_ids) -> dict[int, tuple]:
+        """{document_id: (case_id, case_key, đường dẫn PDF)} của các văn bản thuộc dự án (XC1, D18)."""
+        result = {}
+        for chunk in _chunks(document_ids):
+            for document_id, case_id, case_key, relative_path in (
+                self.session.query(
+                    ProjectDocumentAsset.assigned_document_id, ProjectDocumentAsset.case_id, ProjectCase.case_key,
+                    ProjectDocumentAsset.relative_path,
+                )
+                .join(ProjectCase, ProjectCase.id == ProjectDocumentAsset.case_id)
+                .filter(ProjectDocumentAsset.assigned_document_id.in_(chunk))
+                .all()
+            ):
+                result[document_id] = (case_id, case_key, relative_path)
+        return result
+
     def asset_location(self, asset_id) -> tuple | None:
         return (
             self.session.query(

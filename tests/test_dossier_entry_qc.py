@@ -572,3 +572,38 @@ def test_project_gate_waits_for_passed_dossier_confirmation(db, w):
     assert "Hồ sơ 0007" in gate["message"] and "Hồ sơ 0008" not in gate["message"], "bộ đạt cũ đã hoàn thành coi như qua"
     _ack(db, w, D07, w["nhap"])
     assert entry_qc_service.check_project_entry_qc_gate(db, w["project"].id)["blocked"] is False
+
+
+def test_reviewer_list_keeps_reviewed_files_until_dossier_is_finalized(db, w):
+    """D18 (XC2): "Hồ sơ cần kiểm tra" của người kiểm giữ file đã kiểm của bộ chưa chốt; chốt bộ thì file ẩn đi."""
+    from server.models import SubmissionReviewAssignment
+    from server.routers.submissions import api_get_review_folder_submissions
+    from server.utils.folder_utils import folder_path_key
+
+    _hold_input(db, w, D07)
+    _hold_input(db, w, D08)
+    sync_project_assets_to_documents(db, project_id=w["project"].id)
+    folder = f"project/{w['project'].id}/2020/003"
+    old_a = _submit(db, w, "a", total=10, errors=0, status="completed")  # bản cũ của cùng PDF a
+    rows = {"a_old": old_a}
+    for name, status in (("a", WAIT), ("b", "pending_review"), ("c", "completed")):
+        rows[name] = _submit(db, w, name, total=10, errors=0, status=status)
+    for submission in rows.values():
+        submission.folder_path = folder
+        submission.folder_path_key = folder_path_key(folder)
+        db.add(SubmissionReviewAssignment(submission_id=submission.id, reviewer_user_id=w["kiem"].id))
+    db.commit()
+
+    def listed():
+        data = api_get_review_folder_submissions(folder, current_user=_actor(w["kiem"]), db=db)
+        return {item["id"]: item["status"] for item in data["data"]}, data["pagination"]["total"]
+
+    items, total = listed()
+    assert items == {rows["b"].id: "pending_review", rows["a"].id: WAIT, rows["c"].id: "completed"}, (
+        "bản chờ duyệt, cùng bản mới nhất đã kiểm của bộ chưa chốt; bản cũ hơn của cùng PDF không hiện")
+    assert total == 3
+    rows["b"].status = WAIT
+    db.commit()
+    _finalize(db, w, D07, w["kiem"])
+    items, total = listed()
+    assert items == {rows["c"].id: "completed"} and total == 1, "bộ 0007 đã chốt: file đã kiểm ẩn, bộ 0008 còn"
