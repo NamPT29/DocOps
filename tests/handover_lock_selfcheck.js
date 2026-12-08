@@ -127,7 +127,7 @@ const menuButton = (row, label) => walk(detailOf(row)).find(node => node.tagName
     }
 
     assert(fs.readFileSync('frontend/admin.html', 'utf8').includes('js/project_reports.js?v=1.10'));
-    assert(fs.readFileSync('frontend/admin.html', 'utf8').includes('js/project_management.js?v=2.33'));
+    assert(fs.readFileSync('frontend/admin.html', 'utf8').includes('js/project_management.js?v=2.34'));
     console.log('Handover lock self-check: OK');
 })().catch(error => {
     console.error(error);

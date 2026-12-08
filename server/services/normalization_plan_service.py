@@ -23,8 +23,6 @@ from server.services.arrangement_catalog_parser import (
 )
 from server.services.project_policy_service import get_effective_policy
 
-# QC-13: mã thời hạn bảo quản -> viết tắt trong cây thư mục bàn giao (QC-04).
-MAINTENANCE_ABBREVIATIONS = {"01": "VV", "02": "LD"}
 STATUS_LABELS = {
     None: "Chưa nhập",
     "draft": "Lưu nháp",
@@ -35,8 +33,7 @@ STATUS_LABELS = {
 PROBLEM_NO_ORGAN = "Chưa có Mã cơ quan (Thao tác → Cài đặt dự án)"
 PROBLEM_NOT_IN_DOSSIER = "File không nằm trong thư mục hồ sơ (<Hộp>/<Hồ sơ>/file.pdf)"
 PROBLEM_BAD_FOLDER = "Tên thư mục hồ sơ không đọc được số hồ sơ"
-PROBLEM_NOT_IN_CATALOG = "Thư mục hồ sơ không có trong mục lục"
-PROBLEM_MAINTENANCE = "Thời hạn bảo quản không có trong danh mục QC-13"
+PROBLEM_NO_YEAR = "Không đọc được năm: thư mục phải là <Năm>/<Hộp>/<Hồ sơ>"
 PROBLEM_NOT_APPROVED = "Văn bản chưa hoàn thành nhập liệu"
 PLAN_COLUMNS = (
     ("Năm", 8), ("Hộp", 10), ("Thư mục hồ sơ", 14), ("File hiện tại", 40), ("Loại", 9), ("STT", 6),
@@ -97,7 +94,7 @@ def _location(asset, case_level: int) -> tuple[str | None, str]:
 
 
 def build_plan(db, *, project_id: int, with_sources: bool = False) -> dict:
-    """Kế hoạch của cả dự án. with_sources=True thêm "asset" và "dossier" vào mỗi dòng (cho G2)."""
+    """Kế hoạch của cả dự án. with_sources=True thêm "asset" và "dossier_number" vào mỗi dòng (cho G2)."""
     repository = NormalizationRepository(db)
     project = repository.get(project_id)
     if project is None:
@@ -108,13 +105,6 @@ def build_plan(db, *, project_id: int, with_sources: bool = False) -> dict:
     root = handover_root(project)
 
     cases = {case_row.id: case_row for case_row in repository.cases(project_id)}
-    by_case: dict[int, dict] = {}
-    by_box: dict[tuple, dict] = {}
-    for dossier in repository.active_dossiers(project_id):
-        key = (dossier.dossier_number, (dossier.dossier_suffix or "").lower())
-        if dossier.case_id is not None:
-            by_case.setdefault(dossier.case_id, {})[key] = dossier
-        by_box.setdefault((dossier.box_year, dossier.box_number), {})[key] = dossier
 
     assets = repository.active_assets(project_id)
     statuses = repository.latest_submission_status_by_document(
@@ -137,32 +127,24 @@ def build_plan(db, *, project_id: int, with_sources: bool = False) -> dict:
         case_row = cases.get(case_id)
         year, box = _case_box(case_row) if case_row else (None, None)
         common = []
-        dossier = None
+        number_key = None
         if not organ_code:
             common.append(PROBLEM_NO_ORGAN)
         if folder is None:
             common.append(PROBLEM_NOT_IN_DOSSIER)
         else:
             try:
-                key = parse_dossier_number(folder)
+                number_key = parse_dossier_number(folder)
             except CatalogValueError:
                 common.append(PROBLEM_BAD_FOLDER)
-            else:
-                dossier = by_case.get(case_id, {}).get(key) or by_box.get((year, box), {}).get(key)
-                if dossier is None:
-                    common.append(PROBLEM_NOT_IN_CATALOG)
-        abbreviation = MAINTENANCE_ABBREVIATIONS.get(dossier.maintenance_code) if dossier else None
-        if dossier is not None and abbreviation is None:
-            common.append(PROBLEM_MAINTENANCE)
+            if year is None:
+                common.append(PROBLEM_NO_YEAR)
         code = ""
         base = ""
-        if dossier is not None and organ_code:
-            notation = ascii_name(dossier.file_notation) or default_notation
-            code = dossier_code(organ_code, code_year(dossier), dossier.dossier_number,
-                                (dossier.dossier_suffix or "").lower(), notation)
-            if abbreviation:
-                base = "/".join([root, organ_code, str(code_year(dossier)), abbreviation,
-                                 ascii_name(dossier.fonds_code), code])
+        # MG1: mã hồ sơ từ thư mục <Năm>/<Hộp>/<Hồ sơ>, không cần mục lục; đường dẫn bỏ THBQ và mã phông.
+        if number_key is not None and year is not None and organ_code:
+            code = dossier_code(organ_code, year, number_key[0], number_key[1].lower(), default_notation)
+            base = "/".join([root, organ_code, str(year), code])
         number = 0
         for filename, asset in sorted(files, key=lambda item: natural_key(item[0])):
             problems = list(common)
@@ -178,7 +160,7 @@ def build_plan(db, *, project_id: int, with_sources: bool = False) -> dict:
                 if status != "completed":
                     problems.append(PROBLEM_NOT_APPROVED)
             row = {
-                "year": year if year is not None else (dossier.box_year if dossier else None),
+                "year": year,
                 "box": box,
                 "folder": folder or "",
                 "relative_path": asset.relative_path,
@@ -192,7 +174,7 @@ def build_plan(db, *, project_id: int, with_sources: bool = False) -> dict:
             }
             if with_sources:
                 row["asset"] = asset
-                row["dossier"] = dossier
+                row["dossier_number"] = f"{number_key[0]}{number_key[1]}" if number_key else ""
             rows.append(row)
 
     problem_counts: dict[str, int] = {}

@@ -24,7 +24,8 @@ assert.match(adminPage, /'import-arrangement-catalog': \(\) => importArrangement
 // MB1: nút tạo mục lục từ bìa trong hộp thoại Mục lục hồ sơ.
 assert.match(html, /id="arrangementCoverCatalogButton" data-admin-action="download-cover-catalog"><i class="fas fa-file-excel"><\/i> Tạo mục lục từ bìa \(Excel\)/);
 assert.match(adminPage, /'download-cover-catalog': \(\) => downloadCoverCatalog\(\)/);
-assert.match(management, /label: 'Mục lục hồ sơ',[\s\S]*?openArrangementCatalog\(project\.id\)/);
+// MG1: đóng gói không cần mục lục, việc "Mục lục hồ sơ" đã bỏ khỏi dự án (hộp thoại còn, không ai mở).
+assert.doesNotMatch(management, /label: 'Mục lục hồ sơ'|openArrangementCatalog/);
 
 // --- a tiny DOM -----------------------------------------------------------------
 function element(tag) {

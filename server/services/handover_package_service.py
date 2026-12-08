@@ -25,6 +25,7 @@ from openpyxl.styles import Font
 
 from server.repositories.normalization_repository import NormalizationRepository
 from server.services.docx_writer import build_docx, paragraph, table
+from server.services.arrangement_catalog_parser import MAINTENANCE_CODES
 from server.services.normalization_plan_service import build_plan
 
 logger = logging.getLogger("server.handover")
@@ -145,6 +146,43 @@ def _normalize_label(text: str) -> str:
     return " ".join(re.sub(r"[^a-z0-9]+", " ", value).split())
 
 
+# Thông tin hồ sơ ở bìa -> nhãn ô biểu mẫu (so sau khi bỏ dấu, chữ thường).
+FIELD_ALIASES = {
+    "title": ("tieu de ho so", "tieu de"),
+    "start_date": ("thoi gian bat dau", "tu ngay"),
+    "end_date": ("thoi gian ket thuc", "den ngay"),
+    "maintenance_code": ("thoi han bao quan",),
+    "sheet_count": ("so to",),
+}
+_LIMITED_TERM = re.compile(r"\d+\s*nam\b")
+
+
+def cover_field_columns(schema) -> dict[str, str]:
+    """Trường mục lục -> tên ô (col_N) trong dữ liệu nhập, dò theo nhãn cột biểu mẫu."""
+    alias_to_field = {alias: field for field, aliases in FIELD_ALIASES.items() for alias in aliases}
+    columns: dict[str, str] = {}
+    for category in schema or []:
+        for item in category.get("fields", []) if isinstance(category, dict) else []:
+            field = alias_to_field.get(_normalize_label(item.get("label")))
+            if field and field not in columns and item.get("name"):
+                columns[field] = item["name"]
+    return columns
+
+
+def maintenance_code(value) -> str | None:
+    """THBQ trên bìa -> mã QC-13. Trống -> "", không hiểu -> None."""
+    text = _normalize_label(value)
+    if not text:
+        return ""
+    if text in MAINTENANCE_CODES:
+        return text
+    if text in {"1", "vv"} or "vinh vien" in text:
+        return "01"
+    if text in {"2", "ld"} or "lau dai" in text or "co thoi han" in text or _LIMITED_TERM.search(text):
+        return "02"
+    return None
+
+
 def vb_field_columns(schema) -> dict[str, str]:
     """Trường metadata văn bản -> tên ô (col_N) trong dữ liệu nhập, dò theo nhãn cột biểu mẫu."""
     alias_to_field = {alias: field for field, aliases in VB_LABEL_ALIASES.items() for alias in aliases}
@@ -216,7 +254,7 @@ def collect_package(db, project_id: int) -> dict:
     groups: dict[tuple, list] = {}
     unassigned = []
     for row in plan["rows"]:
-        if row["dossier_code"] and row["dossier"] is not None:
+        if row["dossier_code"]:
             # Một hộp là (năm, hộp): hộp 001 của hai năm là hai hộp khác nhau.
             groups.setdefault((row["year"], row["box"], row["folder"]), []).append(row)
         else:
@@ -251,6 +289,8 @@ def collect_package(db, project_id: int) -> dict:
             entries[document_id] = json.loads(data_json or "{}")
         except (TypeError, ValueError):
             entries[document_id] = {}
+    cover_columns = cover_field_columns(schema)
+    dossiers = [_dossier_from_cover(rows, entries, cover_columns) for rows in ready]
     return {
         "project": plan["project"],
         "organ_code": plan["organ_code"],
@@ -272,25 +312,41 @@ def collect_package(db, project_id: int) -> dict:
                     "year": row["year"],
                     "box": row["box"],
                     "folder": row["folder"],
-                    "dossier": {
-                        "title": row["dossier"].title,
-                        "maintenance": row["dossier"].maintenance_code,
-                        "start_date": row["dossier"].start_date,
-                        "end_date": row["dossier"].end_date,
-                        "sheet_count": row["dossier"].sheet_count,
-                        "catalog_number": row["dossier"].catalog_number,
-                        "dossier_number": f"{row['dossier'].dossier_number}{row['dossier'].dossier_suffix or ''}",
-                        "fonds_name": row["dossier"].fonds_name,
-                        "fonds_code": row["dossier"].fonds_code,
-                        "term": row["dossier"].term or "",
-                        "note": row["dossier"].note or "",
-                    },
+                    "dossier": dossier,
                 }
                 for row in rows
             ]
-            for rows in ready
+            for rows, dossier in zip(ready, dossiers)
         ],
         "skipped": skipped,
+    }
+
+
+def _dossier_from_cover(rows: list, entries: dict, columns: dict) -> dict:
+    """MG1: thông tin hồ sơ lấy ở bìa đã nhập (file bìa; chưa có thì file đầu tiên đã nhập), không cần mục lục.
+
+    Mục lục số, phông, giai đoạn không còn trong quy trình nên để trống; THBQ chỉ có khi biểu mẫu có ô này.
+    """
+    ordered = sorted(rows, key=lambda row: row["kind"] != "Bìa")
+    data = next((entries[row["asset"].assigned_document_id] for row in ordered
+                 if row["asset"].assigned_document_id in entries), {})
+
+    def value(field):
+        return clean_text(data.get(columns[field], "")) if field in columns else ""
+
+    sheets = value("sheet_count")
+    return {
+        "title": value("title"),
+        "maintenance": maintenance_code(value("maintenance_code")) or "",
+        "start_date": value("start_date"),
+        "end_date": value("end_date"),
+        "sheet_count": int(sheets) if sheets.isdigit() else "",
+        "catalog_number": "",
+        "dossier_number": rows[0]["dossier_number"],
+        "fonds_name": "",
+        "fonds_code": "",
+        "term": "",
+        "note": "",
     }
 
 

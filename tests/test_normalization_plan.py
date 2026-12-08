@@ -1,4 +1,7 @@
-"""Kế hoạch chuẩn hóa (lát G1): mã hồ sơ, mã văn bản, đường dẫn bàn giao QC-03/QC-04. Chỉ đọc."""
+"""Kế hoạch chuẩn hóa (lát G1): mã hồ sơ, mã văn bản, đường dẫn bàn giao QC-03/QC-04. Chỉ đọc.
+
+MG1 (08/12/2026): không cần mục lục; mã hồ sơ từ thư mục <Năm>/<Hộp>/<Hồ sơ>, đường dẫn bỏ THBQ và mã phông.
+"""
 import json
 from io import BytesIO
 
@@ -8,7 +11,6 @@ from fastapi import HTTPException
 
 from server.models import (
     ArrangementDossier,
-    ArrangementImport,
     AssignedDocument,
     Project,
     ProjectCase,
@@ -23,10 +25,9 @@ from server.routers import projects
 from server.services import normalization_plan_service as plan_service
 from server.services.normalization_plan_service import (
     PROBLEM_BAD_FOLDER,
-    PROBLEM_MAINTENANCE,
     PROBLEM_NO_ORGAN,
+    PROBLEM_NO_YEAR,
     PROBLEM_NOT_APPROVED,
-    PROBLEM_NOT_IN_CATALOG,
     PROBLEM_NOT_IN_DOSSIER,
     ascii_name,
     build_plan,
@@ -58,32 +59,23 @@ def world(db):
     db.flush()
     project = Project(
         name="Bộ Y tế 2026", root_folder_name="Goc", template_id=template.id,
-        template_name_snapshot="T", template_filename_snapshot="t.xlsx", case_level=1,
+        template_name_snapshot="T", template_filename_snapshot="t.xlsx", case_level=2,
         report_mode="pdf", created_by_user_id=admin.id, status="new",
     )
     db.add(project)
     db.flush()
-    case_row = ProjectCase(project_id=project.id, case_key="0001", display_name="0001")
-    db.add(case_row)
+    case_row = ProjectCase(project_id=project.id, case_key="2006/0001", display_name="0001")
+    no_year = ProjectCase(project_id=project.id, case_key="Phong/0002", display_name="0002")
+    db.add_all([case_row, no_year])
     db.flush()
-    report = ProjectReportUnit(project_id=project.id, case_id=case_row.id, report_key="0001", display_name="0001")
+    report = ProjectReportUnit(project_id=project.id, case_id=case_row.id, report_key="2006/0001", display_name="0001")
     policy = ProjectPolicy(project_id=project.id, organ_code="H05.02.02")
-    db.add_all([
-        report, policy,
-        dossier(project, case_row, 12),
-        dossier(project, case_row, 13, suffix="a", maintenance="02", notation="HC"),
-        dossier(project, case_row, 14, maintenance="09"),
-    ])
-    db.flush()
-    later_import = ArrangementImport(project_id=project.id, file_name="muc_luc_2.xlsx", file_sha256="1" * 64)
-    db.add(later_import)
-    db.flush()
-    dropped = dossier(project, case_row, 15)
-    dropped.missing_from_import_id = later_import.id
-    db.add(dropped)
+    db.add_all([report, policy])
+    # Mục lục không còn trong quy trình: có dòng mục lục (THBQ lạ, ký hiệu riêng) cũng không đổi kết quả.
+    db.add(dossier(project, case_row, 14, maintenance="09", notation="HC"))
     db.flush()
 
-    def asset(path, *statuses, asset_status="active"):
+    def asset(path, *statuses, asset_status="active", case=case_row):
         document = None
         if statuses:
             document = AssignedDocument(original_filename=path, uuid_filename=f"u-{path}")
@@ -93,24 +85,23 @@ def world(db):
                 db.add(Submission(template_id=template.id, assigned_document_id=document.id, data_json="{}", status=status))
                 db.flush()
         db.add(ProjectDocumentAsset(
-            project_id=project.id, case_id=case_row.id, report_unit_id=report.id,
+            project_id=project.id, case_id=case.id, report_unit_id=report.id,
             assigned_document_id=document.id if document else None, relative_path=path,
             normalized_relative_path=path.casefold(), original_filename=path.rsplit("/", 1)[-1],
             storage_filename=f"s-{path.replace('/', '-')}-{asset_status}", content_sha256="0" * 64,
             byte_size=1, status=asset_status,
         ))
 
-    asset("0001/012/BIA.pdf")
-    asset("0001/012/10.pdf", "pending_review")
-    asset("0001/012/2.pdf", "draft", "completed")
-    asset("0001/012/3.pdf", "completed", asset_status="replaced")
-    asset("0001/015/1.pdf", "completed")
-    asset("0001/013a/1.pdf", "completed")
-    asset("0001/014/1.pdf", "completed")
-    asset("0001/099/1.pdf", "completed")
-    asset("0001/abc/1.pdf", "completed")
-    asset("0001/loose.pdf", "completed")
-    asset("0001/012/con/5.pdf", "completed")
+    asset("2006/0001/012/BIA.pdf")
+    asset("2006/0001/012/10.pdf", "pending_review")
+    asset("2006/0001/012/2.pdf", "draft", "completed")
+    asset("2006/0001/012/3.pdf", "completed", asset_status="replaced")
+    asset("2006/0001/013a/1.pdf", "completed")
+    asset("2006/0001/014/1.pdf", "completed")
+    asset("2006/0001/abc/1.pdf", "completed")
+    asset("2006/0001/loose.pdf", "completed")
+    asset("2006/0001/012/con/5.pdf", "completed")
+    asset("Phong/0002/020/1.pdf", "completed", case=no_year)
     db.commit()
     return project, policy
 
@@ -119,59 +110,56 @@ def rows_by_path(plan):
     return {row["relative_path"]: row for row in plan["rows"]}
 
 
-def test_codes_and_paths_follow_qc03_qc04(db, world):
+def test_codes_and_paths_follow_qc03_qc04_without_catalog(db, world):
     project, _policy = world
     rows = rows_by_path(build_plan(db, project_id=project.id))
 
-    base = f"{ROOT}/H05.02.02/2006/VV/Phong_BYT/H05.02.02.2006.12"
-    assert rows["0001/012/2.pdf"] == {
-        "year": None, "box": 1, "folder": "012", "relative_path": "0001/012/2.pdf", "kind": "Văn bản", "number": 1,
-        "dossier_code": "H05.02.02.2006.12", "document_code": "H05.02.02.2006.12.0000001",
+    base = f"{ROOT}/H05.02.02/2006/H05.02.02.2006.12"
+    assert rows["2006/0001/012/2.pdf"] == {
+        "year": 2006, "box": 1, "folder": "012", "relative_path": "2006/0001/012/2.pdf", "kind": "Văn bản",
+        "number": 1, "dossier_code": "H05.02.02.2006.12", "document_code": "H05.02.02.2006.12.0000001",
         "target_path": f"{base}/H05.02.02.2006.12.0000001.pdf", "entry_status": "Hoàn thành", "problems": [],
     }
-    assert rows["0001/012/10.pdf"]["number"] == 2, "STT theo thứ tự tự nhiên: 2.pdf trước 10.pdf"
-    assert rows["0001/012/10.pdf"]["target_path"] == f"{base}/H05.02.02.2006.12.0000002.pdf"
-    cover = rows["0001/012/BIA.pdf"]
+    assert rows["2006/0001/012/10.pdf"]["number"] == 2, "STT theo thứ tự tự nhiên: 2.pdf trước 10.pdf"
+    assert rows["2006/0001/012/10.pdf"]["target_path"] == f"{base}/H05.02.02.2006.12.0000002.pdf"
+    cover = rows["2006/0001/012/BIA.pdf"]
     assert (cover["kind"], cover["number"], cover["document_code"]) == ("Bìa", None, "")
     assert cover["target_path"] == f"{base}/H05.02.02.2006.12_BIA.pdf"
     assert cover["problems"] == [], "file bìa không cần nhập liệu"
-    assert "0001/012/3.pdf" not in rows, "file đã bị thay thế không vào kế hoạch"
+    assert "2006/0001/012/3.pdf" not in rows, "file đã bị thay thế không vào kế hoạch"
 
 
-def test_suffix_notation_and_long_term_maintenance(db, world):
+def test_catalog_rows_no_longer_change_codes_or_block(db, world):
     project, _policy = world
-    row = rows_by_path(build_plan(db, project_id=project.id))["0001/013a/1.pdf"]
+    rows = rows_by_path(build_plan(db, project_id=project.id))
+    assert rows["2006/0001/014/1.pdf"]["problems"] == [], "THBQ lạ trong mục lục không còn chặn"
+    assert rows["2006/0001/014/1.pdf"]["dossier_code"] == "H05.02.02.2006.14", "ký hiệu của mục lục không dùng"
+    assert rows["2006/0001/013a/1.pdf"]["dossier_code"] == "H05.02.02.2006.13a"
+    assert rows["2006/0001/013a/1.pdf"]["target_path"] == (
+        f"{ROOT}/H05.02.02/2006/H05.02.02.2006.13a/H05.02.02.2006.13a.0000001.pdf"
+    )
 
-    assert row["dossier_code"] == "H05.02.02.2006.13a.HC"
-    assert row["target_path"] == f"{ROOT}/H05.02.02/2006/LD/Phong_BYT/H05.02.02.2006.13a.HC/H05.02.02.2006.13a.HC.0000001.pdf"
 
-
-def test_project_file_notation_is_the_default(db, world):
+def test_project_file_notation_is_used(db, world):
     project, policy = world
     policy.file_notation = "TC"
     db.commit()
     rows = rows_by_path(build_plan(db, project_id=project.id))
-
-    assert rows["0001/012/2.pdf"]["dossier_code"] == "H05.02.02.2006.12.TC"
-    assert rows["0001/013a/1.pdf"]["dossier_code"] == "H05.02.02.2006.13a.HC", "ký hiệu của mục lục thắng"
+    assert rows["2006/0001/012/2.pdf"]["dossier_code"] == "H05.02.02.2006.12.TC"
+    assert rows["2006/0001/013a/1.pdf"]["dossier_code"] == "H05.02.02.2006.13a.TC"
 
 
 def test_every_problem_is_reported_per_file(db, world):
     project, _policy = world
     rows = rows_by_path(build_plan(db, project_id=project.id))
 
-    assert rows["0001/012/10.pdf"]["problems"] == [PROBLEM_NOT_APPROVED]
-    assert rows["0001/012/10.pdf"]["entry_status"] == "Chờ duyệt"
-    assert rows["0001/014/1.pdf"]["problems"] == [PROBLEM_MAINTENANCE]
-    assert rows["0001/014/1.pdf"]["dossier_code"] == "H05.02.02.2006.14"
-    assert rows["0001/014/1.pdf"]["target_path"] == "", "không có viết tắt THBQ thì không dựng được đường dẫn"
-    assert rows["0001/099/1.pdf"]["problems"] == [PROBLEM_NOT_IN_CATALOG]
-    assert rows["0001/015/1.pdf"]["problems"] == [PROBLEM_NOT_IN_CATALOG], "dòng mục lục đã bị loại ở lần nhập sau"
-    assert rows["0001/012/10.pdf"]["entry_status"] == "Chờ duyệt"
-    assert rows["0001/abc/1.pdf"]["problems"] == [PROBLEM_BAD_FOLDER]
-    assert rows["0001/loose.pdf"]["problems"] == [PROBLEM_NOT_IN_DOSSIER]
-    assert rows["0001/012/con/5.pdf"]["problems"] == [PROBLEM_NOT_IN_DOSSIER], "thư mục con trong hồ sơ là sai cấu trúc"
-    for path in ("0001/099/1.pdf", "0001/015/1.pdf", "0001/abc/1.pdf", "0001/loose.pdf", "0001/012/con/5.pdf"):
+    assert rows["2006/0001/012/10.pdf"]["problems"] == [PROBLEM_NOT_APPROVED]
+    assert rows["2006/0001/012/10.pdf"]["entry_status"] == "Chờ duyệt"
+    assert rows["2006/0001/abc/1.pdf"]["problems"] == [PROBLEM_BAD_FOLDER]
+    assert rows["2006/0001/loose.pdf"]["problems"] == [PROBLEM_NOT_IN_DOSSIER]
+    assert rows["2006/0001/012/con/5.pdf"]["problems"] == [PROBLEM_NOT_IN_DOSSIER], "thư mục con trong hồ sơ là sai cấu trúc"
+    assert rows["Phong/0002/020/1.pdf"]["problems"] == [PROBLEM_NO_YEAR]
+    for path in ("2006/0001/abc/1.pdf", "2006/0001/loose.pdf", "2006/0001/012/con/5.pdf", "Phong/0002/020/1.pdf"):
         assert rows[path]["dossier_code"] == rows[path]["target_path"] == ""
 
 
@@ -191,11 +179,8 @@ def test_summary_counts(db, world):
     summary = build_plan(db, project_id=project.id)["summary"]
 
     assert summary == {
-        "files": 10, "documents": 9, "covers": 1, "dossiers": 3, "ready": 3, "with_problems": 7,
-        "problems": {
-            PROBLEM_NOT_APPROVED: 1, PROBLEM_MAINTENANCE: 1, PROBLEM_NOT_IN_CATALOG: 2,
-            PROBLEM_BAD_FOLDER: 1, PROBLEM_NOT_IN_DOSSIER: 2,
-        },
+        "files": 9, "documents": 8, "covers": 1, "dossiers": 3, "ready": 4, "with_problems": 5,
+        "problems": {PROBLEM_NOT_APPROVED: 1, PROBLEM_BAD_FOLDER: 1, PROBLEM_NOT_IN_DOSSIER: 2, PROBLEM_NO_YEAR: 1},
     }
 
 
@@ -207,15 +192,14 @@ def test_workbook_has_summary_and_plan_sheets(db, world):
     summary = {row[0]: row[1] for row in workbook["Tổng hợp"].iter_rows(values_only=True)}
     assert summary["Mã cơ quan"] == "H05.02.02"
     assert summary["Thư mục gốc bàn giao"] == ROOT
-    assert summary["Số file còn vấn đề"] == 7
-    sheet = workbook["Kế hoạch đổi tên"]
-    rows = list(sheet.iter_rows(values_only=True))
+    assert summary["Số file còn vấn đề"] == 5
+    rows = list(workbook["Kế hoạch đổi tên"].iter_rows(values_only=True))
     assert rows[0][:4] == ("Năm", "Hộp", "Thư mục hồ sơ", "File hiện tại")
-    assert len(rows) == 11
+    assert len(rows) == 10
     by_path = {row[3]: row for row in rows[1:]}
-    assert by_path["0001/012/10.pdf"][7:] == (
+    assert by_path["2006/0001/012/10.pdf"][7:] == (
         "H05.02.02.2006.12.0000002",
-        f"{ROOT}/H05.02.02/2006/VV/Phong_BYT/H05.02.02.2006.12/H05.02.02.2006.12.0000002.pdf",
+        f"{ROOT}/H05.02.02/2006/H05.02.02.2006.12/H05.02.02.2006.12.0000002.pdf",
         "Chờ duyệt", PROBLEM_NOT_APPROVED,
     )
 
@@ -224,7 +208,7 @@ def test_endpoint_returns_json_summary_and_xlsx(db, world):
     project, _policy = world
 
     data = projects.api_get_normalization_plan(project.id, format="json", current_user=ADMIN, db=db)["data"]
-    assert data["summary"]["files"] == 10 and data["root"] == ROOT and "rows" not in data
+    assert data["summary"]["files"] == 9 and data["root"] == ROOT and "rows" not in data
 
     response = projects.api_get_normalization_plan(project.id, format="xlsx", current_user=ADMIN, db=db)
     assert response.media_type.endswith("spreadsheetml.sheet")
@@ -256,23 +240,21 @@ def test_helpers():
     assert is_cover_file("BIA.pdf") and is_cover_file("Bìa hồ sơ.pdf") and not is_cover_file("0000001.pdf")
     assert dossier_code("X", 2008, 5, "", None) == "X.2008.05"
     assert dossier_code("X", 2008, 100, "b", "HC") == "X.2008.100b.HC"
-    assert plan_service.MAINTENANCE_ABBREVIATIONS == {"01": "VV", "02": "LD"}
+    assert not hasattr(plan_service, "MAINTENANCE_ABBREVIATIONS"), "MG1: đường dẫn không còn VV/LD"
 
 
-# --- QC-03/QC-04 v0.3: hộp đánh số lại mỗi năm, {Năm} là năm của hộp ---------------------
-
-
-def test_box_001_of_two_years_are_two_boxes_and_the_code_takes_the_box_year(db):
+def test_box_001_of_two_years_are_two_boxes_and_the_code_takes_the_folder_year(db):
     from server.services.handover_package_service import collect_package
 
     admin = User(username="admin2", password="x", role="admin")
     template = Template(name="T2", filename="t2.xlsx")
     db.add_all([admin, template])
     db.flush()
+    schema = [{"category": "Bìa", "fields": [{"col_index": 0, "label": "Tiêu đề hồ sơ", "name": "col_0"}]}]
     project = Project(
         name="Bộ Y tế 2026", root_folder_name="Goc", template_id=template.id,
         template_name_snapshot="T", template_filename_snapshot="t.xlsx", case_level=2,
-        report_mode="pdf", created_by_user_id=admin.id, status="new",
+        report_mode="pdf", created_by_user_id=admin.id, status="new", form_schema_json_snapshot=json.dumps(schema),
     )
     db.add(project)
     db.flush()
@@ -284,16 +266,11 @@ def test_box_001_of_two_years_are_two_boxes_and_the_code_takes_the_box_year(db):
         report = ProjectReportUnit(project_id=project.id, case_id=case_row.id,
                                    report_key=f"{year}/001", display_name="001")
         db.add(report)
-        # Hồ sơ của hộp năm 1998 bắt đầu từ năm 1996: mã vẫn lấy năm của hộp.
-        row = dossier(project, case_row, 1, year=1996)
-        row.box_year = year
-        row.title = f"Hồ sơ {year}"
-        db.add(row)
-        db.flush()
         document = AssignedDocument(original_filename=f"{year}.pdf", uuid_filename=f"u-{year}")
         db.add(document)
         db.flush()
-        db.add(Submission(template_id=template.id, assigned_document_id=document.id, data_json="{}", status="completed"))
+        db.add(Submission(template_id=template.id, assigned_document_id=document.id,
+                          data_json=json.dumps({"col_0": f"Hồ sơ {year}"}), status="completed"))
         db.add(ProjectDocumentAsset(
             project_id=project.id, case_id=case_row.id, report_unit_id=report.id,
             assigned_document_id=document.id, relative_path=f"{year}/001/01/1.pdf",
@@ -309,7 +286,7 @@ def test_box_001_of_two_years_are_two_boxes_and_the_code_takes_the_box_year(db):
         row = rows[f"{year}/001/01/1.pdf"]
         assert (row["year"], row["box"], row["problems"]) == (year, 1, [])
         assert row["dossier_code"] == f"H05.{year}.01"
-        assert row["target_path"] == f"{root}/H05/{year}/VV/Phong_BYT/H05.{year}.01/H05.{year}.01.0000001.pdf"
+        assert row["target_path"] == f"{root}/H05/{year}/H05.{year}.01/H05.{year}.01.0000001.pdf"
     assert plan["summary"]["dossiers"] == 2
     assert [row["year"] for row in plan["rows"]] == [1997, 1998], "xếp theo năm rồi hộp"
 
@@ -320,11 +297,4 @@ def test_box_001_of_two_years_are_two_boxes_and_the_code_takes_the_box_year(db):
     assert package["skipped"] == []
     assert sorted((items[0]["year"], items[0]["box"], items[0]["dossier"]["title"]) for items in package["ready"]) == [
         (1997, 1, "Hồ sơ 1997"), (1998, 1, "Hồ sơ 1998"),
-    ], "hộp 001 của hai năm là hai hồ sơ, không gộp làm một"
-
-
-def test_rows_imported_before_the_year_column_keep_the_start_year(db, world):
-    project, _policy = world
-    assert {row.box_year for row in db.query(ArrangementDossier)} == {None}
-    rows = rows_by_path(build_plan(db, project_id=project.id))
-    assert rows["0001/012/2.pdf"]["dossier_code"] == "H05.02.02.2006.12"
+    ], "hộp 001 của hai năm là hai hồ sơ; tiêu đề lấy ở bìa đã nhập"

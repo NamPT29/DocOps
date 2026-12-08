@@ -9,7 +9,6 @@ Chỉ đọc: file tạo ra để người quản lý soát lại rồi nhập �
 
 import io
 import json
-import re
 
 from fastapi import HTTPException
 from openpyxl import Workbook
@@ -23,47 +22,12 @@ from server.services.arrangement_catalog_parser import (
     CatalogValueError,
     parse_dossier_number,
 )
-from server.services.handover_package_service import _normalize_label, clean_text
+from server.services.handover_package_service import clean_text, cover_field_columns, maintenance_code
 from server.services.normalization_plan_service import _case_box, _location, is_cover_file, natural_key
 from server.services.project_policy_service import get_effective_policy
 
-# Trường mục lục -> nhãn ô biểu mẫu (so sau khi bỏ dấu, chữ thường).
-FIELD_ALIASES = {
-    "title": ("tieu de ho so", "tieu de"),
-    "start_date": ("thoi gian bat dau", "tu ngay"),
-    "end_date": ("thoi gian ket thuc", "den ngay"),
-    "maintenance_code": ("thoi han bao quan",),
-    "sheet_count": ("so to",),
-}
 NO_ENTRY = "Chưa nhập bìa"
 NO_MAINTENANCE_FIELD = "Biểu mẫu chưa có ô Thời hạn bảo quản"
-_LIMITED_TERM = re.compile(r"\d+\s*nam\b")
-
-
-def cover_field_columns(schema) -> dict[str, str]:
-    """Trường mục lục -> tên ô (col_N) trong dữ liệu nhập, dò theo nhãn cột biểu mẫu."""
-    alias_to_field = {alias: field for field, aliases in FIELD_ALIASES.items() for alias in aliases}
-    columns: dict[str, str] = {}
-    for category in schema or []:
-        for item in category.get("fields", []) if isinstance(category, dict) else []:
-            field = alias_to_field.get(_normalize_label(item.get("label")))
-            if field and field not in columns and item.get("name"):
-                columns[field] = item["name"]
-    return columns
-
-
-def maintenance_code(value) -> str | None:
-    """THBQ trên bìa -> mã QC-13. Trống -> "", không hiểu -> None."""
-    text = _normalize_label(value)
-    if not text:
-        return ""
-    if text in MAINTENANCE_CODES:
-        return text
-    if text in {"1", "vv"} or "vinh vien" in text:
-        return "01"
-    if text in {"2", "ld"} or "lau dai" in text or "co thoi han" in text or _LIMITED_TERM.search(text):
-        return "02"
-    return None
 
 
 def _sheet_count(value) -> str:

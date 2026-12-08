@@ -265,8 +265,7 @@ function projectDetailGroups(project) {
                 handler: () => openProjectAssets(project.id)},
             {label: 'Cài đặt dự án', hint: 'Mã cơ quan, người tham gia', icon: 'fa-sliders',
                 handler: () => openProjectPolicy(project.id)},
-            {label: 'Mục lục hồ sơ', hint: 'Nhập file mục lục Excel', icon: 'fa-list-ol',
-                handler: () => openArrangementCatalog(project.id)},
+            // MG1: đóng gói không cần mục lục nên bỏ mục "Mục lục hồ sơ" khỏi việc của dự án.
             {label: 'Cập nhật biểu mẫu', hint: 'Nhận cột mới thêm ở cuối biểu mẫu', icon: 'fa-table-columns',
                 handler: () => refreshProjectTemplate(project)},
         ]},

@@ -14,7 +14,6 @@ from sqlalchemy.orm import sessionmaker
 
 from server.database import Base
 from server.models import (
-    ArrangementDossier,
     AssignedDocument,
     Project,
     ProjectCase,
@@ -69,15 +68,6 @@ def env(tmp_path, monkeypatch):
         engine.dispose()
 
 
-def dossier(project, case_row, number, *, suffix="", notation=None):
-    return ArrangementDossier(
-        project_id=project.id, case_id=case_row.id, box_number=1, dossier_number=number, dossier_suffix=suffix,
-        fonds_code="Phông BYT", fonds_name="Bộ Y tế", catalog_number="01", file_notation=notation,
-        title=f"  Tập  quyết định {number}  ", start_date="01/01/2006", end_date="31/12/2006", start_year=2006,
-        maintenance_code="01", sheet_count=20 + number, term="2006-2010", note="Ghi chú mục lục", source_row=number,
-    )
-
-
 @pytest.fixture()
 def world(env):
     db, storage = env["db"], env["storage"]
@@ -88,17 +78,16 @@ def world(env):
     project = Project(
         name="Bộ Y tế 2026", root_folder_name="Goc", template_id=template.id, template_name_snapshot="T",
         template_filename_snapshot="t.xlsx", form_schema_json_snapshot=json.dumps(SCHEMA, ensure_ascii=False),
-        case_level=1, report_mode="pdf", created_by_user_id=admin.id, status="new",
+        case_level=2, report_mode="pdf", created_by_user_id=admin.id, status="new",
     )
     db.add(project)
     db.flush()
-    case_row = ProjectCase(project_id=project.id, case_key="0001", display_name="0001")
+    case_row = ProjectCase(project_id=project.id, case_key="2006/0001", display_name="0001")
     db.add(case_row)
     db.flush()
-    report = ProjectReportUnit(project_id=project.id, case_id=case_row.id, report_key="0001", display_name="0001")
+    report = ProjectReportUnit(project_id=project.id, case_id=case_row.id, report_key="2006/0001", display_name="0001")
     db.add_all([
         report, ProjectPolicy(project_id=project.id, organ_code="H05.02.02"),
-        dossier(project, case_row, 12), dossier(project, case_row, 13, suffix="a", notation="HC"), dossier(project, case_row, 14),
     ])
     db.flush()
     files = {}
@@ -123,14 +112,14 @@ def world(env):
         files[path] = {"content": content, "storage": storage / storage_name}
 
     entry = {
-        "col_0": "Tiêu đề trên bìa", "col_4": "  bộ y tế ", "col_5": "3282", "col_6": "/QĐ-BYT", "col_7": "01/09/2006",
+        "col_0": "  Tập  quyết định trên bìa ", "col_1": "01/01/2006", "col_2": "31/12/2006", "col_3": "32", "col_4": "  bộ y tế ", "col_5": "3282", "col_6": "/QĐ-BYT", "col_7": "01/09/2006",
         "col_8": "Quyết định", "col_9": "Phê duyệt   báo cáo\nkinh tế", "col_10": "Trần Chí Liêm",
     }
-    asset("0001/012/BIA.pdf", 1)
-    asset("0001/012/10.pdf", 3, "completed", {**entry, "col_5": "3283"})
-    asset("0001/012/2.pdf", 2, "completed", entry)
-    asset("0001/013a/1.pdf", 4, "completed", {**entry, "col_8": "Công văn"})
-    asset("0001/014/1.pdf", 1, "pending_review", entry)
+    asset("2006/0001/012/BIA.pdf", 1)
+    asset("2006/0001/012/10.pdf", 3, "completed", {**entry, "col_5": "3283"})
+    asset("2006/0001/012/2.pdf", 2, "completed", entry)
+    asset("2006/0001/013a/1.pdf", 4, "completed", {**entry, "col_8": "Công văn"})
+    asset("2006/0001/014/1.pdf", 1, "pending_review", entry)
     db.commit()
     return {**env, "project": project, "files": files}
 
@@ -143,7 +132,7 @@ def run(world):
 
 
 def target(world, relative):
-    return world["handover"] / ROOT / "H05.02.02/2006/VV/Phong_BYT" / relative
+    return world["handover"] / ROOT / "H05.02.02/2006" / relative
 
 
 def sheet_rows(path, name):
@@ -161,10 +150,10 @@ def test_ready_dossiers_are_copied_with_handover_names(world):
     assert job["dossiers_skipped"] == 1
     base = "H05.02.02.2006.12"
     for relative, source in (
-        (f"{base}/{base}_BIA.pdf", "0001/012/BIA.pdf"),
-        (f"{base}/{base}.0000001.pdf", "0001/012/2.pdf"),
-        (f"{base}/{base}.0000002.pdf", "0001/012/10.pdf"),
-        ("H05.02.02.2006.13a.HC/H05.02.02.2006.13a.HC.0000001.pdf", "0001/013a/1.pdf"),
+        (f"{base}/{base}_BIA.pdf", "2006/0001/012/BIA.pdf"),
+        (f"{base}/{base}.0000001.pdf", "2006/0001/012/2.pdf"),
+        (f"{base}/{base}.0000002.pdf", "2006/0001/012/10.pdf"),
+        ("H05.02.02.2006.13a/H05.02.02.2006.13a.0000001.pdf", "2006/0001/013a/1.pdf"),
     ):
         assert target(world, relative).read_bytes() == world["files"][source]["content"]
     assert not target(world, "H05.02.02.2006.14").exists(), "hồ sơ còn văn bản chưa duyệt thì không đóng gói"
@@ -189,27 +178,28 @@ def test_metadata_nn_sip_sheets(world):
 
     assert openpyxl.load_workbook(path).sheetnames == ["Metadata_HS", "MetadataVB"]
     hs = {row["fileCode"]: row for row in sheet_rows(path, "Metadata_HS")}
-    assert set(hs) == {"H05.02.02.2006.12", "H05.02.02.2006.13a.HC"}
+    assert set(hs) == {"H05.02.02.2006.12", "H05.02.02.2006.13a"}
     first = hs["H05.02.02.2006.12"]
     assert list(first)[:18] == list(package.HS_FIELDS)
-    assert (first["title"], first["maintenance"], first["mode"], first["language"]) == ("Tập quyết định 12", "01", "01", "01")
+    # MG1: thông tin hồ sơ lấy ở bìa đã nhập; biểu mẫu không có ô THBQ thì để trống.
+    assert (first["title"], first["maintenance"], first["mode"], first["language"]) == ("Tập quyết định trên bìa", None, "01", "01")
     assert (first["startDate"], first["endDate"], first["numberOfPaper"]) == ("01/01/2006", "31/12/2006", 32)
     assert (first["totalDoc"], first["numberOfPage"], first["confidenceLevel"], first["format"]) == (2, 6, "02", "Bình thường")
     assert first["Tệp tin hồ sơ"] == "H05.02.02.2006.12_BIA.pdf"
-    assert (first["Hộp số"], first["Hồ sơ số"], first["Mã phông"], first["Giai đoạn/Nhiệm kỳ"]) == (1, "12", "Phông BYT", "2006-2010")
-    assert first["Path"] == f"{ROOT}/H05.02.02/2006/VV/Phong_BYT/H05.02.02.2006.12"
-    assert hs["H05.02.02.2006.13a.HC"]["Hồ sơ số"] == "13a"
+    assert (first["Hộp số"], first["Hồ sơ số"], first["Mã phông"], first["Giai đoạn/Nhiệm kỳ"]) == (1, "12", None, None)
+    assert first["Path"] == f"{ROOT}/H05.02.02/2006/H05.02.02.2006.12"
+    assert hs["H05.02.02.2006.13a"]["Hồ sơ số"] == "13a"
 
     vb = {row["docCode"]: row for row in sheet_rows(path, "MetadataVB")}
-    assert set(vb) == {"H05.02.02.2006.12.0000001", "H05.02.02.2006.12.0000002", "H05.02.02.2006.13a.HC.0000001"}
+    assert set(vb) == {"H05.02.02.2006.12.0000001", "H05.02.02.2006.12.0000002", "H05.02.02.2006.13a.0000001"}
     doc = vb["H05.02.02.2006.12.0000001"]
     assert list(doc)[:22] == list(package.VB_FIELDS)
     assert (doc["fileCode"], doc["docId"], doc["typeName"], doc["organName"]) == ("H05.02.02.2006.12", 1, "QUYẾT ĐỊNH", "BỘ Y TẾ")
     assert (doc["codeNumber"], doc["codeNotation"], doc["issuedDate"]) == ("3282", "/QĐ-BYT", "01/09/2006")
     assert doc["subject"] == "Phê duyệt báo cáo kinh tế", "QC-15: gộp khoảng trắng, bỏ xuống dòng"
-    assert (doc["numberOfPage"], doc["Người ký"], doc["File gốc"]) == (2, "Trần Chí Liêm", "0001/012/2.pdf")
+    assert (doc["numberOfPage"], doc["Người ký"], doc["File gốc"]) == (2, "Trần Chí Liêm", "2006/0001/012/2.pdf")
     assert vb["H05.02.02.2006.12.0000002"]["codeNumber"] == "3283"
-    assert vb["H05.02.02.2006.13a.HC.0000001"]["typeName"] == "CÔNG VĂN"
+    assert vb["H05.02.02.2006.13a.0000001"]["typeName"] == "CÔNG VĂN"
 
 
 def test_log_lists_packaged_and_skipped_dossiers(world):
@@ -233,8 +223,8 @@ def test_second_run_skips_files_that_are_already_correct(world):
 
 
 def test_damaged_or_missing_source_is_not_packaged(world):
-    world["files"]["0001/012/10.pdf"]["storage"].write_bytes(b"hong")
-    world["files"]["0001/013a/1.pdf"]["storage"].unlink()
+    world["files"]["2006/0001/012/10.pdf"]["storage"].write_bytes(b"hong")
+    world["files"]["2006/0001/013a/1.pdf"]["storage"].unlink()
     run(world)
     job = package.read_job(world["project"].id)
 
@@ -243,7 +233,7 @@ def test_damaged_or_missing_source_is_not_packaged(world):
     assert not list(world["handover"].rglob("*.part"))
     path = world["handover"] / ROOT / "Nhat_ky_dong_goi.xlsx"
     errors = {row["File hiện tại"]: row["Lỗi"] for row in sheet_rows(path, "Lỗi chép file")}
-    assert "SHA-256" in errors["0001/012/10.pdf"] and "Không tìm thấy" in errors["0001/013a/1.pdf"]
+    assert "SHA-256" in errors["2006/0001/012/10.pdf"] and "Không tìm thấy" in errors["2006/0001/013a/1.pdf"]
     assert sheet_rows(world["handover"] / ROOT / "Metadata_NN-SIP.xlsx", "Metadata_HS") == []
     reasons = {row["Thư mục hồ sơ"]: row["Lý do"] for row in sheet_rows(path, "Chưa đóng gói")}
     assert reasons["012"].startswith("Lỗi chép file") and reasons["013a"].startswith("Lỗi chép file")
@@ -251,12 +241,12 @@ def test_damaged_or_missing_source_is_not_packaged(world):
 
 def test_duplicate_dossier_codes_are_both_skipped(world):
     db = world["db"]
-    original = db.query(ProjectDocumentAsset).filter_by(relative_path="0001/013a/1.pdf").one()
+    original = db.query(ProjectDocumentAsset).filter_by(relative_path="2006/0001/013a/1.pdf").one()
     content = pdf_bytes(1)
     (world["storage"] / "dup.pdf").write_bytes(content)
     db.add(ProjectDocumentAsset(
         project_id=original.project_id, case_id=original.case_id, report_unit_id=original.report_unit_id,
-        relative_path="0001/0012/1.pdf", normalized_relative_path="0001/0012/1.pdf", original_filename="1.pdf",
+        relative_path="2006/0001/0012/1.pdf", normalized_relative_path="2006/0001/0012/1.pdf", original_filename="1.pdf",
         storage_filename="dup.pdf", content_sha256=hashlib.sha256(content).hexdigest(), byte_size=len(content),
     ))
     db.commit()
@@ -378,7 +368,7 @@ def test_handover_report_is_written_with_package_figures(world):
         "BIÊN BẢN BÀN GIAO TÀI LIỆU SỐ HÓA", "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM", "Dự án: Bộ Y tế 2026",
         "Mã cơ quan: H05.02.02", ROOT, hashlib.sha256(sums.read_bytes()).hexdigest(),
         hashlib.sha256((world["handover"] / ROOT / "Metadata_NN-SIP.xlsx").read_bytes()).hexdigest(),
-        "H05.02.02.2006.12", "Tập quyết định 12", "H05.02.02.2006.13a.HC", "ĐẠI DIỆN BÊN GIAO", "ĐẠI DIỆN BÊN NHẬN",
+        "H05.02.02.2006.12", "Tập quyết định trên bìa", "H05.02.02.2006.13a", "ĐẠI DIỆN BÊN GIAO", "ĐẠI DIỆN BÊN NHẬN",
     ):
         assert expected in text, expected
     lines = text.split("\n")  # bảng 2 cột: giá trị ở đoạn ngay sau nhãn
@@ -388,14 +378,14 @@ def test_handover_report_is_written_with_package_figures(world):
 
 
 def test_report_counts_failed_dossiers_as_not_packaged(world):
-    world["files"]["0001/013a/1.pdf"]["storage"].unlink()
+    world["files"]["2006/0001/013a/1.pdf"]["storage"].unlink()
     run(world)
     text = report_text(world["handover"] / ROOT / package.REPORT_FILENAME)
     lines = text.split("\n")
 
     assert lines[lines.index("Số hồ sơ") + 1] == "1"
     assert "Còn 2 hồ sơ chưa đóng gói" in text
-    assert "H05.02.02.2006.13a.HC" not in text
+    assert "H05.02.02.2006.13a" not in text
 
 
 def test_report_download_endpoint(world):
@@ -429,3 +419,27 @@ def test_docx_writer_escapes_text_and_keeps_line_breaks():
         xml = archive.read("word/document.xml").decode("utf-8")
     ElementTree.fromstring(xml)
     assert "A &lt;b&gt; &amp; \"c\"" in xml and "<w:br/>" in xml and "&lt;y&gt;" in xml
+
+
+def test_dossier_info_comes_from_the_cover_entry_first():
+    """MG1: thông tin hồ sơ lấy ở file bìa đã nhập; bìa chưa nhập thì file đầu tiên đã nhập; THBQ đổi ra mã."""
+    class Asset:
+        def __init__(self, document_id):
+            self.assigned_document_id = document_id
+
+    rows = [
+        {"kind": "Văn bản", "asset": Asset(2), "dossier_number": "12"},
+        {"kind": "Bìa", "asset": Asset(1), "dossier_number": "12"},
+    ]
+    columns = {"title": "col_0", "start_date": "col_1", "sheet_count": "col_3", "maintenance_code": "col_11"}
+    entries = {
+        1: {"col_0": " Tập  lưu ", "col_1": "04/01/2005", "col_3": "290", "col_11": "Vĩnh viễn"},
+        2: {"col_0": "Tiêu đề cũ", "col_3": "1", "col_11": "50 năm"},
+    }
+    info = package._dossier_from_cover(rows, entries, columns)
+    assert (info["title"], info["start_date"], info["sheet_count"], info["maintenance"]) == ("Tập lưu", "04/01/2005", 290, "01")
+    assert (info["dossier_number"], info["fonds_code"], info["catalog_number"]) == ("12", "", "")
+    del entries[1]
+    info = package._dossier_from_cover(rows, entries, columns)
+    assert (info["title"], info["maintenance"]) == ("Tiêu đề cũ", "02"), "bìa chưa nhập: lấy file đã nhập"
+    assert package._dossier_from_cover(rows, {}, columns)["title"] == ""
