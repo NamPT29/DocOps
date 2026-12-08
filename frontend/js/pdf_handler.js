@@ -587,8 +587,49 @@ async function applyDocumentNumberSuggestion(file) {
     return Boolean(result?.field && result?.value);
 }
 
+// SN4: sau Lưu nháp hiện nút "Hồ sơ tiếp theo" (đang được chọn sẵn, Enter là bấm). Tệp kế tiếp là tệp chưa nhập
+// sau tệp đang mở trong cùng hồ sơ; hết thì tệp chưa nhập khác của hồ sơ đó, rồi của cả hàng chờ.
+function nextQueueFileIndex(from = iframeCurrentIndex) {
+    const current = uploadedFilesQueue[from];
+    const folderKey = current ? getQueueFolderKey(current) : null;
+    const open = uploadedFilesQueue
+        .map((file, index) => ({ file, index }))
+        .filter(({ file, index }) => index !== from && file && file.temporary_view !== true && !isQueueFileCompleted(file));
+    const sameFolder = open.filter(({ file }) => getQueueFolderKey(file) === folderKey);
+    const next = sameFolder.find(({ index }) => index > from) || sameFolder[0] || open[0];
+    return next ? next.index : -1;
+}
+
+function hideNextFileButton() {
+    const bar = document.getElementById('nextFileBar');
+    if (bar) bar.classList.add('d-none');
+}
+
+function showNextFileButton() {
+    const bar = document.getElementById('nextFileBar');
+    const button = document.getElementById('nextFileBtn');
+    if (!bar || !button) return false;
+    const next = nextQueueFileIndex();
+    bar.classList.remove('d-none');
+    button.disabled = next < 0;
+    button.textContent = next < 0
+        ? 'Đã nhập hết tệp trong hàng chờ'
+        : `Hồ sơ tiếp theo: ${getQueueDocumentName(uploadedFilesQueue[next])} (Enter)`;
+    if (next >= 0 && typeof button.focus === 'function') button.focus();
+    return true;
+}
+
+function goToNextQueueFile() {
+    const next = nextQueueFileIndex();
+    hideNextFileButton();
+    if (next < 0) return false;
+    selectFileFromQueue(next, { allowSubmissionNavigation: false });
+    return true;
+}
+
 async function selectFileFromQueue(index, { allowSubmissionNavigation = true } = {}) {
     if (index < 0 || index >= uploadedFilesQueue.length) return;
+    hideNextFileButton();
     // Trang kiểm duyệt: bản nháp chưa nộp thì máy chủ không cho người kiểm mở; báo rõ thay vì lỗi quyền.
     if (allowSubmissionNavigation && uploadedFilesQueue[index]?.review_status === 'draft') {
         alert(UNSUBMITTED_REVIEW_MESSAGE);
@@ -827,7 +868,10 @@ function addFileToQueueAndSelect(attachedPdf, attachedPdfUuid, attachedPdfUrl, m
                 && getQueueDocumentName(file) === targetDocumentName
             )
         );
-    let fileIndex = identityMatches.length > 0 ? identityMatches[0].index : -1;
+    // SN4: tệp có sẵn trong hàng chờ nhập liệu được ưu tiên và giữ nguyên là tệp thật (không phải "xem tạm"):
+    // mở lại bản đã lưu từ hàng chờ hay từ Xem/Sửa không được làm tệp biến khỏi danh sách tài liệu đang nhập.
+    const queueMatch = identityMatches.find(({ file }) => file.temporary_view !== true);
+    let fileIndex = queueMatch ? queueMatch.index : (identityMatches.length > 0 ? identityMatches[0].index : -1);
     if (fileIndex === -1) {
         const legacyMatches = uploadedFilesQueue
             .map((file, index) => ({ file, index }))
@@ -858,7 +902,8 @@ function addFileToQueueAndSelect(attachedPdf, attachedPdfUuid, attachedPdfUrl, m
         uploadedFilesQueue[fileIndex].folder_group = metadata.folder_group || uploadedFilesQueue[fileIndex].folder_group || null;
         uploadedFilesQueue[fileIndex].template_id = metadata.template_id || uploadedFilesQueue[fileIndex].template_id || null;
         uploadedFilesQueue[fileIndex].template_name = metadata.template_name || uploadedFilesQueue[fileIndex].template_name || null;
-        uploadedFilesQueue[fileIndex].temporary_view = metadata.temporary_view === true;
+        uploadedFilesQueue[fileIndex].temporary_view = metadata.temporary_view === true
+            && uploadedFilesQueue[fileIndex].temporary_view === true;
         const duplicateIndexes = identityMatches
             .map(match => match.index)
             .filter(index => index !== fileIndex)

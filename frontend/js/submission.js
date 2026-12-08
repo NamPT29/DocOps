@@ -78,6 +78,7 @@ async function submitData(targetStatus = 'draft') {
 
     if (draftBtn) draftBtn.disabled = true;
     if (submitBtn) submitBtn.disabled = true;
+    if (typeof hideNextFileButton === 'function') hideNextFileButton();
 
     try {
         const inputs = document.querySelectorAll('#dataForm input[type="text"], #dataForm textarea, #dataForm select');
@@ -204,16 +205,30 @@ async function submitData(targetStatus = 'draft') {
                 return;
             }
 
-            alert(isEditing
+            const successMessage = isEditing
                 ? 'Lưu thành công!'
-                : 'Lưu thành công! Muốn sửa hoặc nộp duyệt, mở tab "Hồ sơ đã nhập".');
-            
+                : 'Lưu thành công! Muốn sửa hoặc nộp duyệt, mở tab "Hồ sơ đã nhập".';
+            // SN4: bản mở từ danh sách tài liệu đang nhập thì lưu xong ở lại trang nhập, không sang "Hồ sơ đã nhập".
+            const queueEdit = isEditing && window.queueOpenedSubmissionId !== undefined
+                && window.queueOpenedSubmissionId !== null
+                && String(window.queueOpenedSubmissionId) === String(currentEditingId);
+            const queueEditIndex = iframeCurrentIndex;
+
             if (isEditing) {
+                if (queueEdit) window.queueOpenedSubmissionId = null;
                 cancelEdit();
                 fetchSubmissions();
-                // Switch back to list tab safely
-                const dataTabBtn = document.getElementById('data-tab');
-                if (dataTabBtn) dataTabBtn.click();
+                if (queueEdit && uploadedFilesQueue[queueEditIndex]) {
+                    iframeCurrentIndex = queueEditIndex;
+                    if (typeof setEnteredFileLock === 'function') setEnteredFileLock(true);
+                    window.pdfLinkState.setLinked(true);
+                    if (typeof updatePdfLinkUI === 'function') updatePdfLinkUI();
+                    renderFileQueue();
+                } else {
+                    // Switch back to list tab safely
+                    const dataTabBtn = document.getElementById('data-tab');
+                    if (dataTabBtn) dataTabBtn.click();
+                }
             } else {
                 // Clear form and draft, but preserve cover columns
                 const coverCols = window.activeTemplateConfig && window.activeTemplateConfig.cover_cols ? window.activeTemplateConfig.cover_cols : [];
@@ -263,6 +278,11 @@ async function submitData(targetStatus = 'draft') {
                 saveQueueState();
                 renderFileQueue();
             }
+            // SN4: lưu từ trang nhập thì hiện nút "Hồ sơ tiếp theo" (Enter) thay cho hộp thông báo.
+            const nextShown = (!isEditing || queueEdit)
+                && typeof showNextFileButton === 'function'
+                && showNextFileButton();
+            if (!nextShown) alert(successMessage);
         } else {
             alert('Lỗi: ' + res.message);
         }

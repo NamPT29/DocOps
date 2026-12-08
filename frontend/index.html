@@ -227,6 +227,10 @@
                                             <button type="button" class="btn btn-primary w-100" id="submitBtn" data-action="submitDataPendingReview"><i class="fas fa-paper-plane"></i> Nộp duyệt</button>
                                         </div>
                                     </div>
+                                    <div class="mt-2 d-none" id="nextFileBar">
+                                        <div class="small text-success mb-1"><i class="fas fa-check"></i> Đã lưu nháp. Tệp vẫn nằm trong danh sách tài liệu đang nhập.</div>
+                                        <button type="button" class="btn btn-success w-100" id="nextFileBtn" data-action="goToNextQueueFile">Hồ sơ tiếp theo (Enter)</button>
+                                    </div>
                                     <div class="alert alert-warning mt-2 mb-0 d-none" id="enteredFileNotice">
                                         <i class="fas fa-lock"></i> Tệp này đã nhập. Bấm tên tệp trong danh sách bên trái để mở bản đã lưu.
                                     </div>
@@ -330,13 +334,13 @@
 
     <!-- Bootstrap JS Bundle -->
     <script src="vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
-    <script src="index-page.js?v=1.06"></script>
+    <script src="index-page.js?v=1.07"></script>
     <script src="auth.js?v=102.11"></script>
     <script src="js/tab_history.js?v=1.00"></script>
     <script src="js/pdf_link_state.js?v=1.00"></script>
-    <script src="js/pdf_handler.js?v=101.15"></script>
+    <script src="js/pdf_handler.js?v=101.16"></script>
     <script src="js/form_renderer.js?v=101.08"></script>
-    <script src="js/submission.js?v=100.12"></script>
+    <script src="js/submission.js?v=100.13"></script>
     <script src="js/project_workspace.js?v=1.09"></script>
     <script src="js/admin_panel.js?v=203.15"></script>
     <script src="js/ocr_image.js?v=2"></script>

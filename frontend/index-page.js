@@ -47,6 +47,7 @@
         resetFormData: () => resetFormData(),
         cancelEdit: () => cancelEdit(),
         goToNextReviewSubmission: () => goToNextReviewSubmission(),
+        goToNextQueueFile: () => goToNextQueueFile(),
         selectAllSubmissionsOnPage: () => selectAllSubmissionsOnPage(),
         clearSubmissionSelection: () => clearSubmissionSelection(),
         bulkSubmitSelectedSubmissions: () => bulkSubmitSelectedSubmissions(),

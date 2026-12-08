@@ -150,7 +150,7 @@ const open = (item, index = 0) => {
     const source = fs.readFileSync('frontend/js/pdf_handler.js', 'utf8');
     assert.match(source, /if \(!opensSubmission\) void applyDocumentNumberSuggestion\(file\);/);
     for (const page of ['frontend/index.html', 'frontend/admin.html']) {
-        assert.match(fs.readFileSync(page, 'utf8'), /js\/pdf_handler\.js\?v=101\.15/);
+        assert.match(fs.readFileSync(page, 'utf8'), /js\/pdf_handler\.js\?v=101\.16/);
     }
     console.log('Number suggestion self-check: OK');
 })().catch(error => {
