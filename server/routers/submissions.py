@@ -41,7 +41,7 @@ from server.services.export_job_service import (
     start_export_job,
 )
 from server.services.api_rate_limit_service import enforce_heavy_api_rate_limit
-from server.services.submission_quality_service import SubmissionQualityService
+from server.services.submission_quality_service import SubmissionQualityService, propagate_dossier_cover
 from server.services import entry_qc_service
 from server.utils.template_storage import template_file_path as stored_template_path
 from server.utils.folder_utils import (
@@ -834,6 +834,7 @@ def _confirm_review_content(submission, data, current_user, lease_token, db):
     submission.is_checked = True
     del assessment  # XC1: kể cả không sửa ô nào, file vẫn chờ người nhập xác nhận (xác nhận cả bộ sau khi chốt)
     submission.status = "pending_input_confirmation"
+    propagate_dossier_cover(db, submission, stored_data)  # XC3: sửa bìa ở file bìa là sửa cả bộ
 
 
 @router.put("/submissions/{sub_id}/confirm-review")
@@ -959,12 +960,13 @@ def api_confirm_input_correction(
             lease_token,
             db,
         )
-        SubmissionQualityService.apply_input_correction(
+        _history, stored_data = SubmissionQualityService.apply_input_correction(
             submission,
             req.data,
             current_user["id"],
             db,
         )
+        propagate_dossier_cover(db, submission, stored_data)  # XC3
         db.commit()
         return {
             "status": "ok",

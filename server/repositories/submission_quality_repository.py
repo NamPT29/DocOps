@@ -1,9 +1,11 @@
 from server.models import (
     Project,
+    ProjectCase,
     ProjectDocumentAsset,
     SubmissionQualityAssessment,
 )
 from server.repositories.base import BaseRepository
+from server.utils.dossier_utils import dossier_folder_key
 
 
 class SubmissionQualityRepository(BaseRepository[SubmissionQualityAssessment]):
@@ -91,3 +93,26 @@ class SubmissionQualityRepository(BaseRepository[SubmissionQualityAssessment]):
         )
         cache.update(project_map)
         return project_map
+
+    def dossier_assets_for_document(self, assigned_document_id: int | None) -> list[ProjectDocumentAsset]:
+        """XC3: PDF đang dùng cùng bộ hồ sơ với văn bản (kể cả chính nó); [] nếu không phải PDF của dự án."""
+        if assigned_document_id is None:
+            return []
+        row = (
+            self.session.query(ProjectDocumentAsset, ProjectCase)
+            .join(ProjectCase, ProjectCase.id == ProjectDocumentAsset.case_id)
+            .filter(ProjectDocumentAsset.assigned_document_id == assigned_document_id)
+            .first()
+        )
+        result = []
+        if row is not None:
+            asset, case_row = row
+            key = dossier_folder_key(asset.relative_path, case_row.case_key)
+            result = [
+                sibling for sibling in self.session.query(ProjectDocumentAsset).filter(
+                    ProjectDocumentAsset.case_id == case_row.id,
+                    ProjectDocumentAsset.status == "active",
+                ).all()
+                if dossier_folder_key(sibling.relative_path, case_row.case_key) == key
+            ]
+        return result

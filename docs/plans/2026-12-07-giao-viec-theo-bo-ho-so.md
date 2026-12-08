@@ -113,6 +113,12 @@ khi chốt bộ.
   như bộ không đạt. Bộ đạt không còn file chờ xác nhận (dữ liệu cũ, mọi file đã hoàn thành) coi như đã qua, không cần
   xác nhận.
 - **D18. Người kiểm thấy file đã kiểm của bộ đang giữ đến khi chốt bộ** (chỉ xem). Làm ở lát XC2.
+- **D19. Lỗi bìa chỉ tính ở file bìa, sửa bìa là sửa cả bộ** (người dùng 08/12/2026: "file bìa sai chỉ tính trong bìa
+  thôi và sửa thì phải sửa hẳn"; chọn "Đồng ý" phương án đề xuất). Bộ có file bìa: ô bìa chỉ tính (cả tử và mẫu tỷ lệ
+  lỗi) ở file bìa; file bìa chỉ tính ô bìa; file văn bản không tính ô bìa. Người kiểm lưu file bìa (hoặc người nhập xác
+  nhận file bìa) thì ô bìa chép sang bản nhập mới nhất của mọi PDF khác trong bộ (không đổi trạng thái, bỏ qua PDF đã khóa
+  bàn giao). Bộ không có file bìa giữ như cũ. Khác biệt vô hình (dấu cách thừa, cách gõ dấu) vẫn tính lỗi (người dùng chọn
+  "Vẫn tính lỗi"). Đánh giá đã lưu trước thay đổi không tính lại. Lát XC3.
 
 ## 4. Các lát
 
@@ -134,6 +140,7 @@ khi chốt bộ.
 | XH9 | Dọn: dữ liệu demo + kịch bản demo, thống kê/xuất Excel (người nhập theo bộ), tài liệu thiết kế, HANDOVER. Làm thành XH9a (thống kê cả hai vai), XH9b (demo không giao sẵn, kịch bản tự xin), XH9c (tài liệu) | đã làm |
 | XC1 | D16, D17 phía máy chủ: kiểm xong file luôn chờ xác nhận, chốt khi đã kiểm hết, xác nhận cả bộ cho bộ đạt và không đạt | 08/12/2026 |
 | XC2 | Giao diện: người kiểm thấy file đã kiểm đến khi chốt (D18), nút xác nhận cả bộ cho bộ đạt, nhãn hàng đợi, nhãn trạng thái mới | sau XC1 |
+| XC3 | D19: lỗi ô bìa chỉ tính ở file bìa; sửa bìa ở file bìa chép sang cả bộ | 08/12/2026 |
 
 Ước lượng: 12 lát code (thêm XH6b, XH6c, XH6d), mỗi lát một phiên làm việc. Sau khi cập nhật máy chủ thật, phân công theo hộp cũ không còn
 hiệu lực (D8): nhân viên xin lại việc. Vẫn phải sao lưu CSDL trước khi cập nhật (runbook sẽ ghi).

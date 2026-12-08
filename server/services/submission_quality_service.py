@@ -146,16 +146,81 @@ def _visible_field_names(
             schema = json.loads(project.form_schema_json_snapshot or "[]")
         except (TypeError, ValueError, json.JSONDecodeError):
             schema = []
-        names = _visible_schema_field_names(
-            schema,
-            _effective_project_config(db, project),
-        )
+        config = _effective_project_config(db, project)
+        names = _visible_schema_field_names(schema, config)
         if names:
-            return names
+            return _cover_scoped_names(db, submission, names, config)
     return sorted(
         set(_public_form_data(baseline))
         | set(_public_form_data(comparison_data or {}))
     )
+
+
+def _cover_field_names(config: dict) -> set[str]:
+    return {
+        f"col_{int(column) - 1}"
+        for column in config.get("cover_cols", []) or []
+        if str(column).strip().isdigit() and int(column) > 0
+    }
+
+
+def _cover_role(db, submission: Submission) -> tuple[str | None, list]:
+    """XC3 (người dùng chốt 08/12/2026): vai của bản nhập trong bộ hồ sơ có file bìa.
+
+    ("cover", PDF của bộ) nếu là file bìa; ("text", PDF của bộ) nếu là văn bản của bộ có file bìa; (None, []) nếu bộ
+    không có file bìa hoặc không phải PDF của dự án (giữ cách tính cũ).
+    """
+    from server.services.normalization_plan_service import is_cover_file  # tránh vòng import
+
+    assets = SubmissionQualityRepository(db).dossier_assets_for_document(submission.assigned_document_id)
+    covers = [asset for asset in assets if is_cover_file(asset.original_filename or "")]
+    if not covers:
+        return None, []
+    own_is_cover = any(asset.assigned_document_id == submission.assigned_document_id for asset in covers)
+    return ("cover" if own_is_cover else "text"), assets
+
+
+def _cover_scoped_names(db, submission: Submission, names: list[str], config: dict) -> list[str]:
+    """XC3: bộ có file bìa thì ô bìa chỉ tính (cả tử và mẫu tỷ lệ lỗi) ở file bìa: file bìa chỉ tính ô bìa, file văn
+    bản không tính ô bìa. Bộ không có file bìa giữ nguyên."""
+    cover_names = _cover_field_names(config)
+    if not cover_names:
+        return names
+    role, _assets = _cover_role(db, submission)
+    if role == "cover":
+        return [name for name in names if name in cover_names]
+    if role == "text":
+        return [name for name in names if name not in cover_names]
+    return names
+
+
+def propagate_dossier_cover(db, submission: Submission, data: dict) -> int:
+    """XC3: ô bìa của file bìa (sau khi người kiểm lưu / người nhập xác nhận) chép sang bản nhập mới nhất của mọi PDF
+    khác trong bộ, để sửa bìa một lần là sửa hẳn. Trả số bản nhập đã đổi. Bỏ qua PDF đã khóa bàn giao."""
+    from server.repositories.entry_qc_repository import EntryQcRepository  # tránh vòng import
+    from server.services.handover_lock_service import locked_document_ids
+
+    project = SubmissionQualityRepository(db).project_for_document(submission.assigned_document_id)
+    if project is None:
+        return 0
+    cover_names = _cover_field_names(_effective_project_config(db, project))
+    role, assets = _cover_role(db, submission)
+    if not cover_names or role != "cover":
+        return 0
+    others = {asset.assigned_document_id for asset in assets
+              if asset.assigned_document_id not in (None, submission.assigned_document_id)}
+    locked = locked_document_ids(db, others)
+    changed = 0
+    for document_id, (other, _assessment) in EntryQcRepository(db).latest_assessments(others).items():
+        if document_id in locked or other.id == submission.id:
+            continue
+        other_data = _json_dict(other.data_json)
+        if all(other_data.get(name, "") == data.get(name, "") for name in cover_names):
+            continue
+        other_data.update({name: data.get(name, "") for name in cover_names})
+        other.data_json = json.dumps(other_data, ensure_ascii=False)
+        changed += 1
+    return changed
 
 
 def _comparable(value: Any) -> Any:
