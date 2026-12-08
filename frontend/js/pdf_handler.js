@@ -505,8 +505,47 @@ const UNSUBMITTED_REVIEW_MESSAGE = 'Bản nhập này người nhập chưa nộ
 // SN1: "Số của văn bản" đề xuất = số của file văn bản gần nhất phía trước cùng bộ + 1 (máy chủ tính).
 // Chỉ cho tệp chưa nhập ở hàng chờ nhập. Đề xuất thắng OCR (ghi đè ô OCR vừa điền, OCR sau đó không đè lại vì
 // ô đã có giá trị); không đè số người nhập đã gõ hay bản nháp đã lưu.
+// SN2: danh sách chọn (datalist) cho Ngày ký (ngày của file trước) và Người ký (2 người gần nhất): hiện khi bấm vào
+// ô, chọn thì điền; không tự điền. Đổi tệp thì xóa danh sách cũ.
+function clearEntryChoices() {
+    document.querySelectorAll('#dataForm [data-entry-choices]').forEach(input => {
+        input.removeAttribute('list');
+        delete input.dataset.entryChoices;
+    });
+    document.querySelectorAll('datalist[data-entry-choices]').forEach(list => list.remove());
+}
+
+function showEntryChoicePicker(event) {
+    const input = event.currentTarget;
+    if (!input.dataset.entryChoices || typeof input.showPicker !== 'function') return;
+    try { input.showPicker(); } catch (error) { /* trình duyệt không mở được danh sách bằng lệnh: người dùng gõ hoặc bấm mũi tên */ }
+}
+
+function applyEntryChoices(choices) {
+    Object.entries(choices || {}).forEach(([field, values]) => {
+        const input = document.querySelector(`#dataForm [name="${field}"]`);
+        if (!input || input.disabled || input.readOnly || !Array.isArray(values) || !values.length) return;
+        const list = document.createElement('datalist');
+        list.id = `entryChoices_${field}`;
+        list.dataset.entryChoices = 'true';
+        values.forEach(value => {
+            const option = document.createElement('option');
+            option.value = String(value);
+            list.appendChild(option);
+        });
+        document.body.appendChild(list);
+        input.setAttribute('list', list.id);
+        input.dataset.entryChoices = 'true';
+        if (!input.dataset.entryChoicePicker) {
+            input.dataset.entryChoicePicker = 'true';
+            input.addEventListener('click', showEntryChoicePicker);
+        }
+    });
+}
+
 async function applyDocumentNumberSuggestion(file) {
     const editing = () => typeof currentEditingId !== 'undefined' && currentEditingId !== null;
+    clearEntryChoices();
     if (!file?.uuid || file.temporary_view || file.review_status || isQueueFileCompleted(file) || editing()) return false;
     let result = null;
     try {
@@ -516,7 +555,9 @@ async function applyDocumentNumberSuggestion(file) {
     } catch (error) {
         return false;
     }
-    if (!result?.value || !result.field || uploadedFilesQueue[iframeCurrentIndex] !== file || editing()) return false;
+    if (uploadedFilesQueue[iframeCurrentIndex] !== file || editing()) return false;
+    applyEntryChoices(result?.choices);
+    if (!result?.value || !result.field) return false;
     const input = document.querySelector(`#dataForm [name="${result.field}"]`);
     if (!input || input.disabled || input.readOnly) return false;
     const ocrFilled = input.dataset.headerOcr === file.uuid || input.dataset.ocrProposed === 'true';

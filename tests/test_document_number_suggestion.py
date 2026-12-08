@@ -1,4 +1,4 @@
-"""SN1: "Số của văn bản" đề xuất = số của file văn bản gần nhất phía trước cùng bộ + 1."""
+"""SN1: "Số của văn bản" đề xuất = số của file văn bản gần nhất phía trước cùng bộ + 1. SN2: gợi ý Ngày ký, Người ký."""
 import json
 
 import pytest
@@ -20,6 +20,8 @@ from server.services.document_number_service import next_number, suggest_documen
 SCHEMA = [{"category": "Văn bản", "fields": [
     {"col_index": 0, "label": "Tiêu đề hồ sơ", "name": "col_0"},
     {"col_index": 5, "label": "Số của văn bản", "name": "col_5"},
+    {"col_index": 7, "label": "Ngày ký (Ngày, tháng, năm văn bản)", "name": "col_7"},
+    {"col_index": 10, "label": "Người ký", "name": "col_10"},
 ]}]
 
 
@@ -53,7 +55,8 @@ def world(db, tmp_path, monkeypatch):
         (tmp_path / document.uuid_filename).write_bytes(b"%PDF-1.4")
         for number in numbers:  # lần lưu sau có id lớn hơn
             db.add(Submission(template_id=template.id, assigned_document_id=document.id, status="completed",
-                              data_json=json.dumps({"col_5": number}, ensure_ascii=False)))
+                              data_json=json.dumps(number if isinstance(number, dict) else {"col_5": number},
+                                                   ensure_ascii=False)))
             db.flush()
         db.add(ProjectDocumentAsset(
             project_id=project.id, case_id=case_row.id, report_unit_id=report.id, assigned_document_id=document.id,
@@ -64,12 +67,12 @@ def world(db, tmp_path, monkeypatch):
         return document
 
     asset("2005/001/01/00_BIA.pdf", "999")  # đứng trước 0000001.pdf theo thứ tự tên
-    asset("2005/001/01/0000001.pdf", "230", " 231 ")
+    asset("2005/001/01/0000001.pdf", "230", {"col_5": " 231 ", "col_7": "01/02/2005", "col_10": "Trần Văn A"})
     asset("2005/001/01/0000002.pdf")
-    asset("2005/001/01/0000003.pdf", "")
+    asset("2005/001/01/0000003.pdf", {"col_5": "", "col_7": "", "col_10": "Lê Thị B"})
     asset("2005/001/01/0000010.pdf", "007")
-    asset("2005/001/01/0000004.pdf", "003")
-    asset("2005/001/01/0000005.pdf", "41/BC")
+    asset("2005/001/01/0000004.pdf", {"col_5": "003", "col_7": "05/02/2005", "col_10": "Trần Văn A"})
+    asset("2005/001/01/0000005.pdf", {"col_5": "41/BC", "col_10": "  Lê   Thị B "})
     asset("2005/001/01/0000006.pdf", "500", status="replaced")
     asset("2005/001/01/0000020.pdf")
     asset("2005/001/02/0000001.pdf", "800")
@@ -83,23 +86,37 @@ def suggest(world, path):
 
 
 def test_nearest_previous_file_plus_one(world):
-    assert suggest(world, "2005/001/01/0000002.pdf") == {"field": "col_5", "value": "232", "from_file": "0000001.pdf"}, \
-        "lần lưu mới nhất của file ngay trước, bỏ khoảng trắng; file bìa không tính"
+    assert suggest(world, "2005/001/01/0000002.pdf") == {
+        "field": "col_5", "value": "232", "from_file": "0000001.pdf",
+        "choices": {"col_7": ["01/02/2005"], "col_10": ["Trần Văn A"]},
+    }, "lần lưu mới nhất của file ngay trước, bỏ khoảng trắng; file bìa không tính"
     assert suggest(world, "2005/001/01/0000003.pdf")["value"] == "232", "file trước chưa lưu số thì lùi tiếp"
-    assert suggest(world, "2005/001/01/0000005.pdf") == {"field": "col_5", "value": "004", "from_file": "0000004.pdf"}, \
-        "thứ tự tự nhiên (4 trước 10); giữ số 0 đầu"
+    fifth = suggest(world, "2005/001/01/0000005.pdf")
+    assert (fifth["value"], fifth["from_file"]) == ("004", "0000004.pdf"), "thứ tự tự nhiên (4 trước 10); giữ số 0 đầu"
     assert suggest(world, "2005/001/01/0000010.pdf")["value"] == "004", "số không phải chữ số (41/BC) thì bỏ qua"
-    assert suggest(world, "2005/001/01/0000020.pdf") == {"field": "col_5", "value": "008", "from_file": "0000010.pdf"}, \
+    last = suggest(world, "2005/001/01/0000020.pdf")
+    assert (last["value"], last["from_file"]) == ("008", "0000010.pdf"), \
         "nhảy số (003 -> 007) thì vẫn +1 từ file gần nhất; PDF đã thay không tính"
 
 
+def test_signing_date_of_the_previous_file_and_two_latest_signers(world):
+    """SN2: Ngày ký = ngày của file gần nhất phía trước có ngày; Người ký = 2 người khác nhau gần nhất."""
+    tenth = suggest(world, "2005/001/01/0000010.pdf")
+    assert tenth["choices"] == {"col_7": ["05/02/2005"], "col_10": ["Lê Thị B", "Trần Văn A"]}, \
+        "0000005 không có ngày thì lấy 0000004; người ký bỏ khoảng trắng thừa, không lặp"
+    assert suggest(world, "2005/001/01/0000004.pdf")["choices"] == {
+        "col_7": ["01/02/2005"], "col_10": ["Lê Thị B", "Trần Văn A"],
+    }
+    assert suggest(world, "2005/001/01/0000001.pdf")["choices"] == {}, "file đầu tiên không có gợi ý"
+
+
 def test_no_suggestion_for_the_first_file_or_without_a_number_column(world):
-    assert suggest(world, "2005/001/01/0000001.pdf") == {"field": "col_5", "value": None, "from_file": None}
+    assert suggest(world, "2005/001/01/0000001.pdf") == {"field": "col_5", "value": None, "from_file": None, "choices": {}}
     assert suggest(world, "2005/001/02/0000002.pdf")["value"] == "801", "chỉ trong cùng bộ hồ sơ"
     project = world["db"].query(Project).one()
     project.form_schema_json_snapshot = json.dumps([{"fields": [SCHEMA[0]["fields"][0]]}])
     world["db"].commit()
-    assert suggest(world, "2005/001/01/0000002.pdf") == {"field": None, "value": None, "from_file": None}
+    assert suggest(world, "2005/001/01/0000002.pdf") == {"field": None, "value": None, "from_file": None, "choices": {}}
 
 
 @pytest.mark.parametrize(("value", "expected"), [

@@ -8,17 +8,24 @@ const { withTimeout } = require('./js_helpers');
 function makeInput() {
     const classes = new Set();
     const listeners = {};
+    const attributes = {};
     return {
+        listeners, attributes,
+        setAttribute(name, value) { attributes[name] = value; },
         value: '', disabled: false, readOnly: false, dataset: {}, title: '', events: [],
         classList: { add: c => classes.add(c), remove: c => classes.delete(c), contains: c => classes.has(c) },
         addEventListener(type, handler) { listeners[type] = handler; },
-        removeAttribute(name) { if (name === 'title') this.title = ''; },
+        removeAttribute(name) { if (name === 'title') this.title = ''; delete attributes[name]; },
         dispatchEvent(event) { this.events.push(event.type); },
         type(text) { this.value = text; const handler = listeners.input; delete listeners.input; if (handler) handler(); },
     };
 }
 
 let input = makeInput();
+let dateInput = makeInput();
+let signerInput = makeInput();
+let lists = [];
+const byName = name => ({ col_5: input, col_7: dateInput, col_10: signerInput })[name] || null;
 const requests = [];
 let reply = { field: 'col_5', value: '232', from_file: '0000001.pdf' };
 let drafts = 0;
@@ -29,8 +36,21 @@ const sandbox = {
     window: { pdfLinkState: { setLinked() {}, isLinked: () => true } },
     document: {
         getElementById: () => null,
-        querySelectorAll: () => [],
-        querySelector: selector => (selector === '#dataForm [name="col_5"]' ? input : null),
+        querySelectorAll: selector => {
+            if (selector === '#dataForm [data-entry-choices]') return [input, dateInput, signerInput].filter(item => item.dataset.entryChoices);
+            if (selector === 'datalist[data-entry-choices]') return lists.slice();
+            return [];
+        },
+        querySelector: selector => {
+            const match = /^#dataForm \[name="(col_\d+)"\]$/.exec(selector);
+            return match ? byName(match[1]) : null;
+        },
+        createElement: tag => ({
+            tag, id: '', value: '', dataset: {}, children: [],
+            appendChild(child) { this.children.push(child); return child; },
+            remove() { lists = lists.filter(item => item !== this); },
+        }),
+        body: { appendChild(child) { lists.push(child); return child; } },
     },
     async authFetch(url) {
         requests.push(url);
@@ -93,11 +113,39 @@ const open = (item, index = 0) => {
     assert.equal(await open(file(), 5), false, 'người dùng đã sang tệp khác thì bỏ kết quả');
     assert.equal(input.value, '');
 
-    // 5) Chọn tệp chưa nhập trong hàng chờ có gọi đề xuất; mở bản đã lưu thì không.
+    // 5) SN2: Ngày ký, Người ký có danh sách chọn (datalist), không tự điền; bấm vào ô thì mở danh sách; đổi tệp thì xóa.
+    input = makeInput();
+    reply = { field: 'col_5', value: '232', from_file: '0000001.pdf',
+              choices: { col_7: ['05/02/2005'], col_10: ['Lê Thị B', 'Trần Văn A'] } };
+    let picked = 0;
+    signerInput.showPicker = () => { picked += 1; };
+    assert.equal(await open(file()), true);
+    assert.equal(dateInput.value, '', 'không tự điền ngày ký');
+    assert.equal(dateInput.attributes.list, 'entryChoices_col_7');
+    assert.equal(signerInput.attributes.list, 'entryChoices_col_10');
+    assert.deepEqual(lists.map(list => [list.id, list.children.map(option => option.value)]), [
+        ['entryChoices_col_7', ['05/02/2005']], ['entryChoices_col_10', ['Lê Thị B', 'Trần Văn A']],
+    ]);
+    signerInput.listeners.click({ currentTarget: signerInput });
+    assert.equal(picked, 1, 'bấm vào ô Người ký thì mở danh sách');
+    reply = { field: 'col_5', value: null, from_file: null, choices: {} };
+    input = makeInput();
+    await open(file({ uuid: 'u-3' }));
+    assert.equal(lists.length, 0, 'sang tệp khác thì xóa danh sách cũ');
+    assert.equal(dateInput.attributes.list, undefined);
+    signerInput.listeners.click({ currentTarget: signerInput });
+    assert.equal(picked, 1, 'không còn gợi ý thì không mở');
+    reply = { field: 'col_5', value: '232', from_file: '0000001.pdf', choices: { col_7: ['05/02/2005'] } };
+    await open(file());
+    assert.equal(lists.length, 1);
+    await open(file({ completed: true }));
+    assert.equal(lists.length, 0, 'mở tệp đã nhập cũng xóa danh sách');
+
+    // 6) Chọn tệp chưa nhập trong hàng chờ có gọi đề xuất; mở bản đã lưu thì không.
     const source = fs.readFileSync('frontend/js/pdf_handler.js', 'utf8');
     assert.match(source, /if \(!opensSubmission\) void applyDocumentNumberSuggestion\(file\);/);
     for (const page of ['frontend/index.html', 'frontend/admin.html']) {
-        assert.match(fs.readFileSync(page, 'utf8'), /js\/pdf_handler\.js\?v=101\.12/);
+        assert.match(fs.readFileSync(page, 'utf8'), /js\/pdf_handler\.js\?v=101\.13/);
     }
     console.log('Number suggestion self-check: OK');
 })().catch(error => {

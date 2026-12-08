@@ -27,35 +27,65 @@ def next_number(value) -> str | None:
     return str(int(text) + 1).zfill(len(text))
 
 
-def suggest_document_number(db, *, document_id: int) -> dict:
-    quality = SubmissionQualityRepository(db)
-    project = quality.project_for_document(document_id)
-    if project is None:
-        return NO_SUGGESTION
-    try:
-        schema = json.loads(project.form_schema_json_snapshot or "[]")
-    except (TypeError, ValueError):
-        schema = []
-    field = vb_field_columns(schema).get("codeNumber")
-    if not field:
-        return NO_SUGGESTION
+# SN2: ô được gợi ý chọn (danh sách hiện khi bấm vào ô) -> số giá trị: Ngày ký của file ngay trước, 2 Người ký gần nhất.
+CHOICE_FIELDS = (("issuedDate", 1), ("Người ký", 2))
+
+
+def _previous_entries(db, quality, document_id: int) -> list[tuple[str, dict]]:
+    """(tên file, dữ liệu lưu mới nhất) của các file văn bản phía trước cùng bộ, gần nhất trước."""
     files = sorted(
         (asset for asset in quality.dossier_assets_for_document(document_id) if not is_cover_file(_filename(asset))),
         key=lambda asset: natural_key(_filename(asset)),
     )
     position = next((index for index, asset in enumerate(files) if asset.assigned_document_id == document_id), None)
     if not position:
-        return {**NO_SUGGESTION, "field": field}
+        return []
     earlier = files[:position]
     entries = NormalizationRepository(db).latest_submission_data_by_document(
         {asset.assigned_document_id for asset in earlier if asset.assigned_document_id is not None}
     )
+    result = []
     for asset in reversed(earlier):
         try:
             data = json.loads(entries.get(asset.assigned_document_id) or "{}")
         except (TypeError, ValueError):
             continue
-        value = next_number(data.get(field, "")) if isinstance(data, dict) else None
-        if value is not None:
-            return {"field": field, "value": value, "from_file": _filename(asset)}
-    return {**NO_SUGGESTION, "field": field}
+        if isinstance(data, dict) and asset.assigned_document_id in entries:
+            result.append((_filename(asset), data))
+    return result
+
+
+def suggest_document_number(db, *, document_id: int) -> dict:
+    """Số đề xuất (+1) và danh sách gợi ý chọn cho Ngày ký, Người ký ("choices": {tên ô: [giá trị]})."""
+    quality = SubmissionQualityRepository(db)
+    project = quality.project_for_document(document_id)
+    if project is None:
+        return {**NO_SUGGESTION, "choices": {}}
+    try:
+        schema = json.loads(project.form_schema_json_snapshot or "[]")
+    except (TypeError, ValueError):
+        schema = []
+    columns = vb_field_columns(schema)
+    field = columns.get("codeNumber")
+    previous = _previous_entries(db, quality, document_id)
+    result = {**NO_SUGGESTION, "field": field, "choices": {}}
+    if field:
+        for filename, data in previous:
+            value = next_number(data.get(field, ""))
+            if value is not None:
+                result.update(value=value, from_file=filename)
+                break
+    for key, limit in CHOICE_FIELDS:
+        column = columns.get(key)
+        if not column:
+            continue
+        values: list[str] = []
+        for _filename_, data in previous:
+            value = clean_text(data.get(column, ""))
+            if value and value not in values:
+                values.append(value)
+            if len(values) >= limit:
+                break
+        if values:
+            result["choices"][column] = values
+    return result
