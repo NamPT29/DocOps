@@ -9,7 +9,7 @@ import json
 import pytest
 from fastapi import HTTPException
 
-from server.models import Submission, SubmissionQualityAssessment, SubmissionReviewHistory
+from server.models import Submission, SubmissionQualityAssessment, SubmissionReviewAssignment, SubmissionReviewHistory
 from server.models_entry_qc import DossierEntryQcResult
 from server.repositories.submission_view_repository import SubmissionViewRepository
 from server.routers.submissions import api_approve_dossier_of_submission
@@ -62,6 +62,8 @@ def test_approves_every_pending_file_of_the_dossier_and_finalizes(db, w):
         SubmissionQualityAssessment.submission_id.in_([s.id for s in subs.values()])).all()
     assert len(assessments) == 3 and {a.reviewer_user_id for a in assessments} == {w["kiem"].id}
     assert db.query(SubmissionReviewHistory).filter_by(event_type="review_confirmed").count() == 3
+    reviewers = {row.submission_id: row.reviewer_user_id for row in db.query(SubmissionReviewAssignment).all()}
+    assert {reviewers.get(s.id) for s in subs.values()} == {w["kiem"].id}, "mỗi bản ghi người kiểm đã duyệt"
 
 
 def test_already_reviewed_files_stay_as_they_are(db, w):
