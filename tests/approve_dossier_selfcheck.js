@@ -73,6 +73,26 @@ const approve = () => withTimeout(vm.runInContext('approveWholeDossier()', sandb
     assert.equal(await approve(), false);
     assert.deepEqual(calls.map(call => call[0]), ['confirm', 'api']);
 
+    // 4b) Hàng chờ nạp cả hộp có hai bộ đã nộp: chỉ đếm tệp cùng bộ với tệp đang mở (trước đây ghi 12 cho bộ 6 tệp).
+    calls.length = 0;
+    confirmAnswer = false;
+    vm.runInContext(`
+        var getQueueFolderKey = file => '1::' + file.dossier;
+        var iframeCurrentIndex = 1;
+        uploadedFilesQueue = [
+            { name: 'a1.pdf', dossier: '001/0001', temporary_view: true, review_status: 'pending_review' },
+            { name: 'a2.pdf', dossier: '001/0001', temporary_view: true, review_status: 'pending_review' },
+            { name: 'a3.pdf', dossier: '001/0001', temporary_view: true, review_status: 'pending_review' },
+            { name: 'b1.pdf', dossier: '001/0002', temporary_view: true, review_status: 'pending_review' },
+            { name: 'b2.pdf', dossier: '001/0002', temporary_view: true, review_status: 'pending_review' },
+        ];`, sandbox);
+    assert.equal(await approve(), false);
+    assert.match(calls[0][1], /^Duyệt 3 tệp còn chờ kiểm/);
+    vm.runInContext('iframeCurrentIndex = 4;', sandbox);
+    calls.length = 0;
+    assert.equal(await approve(), false);
+    assert.match(calls[0][1], /^Duyệt 2 tệp còn chờ kiểm/);
+
     // 5) Trang nhập có nút nhỏ cạnh Làm mới, ẩn sẵn, nối hành động; editSubmission bật/tắt nút.
     const html = fs.readFileSync('frontend/index.html', 'utf8');
     const refreshAt = html.indexOf('id="btnFetchQueue"');
@@ -82,6 +102,14 @@ const approve = () => withTimeout(vm.runInContext('approveWholeDossier()', sandb
     assert.match(fs.readFileSync('frontend/index-page.js', 'utf8'), /approveWholeDossier: \(\) => approveWholeDossier\(\)/);
     assert.match(fs.readFileSync('frontend/js/admin_panel.js', 'utf8'),
         /setApproveDossierButton\(Boolean\(loadedReviewFolder\)\);/);
+    // 6) Cột tệp hẹp (cửa sổ 1024px): chữ nút xuống dòng trong nút, không tràn sang cột PDF làm cột PDF đè lên nút.
+    const css = fs.readFileSync('frontend/css/index-page.css', 'utf8');
+    const rule = css.match(/\.index-sidebar-actions \.btn \{([^}]*)\}/);
+    assert(rule, 'có luật cho nút cột tệp');
+    assert.match(rule[1], /white-space: normal;/);
+    assert.doesNotMatch(rule[1], /nowrap/);
+    assert.match(css, /\.index-sidebar-actions \{[^}]*grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\);/);
+    assert.match(html, /css\/index-page\.css\?v=1\.09"/);
     console.log('Approve dossier self-check: OK');
 })().catch(error => {
     console.error(error);

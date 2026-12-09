@@ -498,7 +498,11 @@
             input.value = fields[key];
             input.classList.add('border-warning');
             const score = scores?.[key];
-            input.title = Number.isFinite(score) ? `Điểm OCR ${score}/100 · Cần xác nhận` : 'Gợi ý OCR · Cần xác nhận';
+            // Giữ tên trường đầu chú thích: trình đọc màn hình và công cụ trợ năng đọc chú thích này thay cho nhãn,
+            // trước đây ô đã điền chỉ còn tên "Gợi ý OCR · Cần xác nhận" (chạy thử 09/12/2026).
+            const fieldName = input.dataset.fieldLabel.replace(/^\s*\d+\s*[-–.:]\s*/, '').trim();
+            const hint = Number.isFinite(score) ? `Điểm OCR ${score}/100 · Cần xác nhận` : 'Gợi ý OCR · Cần xác nhận';
+            input.title = fieldName ? `${fieldName}: ${hint}` : hint;
             input.addEventListener('input', () => {
                 delete input.dataset.headerOcr;
                 input.classList.remove('border-warning');

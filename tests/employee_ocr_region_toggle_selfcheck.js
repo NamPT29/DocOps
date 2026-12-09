@@ -82,7 +82,7 @@ const configure = config => {
     assert.deepEqual(shown(), [false, false, false, false]);
 
     const html = fs.readFileSync('frontend/index.html', 'utf8');
-    assert.match(html, /src="js\/employee_ocr\.js\?v=6"/);
+    assert.match(html, /src="js\/employee_ocr\.js\?v=7"/);
     console.log('Employee OCR region toggle self-check: OK');
 })().catch(error => {
     console.error(error);

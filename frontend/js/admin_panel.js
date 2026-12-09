@@ -481,7 +481,7 @@ async function runBulkSubmissionAction(action) {
     const actionLabel = action === 'delete' ? 'xóa' : 'nộp duyệt';
     const question = action === 'submit_for_review'
         ? bulkSubmitConfirmMessage(submissionIds)
-        : `Bạn có chắc muốn ${actionLabel} ${submissionIds.length} hồ sơ đã chọn?`;
+        : `Bạn có chắc muốn ${actionLabel} ${submissionIds.length} bản nhập đã chọn?`;
     if (!confirm(question)) return;
 
     const res = await apiCall('/api/submissions/bulk-action', {
@@ -490,8 +490,14 @@ async function runBulkSubmissionAction(action) {
         body: JSON.stringify({ submission_ids: submissionIds, action }),
     });
     if (!res) return;
-    alert(`Đã ${actionLabel} thành công ${res.processed_count} hồ sơ.`);
+    // Mỗi dòng chọn là một bản nhập (một PDF), không phải một hồ sơ: trước đây nộp 1 hồ sơ 6 PDF báo "6 hồ sơ".
+    alert(`Đã ${actionLabel} thành công ${res.processed_count} bản nhập.`);
     await fetchSubmissions(submissionsCurrentPage);
+    // Trang nhân viên: khung "Bộ hồ sơ đang giữ" ở tab Nhập hồ sơ phải biết bộ đã nộp xong, không thì nút
+    // "Xin hồ sơ mới" vẫn tắt tới khi bấm Làm mới (chạy thử dữ liệu thật 09/12/2026; kịch bản demo bước 8).
+    if (window.activeProjectId && typeof loadEmployeeDossiers === 'function') {
+        await loadEmployeeDossiers(window.activeProjectId);
+    }
 }
 
 function bulkDeleteSelectedSubmissions() {
@@ -1299,9 +1305,15 @@ function setApproveDossierButton(visible) {
     if (button) button.classList.toggle('d-none', !visible);
 }
 
+// Chỉ đếm tệp của bộ hồ sơ đang mở: hàng chờ kiểm nạp cả hộp, nên khi hai bộ cùng hộp đều đã nộp, đếm cả hàng
+// chờ thì hộp xác nhận ghi "Duyệt 12 tệp" cho bộ chỉ có 6 tệp (chạy thử dữ liệu thật 09/12/2026).
 function pendingReviewFilesInQueue() {
     const queue = typeof uploadedFilesQueue !== 'undefined' && Array.isArray(uploadedFilesQueue) ? uploadedFilesQueue : [];
-    return queue.filter(file => file.temporary_view === true && file.review_status === 'pending_review');
+    const pending = queue.filter(file => file.temporary_view === true && file.review_status === 'pending_review');
+    if (typeof getQueueFolderKey !== 'function') return pending;
+    const current = typeof iframeCurrentIndex === 'number' ? queue[iframeCurrentIndex] : null;
+    const folderKey = current ? getQueueFolderKey(current) : null;
+    return folderKey ? pending.filter(file => getQueueFolderKey(file) === folderKey) : pending;
 }
 
 function approveDossierConfirmMessage(count, label) {

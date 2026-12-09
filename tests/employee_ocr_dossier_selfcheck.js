@@ -9,7 +9,7 @@ const { withTimeout } = require('./js_helpers');
 const html = fs.readFileSync('frontend/index.html', 'utf8');
 const source = fs.readFileSync('frontend/js/employee_ocr.js', 'utf8');
 assert.match(html, /id="ocrHeaderButton"[^\n]*\n[^\n]*id="ocrDossierButton"[^>]*>Gợi ý cả hồ sơ</, 'nút nằm ngay dưới "Gợi ý thông tin văn bản"');
-assert.match(html, /js\/employee_ocr\.js\?v=6"/);
+assert.match(html, /js\/employee_ocr\.js\?v=7"/);
 assert.doesNotMatch(source, /innerHTML/);
 
 function element(id) {

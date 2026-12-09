@@ -96,15 +96,20 @@
 /* Cột tệp gọn: 2 nút chính trên một hàng, chữ phụ nhỏ, danh sách tệp được nhiều chỗ nhất. */
 .index-sidebar-actions {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 0.35rem;
     margin-bottom: 0.5rem;
 }
 
+/* Cột tệp chỉ rộng 26%: ở cửa sổ 1024px chữ nút không vừa một dòng. Trước đây nowrap làm chữ tràn sang cột PDF và cột
+   PDF đè lên nút ("Duyệt cả bộ" bấm không trúng, chạy thử 09/12/2026), nên cho xuống dòng trong nút. */
 .index-sidebar-actions .btn {
     padding: 0.3rem 0.4rem;
     font-size: 0.82rem;
-    white-space: nowrap;
+    line-height: 1.2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    min-width: 0;
 }
 
 /* Theo id: employee_ocr.js đặt lại className của dòng trạng thái OCR. */

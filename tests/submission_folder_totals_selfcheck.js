@@ -67,7 +67,7 @@ const subs = [
     assert.match(fs.readFileSync('frontend/js/admin_panel.js', 'utf8'),
         /res\.folder_totals \? res\.folder_totals\[currentFolder\] \|\| null : null/);
     for (const page of ['frontend/index.html', 'frontend/admin.html']) {
-        assert(fs.readFileSync(page, 'utf8').includes('js/admin_panel.js?v=203.17'), page);
+        assert(fs.readFileSync(page, 'utf8').includes('js/admin_panel.js?v=203.18'), page);
     }
     console.log('Submission folder totals self-check: OK');
 })().catch(error => {

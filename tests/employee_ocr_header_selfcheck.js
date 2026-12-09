@@ -11,7 +11,7 @@ const renderer = fs.readFileSync('frontend/js/form_renderer.js', 'utf8');
 assert.match(html, /id="ocrHeaderButton"/);
 assert.match(html, /id="ocrHeaderImageButton"/);
 assert.match(html, /id="ocrHeaderStatus"[^>]*role="status"/);
-assert.match(html, /js\/employee_ocr\.js\?v=6"/);
+assert.match(html, /js\/employee_ocr\.js\?v=7"/);
 assert.match(renderer, /input\.dataset\.fieldLabel = field\.label;/);
 assert.doesNotMatch(source, /innerHTML/);
 
@@ -135,8 +135,8 @@ withTimeout((async () => {
     assert.equal(inputs.subject.value, '', 'ô chỉ đọc không bị điền');
     assert.equal(inputs.note.value, '', 'ô không khớp nhãn không bị điền');
     assert.ok(inputs.type.classes.has('border-warning'));
-    assert.match(inputs.type.title, /Điểm OCR 88\/100/);
-    assert.match(inputs.date.title, /Cần xác nhận/);
+    assert.equal(inputs.type.title, 'Tên loại văn bản: Điểm OCR 88/100 · Cần xác nhận', 'chú thích giữ tên trường');
+    assert.equal(inputs.date.title, 'Ngày ban hành: Gợi ý OCR · Cần xác nhận');
     assert.equal(drafts, 1);
     assert.match(status.textContent, /Đã điền 3 ô từ Tesseract tiếng Việt/);
     assert.equal(button.disabled, false);
