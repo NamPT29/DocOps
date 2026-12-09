@@ -1,4 +1,4 @@
-# QC-01. Quy chuẩn mặc định cho dự án số hóa (v0.4.2, 05/12/2026)
+# QC-01. Quy chuẩn mặc định cho dự án số hóa (v0.4.2, 05/12/2026; tài liệu cập nhật 09/12/2026)
 
 **Mục đích:** các câu hỏi nghiệp vụ chưa có câu trả lời chính thức được chốt tạm bằng giá trị mặc định ở đây, để hệ thống làm được ngay.
 Khi có thông tin thật (từ Duy Vũ hoặc khách hàng), chỉ cần **sửa giá trị trong tài liệu này và nâng phiên bản**.
@@ -15,10 +15,10 @@ Quy ước:
 | QC-01 | Chuẩn metadata đầu ra | **Khối Nhà nước** (bộ trường `Metadata_Tong`, gói SIP). Chỉ có một chuẩn xuất | Mẫu | Không |
 | QC-02 | Mã cơ quan, ký hiệu hồ sơ | Admin nhập khi tạo dự án; hệ thống ghép mã theo QC-03 | Giả định | Có |
 | QC-03 | Mã hồ sơ / mã văn bản | `{Mã cơ quan}.{Năm}.{Số HS 2 chữ số}[.{Ký hiệu}]` / mã hồ sơ + `.{STT 7 chữ số}` | Mẫu | Ký hiệu: có |
-| QC-04 | Cây thư mục bàn giao | `<Gốc>\<Cơ quan>\<Năm>\<THBQ viết tắt>\<Mã phông>\<Mã hồ sơ>\<Mã văn bản>[_signed].pdf` | Mẫu | Gốc: có |
+| QC-04 | Cây thư mục bàn giao | `<Gốc>\<Mã cơ quan>\<Năm>\<Mã hồ sơ>\<Mã văn bản>.pdf` (rút gọn từ 08/12/2026, bỏ cấp THBQ và Mã phông) | Mẫu + người dùng chọn | Gốc: không (theo tên dự án) |
 | QC-05 | Ngày văn bản | **1 ô** `dd/mm/yyyy`; cho phép thiếu ngày/tháng (xem mục "Ngày thiếu thông tin") | Mẫu | Không |
 | QC-06 | Tính sản lượng scan | **Quy đổi A4** = A4×1 + A3×2 + A2×4 + A1×8 + A0×16, vượt khổ >10% tính lên 1 khổ | Mẫu | Không (scan làm ngoài phần mềm từ 04/12/2026; giữ làm tham khảo) |
-| QC-07 | Giấy xấu | Đánh dấu ở **cấp hộp** khi chỉnh lý (chỉnh lý làm ngoài phần mềm; cột giấy xấu của mục lục vẫn đọc). Hệ số đơn giá **1,3** | Giả định | Không (chi trả tính ngoài phần mềm) |
+| QC-07 | Giấy xấu | Đánh dấu ở **cấp hộp** khi chỉnh lý (chỉnh lý làm ngoài phần mềm). Hệ số đơn giá **1,3** | Giả định | Không (chi trả tính ngoài phần mềm) |
 | QC-08 | Kiểm tra chất lượng | Ngưỡng lỗi 5%; check nhập liệu một vòng; hạn xử lý hộp 2 ngày | BA v1.0 | Có |
 | QC-09 | Chấm công | NS / CC / NS.OT / CC.OT; tối đa 4 việc/người/ngày; ≤ 14 giờ/ngày; hệ số OT 1,2; Chủ nhật 1,4 | Mẫu | Không (chi trả tính ngoài phần mềm) |
 | QC-10 | Định mức công việc | Theo bảng QC-10 bên dưới | Mẫu + giả định | Có |
@@ -40,21 +40,23 @@ Hồ sơ xuất khối Đảng (`DANG-HD40`) đã bỏ theo quyết định củ
 
 - **Mã hồ sơ:** `{Mã cơ quan}.{Năm}.{Số hồ sơ}[.{Ký hiệu}]`, ví dụ `H05.02.02.2008.01.HC`.
   - Mã cơ quan: Admin nhập khi tạo dự án (bắt buộc).
-  - Năm: năm của hộp chứa hồ sơ (cột *Năm* của mục lục, cũng là thư mục năm `<Năm>\<Hộp>`, QC-16). Hồ sơ nhập từ mục lục cũ chưa có cột Năm thì dùng năm của *Thời gian bắt đầu*.
-  - Số hồ sơ: lấy từ mục lục, bù 0 cho đủ 2 chữ số (`1` → `01`; từ 100 giữ nguyên). Số hồ sơ **đánh liên tục trong cả năm**, không đánh lại từ 1 ở mỗi hộp (người dùng xác nhận 05/12/2026): mã hồ sơ không có số hộp, nên trong một năm không được có hai hồ sơ cùng số.
-  - Ký hiệu: tùy chọn, theo phông/nhóm (ví dụ `HC`).
+  - Năm: năm của hộp chứa hồ sơ, tức thư mục năm ngay trên thư mục hộp (`<Năm>\<Hộp>\<Hồ sơ>`). Dự án tải PDF theo `<Hộp>\<Hồ sơ>` (không có cấp Năm) thì dùng **Năm của hồ sơ** trong Cài đặt dự án (migration 0029); có thư mục Năm thì thư mục thắng. Thiếu cả hai thì Xem trước đóng gói báo "Không đọc được năm".
+  - Số hồ sơ: đọc từ tên thư mục hồ sơ (ví dụ `0001` → 1, `12a` → 12 kèm hậu tố `a`), bù 0 cho đủ 2 chữ số (`1` → `01`; từ 100 giữ nguyên). Số hồ sơ **đánh liên tục trong cả năm**, không đánh lại từ 1 ở mỗi hộp (người dùng xác nhận 05/12/2026): mã hồ sơ không có số hộp, nên trong một năm không được có hai hồ sơ cùng số.
+  - Ký hiệu: tùy chọn, lấy ở Cài đặt dự án (ví dụ `HC`); áp cho mọi hồ sơ của dự án.
 - **Mã văn bản:** mã hồ sơ + `.` + STT 7 chữ số, ví dụ `H05.02.02.2008.01.HC.0000001`. STT đánh theo **thứ tự tự nhiên** của tên file trong thư mục hồ sơ (QC-12).
-- **File bìa** (`BIA.pdf` hoặc tên chứa `BIA`) không tính là văn bản: không đánh STT, đi theo hồ sơ.
+- **File bìa** (tên file chứa `BIA`, không phân biệt chữ hoa thường và dấu, ví dụ `BIA.pdf`, `Bìa.pdf`) không tính là văn bản: không đánh STT, đi theo hồ sơ với tên `<Mã hồ sơ>_BIA.pdf`. Ô bìa chỉ tính lỗi ở file bìa; sửa bìa là sửa cho cả bộ hồ sơ.
 
 ## QC-04. Cây thư mục bàn giao
 
 ```
-<Gốc>\<Cơ quan>\<Năm>\<THBQ viết tắt>\<Mã phông>\<Mã hồ sơ>\<Mã văn bản>[_signed].pdf
+<Gốc>\<Mã cơ quan>\<Năm>\<Mã hồ sơ>\<Mã văn bản>.pdf
+<Gốc>\<Mã cơ quan>\<Năm>\<Mã hồ sơ>\<Mã hồ sơ>_BIA.pdf
 ```
-- `<Gốc>` mặc định `CSDL_SOHOA_<Mã dự án>`.
+- `<Gốc>` là `CSDL_SOHOA_<tên dự án không dấu>`.
 - `<Năm>` cùng năm với mã hồ sơ (QC-03): năm của hộp.
-- THBQ viết tắt theo danh mục QC-13 (`VV`, `LD`, ...).
-- Hậu tố `_signed` chỉ có sau khi file đã ký số.
+- Từ 08/12/2026 (người dùng chọn tối giản đóng gói): bỏ cấp THBQ viết tắt và Mã phông khỏi đường dẫn; hệ thống không đọc mục lục khi đóng gói. Dạng đầy đủ theo mẫu khảo sát là `<Gốc>\<Cơ quan>\<Năm>\<THBQ viết tắt>\<Mã phông>\<Mã hồ sơ>\<Mã văn bản>[_signed].pdf`, giữ làm tham khảo khi bên nhận yêu cầu.
+- Hậu tố `_signed` (sau khi ký số) do công cụ ký ngoài hệ thống thêm.
+- Xem trước đóng gói báo vấn đề theo từng file: chưa có Mã cơ quan; file không nằm trong thư mục hồ sơ; tên thư mục hồ sơ không đọc được số; không đọc được năm; văn bản chưa hoàn thành nhập liệu.
 - Tên thư mục và tên file: chỉ chữ không dấu, số, `.`, `_`, `-`; không khoảng trắng.
 
 ## Bộ trường hồ sơ (hồ sơ xuất `NN-SIP`)
@@ -62,18 +64,20 @@ Hồ sơ xuất khối Đảng (`DANG-HD40`) đã bỏ theo quyết định củ
 | Trường | Tên kỹ thuật | Kiểu | Bắt buộc | Ghi chú |
 |---|---|---|---|---|
 | Mã hồ sơ | fileCode | Chuỗi ≤ 100 | Có | Sinh tự động (QC-03) |
-| Tiêu đề hồ sơ | title | Chuỗi ≤ 1000 | Có | Từ mục lục |
-| Thời hạn bảo quản | maintenance | Mã | Có | QC-13 |
+| Tiêu đề hồ sơ | title | Chuỗi ≤ 1000 | Có | Từ bìa đã nhập |
+| Thời hạn bảo quản | maintenance | Mã | Có | QC-13; từ ô bìa "Thời hạn bảo quản" nếu biểu mẫu có |
 | Chế độ sử dụng | mode | Mã | Có | Mặc định `01` |
 | Ngôn ngữ | language | Mã | Có | Mặc định `01` (tiếng Việt) |
-| Thời gian bắt đầu / kết thúc | startDate / endDate | dd/mm/yyyy | Có | |
+| Thời gian bắt đầu / kết thúc | startDate / endDate | dd/mm/yyyy | Có | Từ bìa đã nhập |
 | Từ khóa | keyword | Chuỗi | Không | |
 | Tổng số văn bản | totalDoc | Số | Có | Tự đếm |
-| Số tờ | numberOfPaper | Số | Có | Từ mục lục |
+| Số tờ | numberOfPaper | Số | Có | Từ bìa đã nhập |
 | Số trang | numberOfPage | Số | Có | Tự đếm từ PDF |
 | Tình trạng vật lý | format | Chuỗi | Không | Mặc định `Bình thường` |
 | Ký hiệu thông tin, Mức độ tin cậy, Mã hồ sơ giấy, Chế độ dự phòng, Tình trạng dự phòng, Ghi chú | | | Không | Mức độ tin cậy mặc định `02` |
-| Bổ sung: Mục lục số, Hộp số, Hồ sơ số, Tên phông, Mã phông, Giai đoạn/Nhiệm kỳ, Path | | | Có (trừ nhiệm kỳ) | Từ mục lục và cấu hình dự án |
+| Bổ sung: Mục lục số, Hộp số, Hồ sơ số, Tên phông, Mã phông, Giai đoạn/Nhiệm kỳ, Path | | | Có (trừ nhiệm kỳ) | Hộp số, Hồ sơ số, Path theo thư mục; Mục lục số, Tên phông, Mã phông, Giai đoạn để trống (từ 08/12/2026) |
+
+Thông tin hồ sơ lấy ở bản nhập của file bìa (chưa nhập bìa thì file đầu tiên đã nhập của hồ sơ), dò ô theo nhãn biểu mẫu: Tiêu đề hồ sơ, Thời gian bắt đầu, Thời gian kết thúc, Thời hạn bảo quản, Số tờ.
 
 ## Bộ trường văn bản (mặc định)
 
@@ -177,15 +181,10 @@ Bổ sung theo dữ liệu đã bàn giao: **Dự thảo**, **Tờ trình**, **B
 - Số văn bản giữ nguyên chuỗi (không đổi `01` thành `1`).
 - Đổi tên file theo QC-03/QC-04, ghi nhật ký cặp *đường dẫn cũ → mới* và trạng thái từng file; cho phép xuất nhật ký ra Excel.
 
-## QC-16. Mục lục chỉnh lý (đầu vào import)
-Dùng file mẫu `docs/standards/Mau_Muc_luc_chinh_ly.xlsx`:
-- Mỗi dòng một hồ sơ, tiêu đề cột ở dòng 1, dữ liệu từ dòng 2.
-- Cột **Năm** (bắt buộc, 4 chữ số): năm của thư mục năm chứa hộp. Mỗi năm đánh số hộp lại từ 001, nên một hộp là cặp (Năm, Hộp số).
-- Cột **Hồ sơ số**: đánh liên tục trong cả năm, không đánh lại từ 1 ở mỗi hộp (QC-03). Trong cùng một Năm, hai dòng khác hộp không được trùng Hồ sơ số (hậu tố chữ như `12a` tính là số khác `12`), kể cả với hồ sơ của hộp đã nhập ở lần trước.
-- Cấu trúc thư mục PDF tải lên: `<Năm>\<Hộp>\<Hồ sơ>\*.pdf`, ví dụ `1997\001\0001\*.pdf`. Thư mục năm nằm ngay trên thư mục hộp, nên dự án dùng mục lục phải đặt cấp hộp từ 2 trở lên.
-- Khóa ghép mục lục với thư mục PDF: **Năm + Hộp số + Hồ sơ số** ↔ đường dẫn thư mục `<Năm>\<Hộp>\<Hồ sơ>` (bù 0 theo số chữ số lớn nhất trong hộp).
-- Lỗi theo dòng: thiếu cột bắt buộc, Năm sai, trùng (Năm, Hộp số, Hồ sơ số), trùng (Năm, Hồ sơ số) ở hộp khác (trong file hoặc với hồ sơ đã nhập), ngày sai định dạng, ngày bắt đầu > ngày kết thúc, THBQ không có trong danh mục.
-- Mục lục nhập trước khi có cột Năm: hồ sơ chưa có năm. Lần nhập mục lục có cột Năm sau đó gán năm cho chúng (hộp số xuất hiện ở nhiều năm thì nhận năm nhỏ nhất); tải thư mục `<Năm>\<Hộp>` lên cũng gán năm cho hộp chờ scan cùng số.
+## QC-16. Mục lục chỉnh lý (đầu vào import) — không còn dùng
+Từ 08/12/2026 (MG1) hệ thống không nhập và không đọc mục lục chỉnh lý: mã hồ sơ, cây thư mục lấy theo thư mục PDF (QC-03, QC-04), thông tin hồ sơ lấy từ bìa đã nhập. Giao diện "Mục lục hồ sơ" và mục "Phông lưu trữ" của Cài đặt dự án đã gỡ; mã nhập mục lục, bảng `arrangement_*` và cột `project_policies.fonds_code`, `fonds_name`, `catalog_number` (migration 0028) còn giữ, không dùng. File mẫu `docs/standards/Mau_Muc_luc_chinh_ly.xlsx` giữ làm tham khảo.
+
+Cấu trúc thư mục PDF tải lên: `<Năm>\<Hộp>\<Hồ sơ>\*.pdf`, ví dụ `1997\001\0001\*.pdf`; mỗi năm đánh số hộp lại từ 001, nên một hộp là cặp (Năm, Hộp số). Dự án tải theo `<Hộp>\<Hồ sơ>\*.pdf` thì nhập Năm của hồ sơ trong Cài đặt dự án (QC-03). Số hồ sơ đánh liên tục trong cả năm.
 
 ---
 
@@ -201,3 +200,4 @@ Dùng file mẫu `docs/standards/Mau_Muc_luc_chinh_ly.xlsx`:
 | 0.4 | 05/12/2026 | Thu hẹp phạm vi (04/12/2026): Chỉnh lý, Scan, Check scan làm ngoài phần mềm. QC-10 tách định mức CL, SC-A4/A3, CS-1 sang bảng tham khảo (hệ thống không dùng); QC-06 chỉ còn tham khảo; QC-16 gọi thư mục PDF thay cho thư mục scan |
 | 0.4.1 | 05/12/2026 | Người dùng xác nhận số hồ sơ đánh liên tục trong năm: QC-03 ghi rõ; QC-16 chặn mục lục trùng (Năm, Hồ sơ số) giữa các hộp ngay lúc Xem trước (trước đây chỉ phát hiện khi đóng gói, hồ sơ trùng mã bị loại khỏi gói). Mẫu mục lục lên phiên bản 0.3 |
 | 0.4.2 | 05/12/2026 | Bỏ hồ sơ xuất khối Đảng (`DANG-HD40`), chỉ giữ khối Nhà nước (`NN-SIP`). QC-01 không còn cấu hình theo dự án: bỏ mục "Chuẩn xuất dữ liệu" khỏi Cài đặt dự án, migration 0022 xóa cột `project_policies.export_profile` |
+| (tài liệu) | 09/12/2026 | Cập nhật tài liệu cho khớp mã sau MG1, SN8, XC3; không đổi giá trị `QC_VERSION` trong mã (vẫn v0.4.2). QC-03: số hồ sơ đọc từ tên thư mục, ký hiệu ở Cài đặt dự án, năm từ thư mục Năm hoặc Năm của hồ sơ; QC-04 bỏ cấp THBQ và Mã phông; bộ trường hồ sơ lấy từ bìa; file bìa nhận theo tên chứa BIA không phân biệt hoa thường và dấu; QC-16 không còn dùng |
