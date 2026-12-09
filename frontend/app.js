@@ -5,6 +5,8 @@ async function initApp() {
         // Reconcile persisted local files with the current assignment first.
         const hasCheckId = new URLSearchParams(window.location.search).has('check_id');
         if (hasCheckId) {
+            // Màn kiểm không chọn dự án: ẩn ô "Dự án đang nhập", trước đây kẹt "Đang tải dự án được giao" (demo 09/12/2026).
+            document.getElementById('employeeProjectCard')?.classList.add('d-none');
             fetchSchema();
         } else {
             let projectWorkspaceLoaded = false;

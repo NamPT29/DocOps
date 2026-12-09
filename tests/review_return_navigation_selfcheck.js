@@ -59,6 +59,7 @@ const backToAdminBtn = {
     classList: { add() {}, remove() {} },
 };
 const genericClassList = { add() {}, remove() {} };
+const projectCardClasses = new Set();
 const appSandbox = {
     URLSearchParams,
     currentUser: { id: 1, role: 'admin' },
@@ -73,6 +74,7 @@ const appSandbox = {
             if (id === 'backToAdminBtn') return backToAdminBtn;
             if (id === 'employeeTabs' || id === 'fileSidebar') return { classList: genericClassList };
             if (id === 'pdfViewerCol') return { classList: genericClassList };
+            if (id === 'employeeProjectCard') return { classList: { add: c => projectCardClasses.add(c), remove: c => projectCardClasses.delete(c) } };
             if (id === 'templateSelectContainer') {
                 return { style: { setProperty() {} } };
             }
@@ -94,6 +96,8 @@ assert.equal(
     '/admin.html?project_id=7&project_view=review&return_folder=00000000%2F004%2F0011#projects',
 );
 assert(backToAdminBtn.innerHTML.includes('Về kiểm duyệt hồ sơ dự án'));
+// Màn kiểm: ô "Dự án đang nhập" phải ẩn, không để kẹt chữ "Đang tải dự án được giao".
+assert(projectCardClasses.has('d-none'), 'màn kiểm phải ẩn ô dự án');
 
 assert(adminPageSource.includes("window.location.hash === '#projects'"));
 assert(adminPageSource.includes('restoreProjectManagementNavigation()'));
