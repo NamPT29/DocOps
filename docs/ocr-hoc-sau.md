@@ -140,13 +140,75 @@ python scripts/ocr_eval.py --pdf-dir D:\ocr\gia_lap\pdf --answers D:\ocr\gia_lap
 python scripts/ocr_eval.py --pdf-dir samples_local/ocr_sohoaocr/pdf --answers samples_local/ocr_sohoaocr/dap_an.xlsx --out samples_local/ocr_sohoaocr/ket_qua_vietocr --engine vietocr --image-only
 ```
 
+### 3.4. Bộ đọc trong sản phẩm, trên dữ liệu thật (lát AI1d, 09/12/2026)
+
+Đo trên máy nội bộ có dữ liệu thật (dữ liệu không rời máy, nằm trong `samples_local/` đã loại khỏi Git; tài liệu này
+chỉ ghi số tổng hợp).
+
+- Bộ đo: 60 công văn của một bộ ngành năm 1997, 12 hồ sơ × 5 văn bản chọn ngẫu nhiên.
+  - Đều là bản scan không có lớp chữ.
+  - Đa số có số và ngày viết tay chèn vào dòng in sẵn.
+  - Có văn bản đánh máy chữ.
+- Đáp án lập theo hai bước, nên có thể nghiêng về cách đọc của bản nháp:
+  - Claude đọc ảnh đầu trang 1 và ghi bản nháp; 46/59 dòng được đánh dấu chỗ phân vân (thường là số viết tay).
+  - Người dùng soát lại từng dòng trên ảnh và PDF gốc, sửa 4/295 ô, rồi tự điền văn bản còn lại.
+- Phân loại theo tên loại: 57 công văn, 2 công điện, 1 giấy phép. Trích yếu có ở 58/60 văn bản; hai công điện viết tay không có.
+- Cách chấm như mục 3.2 (`scripts/ocr_eval.py --image-only`), cùng máy đo.
+  - Một ô ngày trong phiếu bị Excel tự đổi thành kiểu ngày và đảo ngày với tháng. Ô này được sửa lại theo ảnh trước khi
+    chấm.
+  - Bộ chấm từ lát này đọc ô kiểu ngày thành dd/mm/yyyy và in cảnh báo.
+
+| Bộ đọc | Tên loại | Số, ký hiệu | Ngày ban hành | Cơ quan ban hành | Trích yếu | Đúng cả 5 trường | p50 (s/trang) | p95 (s/trang) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Tesseract | 53,3% | 0,0% | 8,3% | 61,7% | 6,9% | 0/58 (0,0%) | 1,09 | 2,01 |
+| **VietOCR** | **76,7%** | **11,7%** | **51,7%** | **73,3%** | **20,7%** | 0/58 (0,0%) | 4,78 | 7,57 |
+
+Phân tích lỗi (đếm trên `chi_tiet.csv`):
+
+- **Số, ký hiệu.**
+  - Phần ký hiệu in sẵn sau dấu "/" đúng 36/60 ở cả hai bộ đọc.
+  - Phần số viết tay là chỗ hỏng:
+    - VietOCR đúng 7/60.
+    - 17 lần VietOCR đọc được ký hiệu nhưng bỏ mất số (chỉ còn "/<ký hiệu>").
+    - Các lần còn lại đọc sai một hai chữ số.
+  - Tesseract không đọc đúng số nào.
+- **Ngày ban hành.**
+  - VietOCR đúng 51,7%; còn 20 văn bản bỏ trống, phần lớn vì ngày viết tay đè lên chữ in "ngày".
+  - Tesseract bỏ trống 51/60.
+- **Trích yếu.** Phần lớn lỗi của VietOCR (19/34 ô sai) do bị cắt cụt, không phải đọc sai chữ.
+  - Quy tắc nối dòng xuống của "V/v" chỉ lấy các từ viết thường, để tránh dính chữ của cột phải.
+  - Vì vậy nó dừng ở từ viết hoa hoặc chữ số đầu tiên, nên mất các đuôi kiểu "… quý I/1997", "… Dự án <mã>".
+  - 12 ô bỏ trống: trích yếu ghi "Trích yếu: …" không có chữ "V/v", hoặc nằm dưới dòng "Kính gửi".
+- **Cơ quan ban hành.**
+  - 8/16 ô sai của VietOCR đọc đúng tên cơ quan nhưng dính thêm chữ phía sau ("<tên cơ quan> SỐ …", "… KÍNH GỬI: …").
+  - Các ô sai còn lại lấy nhầm một dòng trong thân văn bản.
+- **Đúng cả 5 trường: 0/58 ở cả hai bộ đọc.** Ô số, ký hiệu và ô trích yếu gần như không bao giờ cùng đúng.
+
+Kết luận:
+- VietOCR hơn Tesseract ở cả 5 trường; khác biệt rõ nhất ở ngày ban hành (51,7% so với 8,3%).
+- Trên công văn cũ có số viết tay, gợi ý OCR mới giúp được tên loại, cơ quan, ngày và phần đầu trích yếu. Người nhập vẫn
+  phải gõ số văn bản. Màn hình nhập đã tô viền vàng mọi ô OCR điền, để người nhập kiểm.
+- Số liệu thấp hơn mục 3.1 (VietOCR: số ký hiệu 46,0%, đúng cả 5 trường 21,6%). Nguyên nhân là bộ dữ liệu khác:
+  - Mục 3.1 là bộ SoHoaOCR, nhiều văn bản có số in sẵn.
+  - Bộ này hầu như toàn số viết tay.
+- Không chỉnh quy tắc trích trên chính 60 văn bản này, để số liệu báo cáo không bị "học thuộc" bộ đo (cùng nguyên tắc
+  mục 3.3). Hai chỗ sửa rẻ nhất cần làm và đo trên một bộ có đáp án khác:
+  - nối dòng trích yếu chấp nhận từ viết hoa và chữ số khi không phải địa danh, ngày tháng;
+  - cắt tên cơ quan tại "Số", "KÍNH GỬI".
+
+Lệnh đo (máy nội bộ):
+
+```
+python scripts/ocr_eval.py --pdf-dir "samples_local/Dataset real/data test ocr" --answers samples_local/ocr_ai1/dap_an_60.csv --out samples_local/ocr_ai1/ket_qua_vietocr --engine vietocr --image-only
+```
+
 ## 4. Hạn chế và hướng phát triển
 
 - Chậm hơn Tesseract khoảng 4–5 lần trên CPU (mục 3.2: 3,8–4,4 s so với 0,8–0,9 s mỗi trang). Nút "Gợi ý cả hồ sơ" đọc trước các PDF chưa nhập trong lúc
   người nhập làm file hiện tại nên che được phần lớn thời gian chờ. Hướng tăng tốc: giải mã VietOCR có bộ nhớ đệm
   (KV cache) hoặc theo lô nhiều dòng cùng độ rộng; dò dòng bản mobile; GPU.
-- Chưa đo bộ đọc tích hợp trên dữ liệu thật (mục 3.1 là cặp mô hình cùng loại chạy qua PaddleOCR). Việc đầu tiên khi có
-  máy nội bộ: chạy lệnh đo lại ở cuối mục 3.3.
+- Trên công văn cũ có số viết tay (mục 3.4), VietOCR chỉ đọc đúng 7/60 số văn bản, và chưa văn bản nào đúng cả 5 trường.
+  Trích yếu bị cụt ở từ viết hoa hoặc chữ số đầu tiên. Cần sửa quy tắc và đo lại trên một bộ có đáp án khác.
 - Văn bản chữ máy chữ kiểu cũ: VietOCR chưa hơn Tesseract (mục 3.2), hay nhầm dấu trên chữ in hoa.
 - Số và ngày viết tay chèn vào dòng in sẵn vẫn là chỗ khó nhất (OB1: VietOCR đọc đúng số ký hiệu 46%, ngày 53% trên văn bản
   thật). Hướng: tinh chỉnh (fine-tune) VietOCR trên các dòng "Số: …", "ngày … tháng … năm …" cắt từ hồ sơ đã nhập và duyệt

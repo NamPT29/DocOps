@@ -86,6 +86,26 @@ def test_read_answers_from_csv_with_vietnamese_headers_and_xlsx(tmp_path):
         ev.read_answers(tmp_path / "thieu.csv")
 
 
+def test_read_answers_turns_excel_date_cells_into_day_month_year(tmp_path, capsys):
+    """Gõ "04/01/1997" vào Excel thường bị đổi thành ô kiểu ngày: không được đọc thành "1997-01-04 00:00:00"."""
+    from datetime import date, datetime
+
+    book = Workbook()
+    book.active.append(["file", "Ngày ban hành", "Số, ký hiệu"])
+    book.active.append(["a.pdf", datetime(1997, 1, 4), "59/KH-TC"])
+    book.active.append(["b.pdf", date(2020, 12, 31), "1/QĐ"])
+    book.active.append(["c.pdf", "05/01/2020", "2/QĐ"])
+    book.save(tmp_path / "dap_an.xlsx")
+
+    answers = ev.read_answers(tmp_path / "dap_an.xlsx")
+
+    assert [answer["issuedDate"] for answer in answers] == ["04/01/1997", "31/12/2020", "05/01/2020"]
+    assert ev.normalize("issuedDate", answers[0]["issuedDate"]) == "04/01/1997"
+    warning = capsys.readouterr().err
+    assert "a.pdf" in warning and "b.pdf" in warning and "c.pdf" not in warning
+    assert "đảo ngày và tháng" in warning
+
+
 def test_evaluate_and_summarize(tmp_path):
     for name in ("a.pdf", "b.pdf", "c.pdf"):
         (tmp_path / name).write_bytes(b"%PDF")

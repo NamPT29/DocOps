@@ -37,7 +37,7 @@ import sys
 import time
 import unicodedata
 from contextlib import closing, contextmanager, nullcontext
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -440,11 +440,24 @@ def read_answers(path: Path) -> list[dict]:
         raise ValueError("File đáp án thiếu cột file (hoặc Tệp).")
     answers = []
     for raw in rows[1:]:
-        item = {column: ("" if value is None else str(value).strip())
-                for column, value in zip(columns, raw) if column}
+        item = {column: _answer_text(value) for column, value in zip(columns, raw) if column}
         if item.get("file"):
             answers.append(item)
+            dated = [column for column, value in zip(columns, raw) if column and isinstance(value, (date, datetime))]
+            if dated:
+                print(f"Cảnh báo: {item['file']}: ô {', '.join(dated)} là kiểu ngày của Excel, đã đọc thành "
+                      f"{', '.join(item[column] for column in dated)}. Excel có thể đã đảo ngày và tháng theo thiết lập "
+                      "máy: hãy kiểm lại, và nhập ngày dạng chữ (định dạng ô Text).", file=sys.stderr)
     return answers
+
+
+def _answer_text(value) -> str:
+    """Ô Excel kiểu ngày (Excel tự đổi khi gõ "04/01/1997") đọc thành dd/mm/yyyy, không thành "1997-04-01 00:00:00"."""
+    if value is None:
+        return ""
+    if isinstance(value, (date, datetime)):
+        return f"{value:%d/%m/%Y}"
+    return str(value).strip()
 
 
 # --- Chạy đo -------------------------------------------------------------------------
