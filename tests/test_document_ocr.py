@@ -362,7 +362,7 @@ def test_text_layer_also_reads_the_left_column(fake_engines):
     ]
     assert fake_engines["render"] == [], "có lớp chữ thì không nhận dạng ảnh"
     assert result["method"] == "text_layer"
-    assert result["pipeline"] == "docops-vie-header-v4"
+    assert result["pipeline"] == "docops-vie-header-v5"
     assert result["fields"]["code"] == "706/QĐ-SNV"
     assert (result["fields"]["codeNumber"], result["fields"]["codeNotation"]) == ("706", "/QĐ-SNV")
     assert result["fields"]["organName"] == "SỞ NỘI VỤ"

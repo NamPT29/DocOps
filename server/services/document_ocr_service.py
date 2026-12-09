@@ -253,7 +253,7 @@ def extract_fields(text):
 
 
 PDF_LOCK = Lock()
-PIPELINE_VERSION = "docops-vie-header-v4"
+PIPELINE_VERSION = "docops-vie-header-v5"  # v5: lát AI1e (trích yếu cột trái)
 HEADER_HEIGHT = 0.42  # phần đầu trang 1 được đọc
 # Cột trái của thể thức văn bản (tên cơ quan, "Số: ...", "V/v ..."): đọc riêng một lần nữa để
 # dòng số ký hiệu không bị ghép với địa danh, ngày tháng ở cột phải. Đo trên 30 văn bản giả lập:
