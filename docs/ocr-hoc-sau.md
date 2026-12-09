@@ -202,6 +202,48 @@ Lệnh đo (máy nội bộ):
 python scripts/ocr_eval.py --pdf-dir "samples_local/Dataset real/data test ocr" --answers samples_local/ocr_ai1/dap_an_60.csv --out samples_local/ocr_ai1/ket_qua_vietocr --engine vietocr --image-only
 ```
 
+### 3.5. Sau khi sửa quy tắc trích, trên bộ kiểm định (lát AI1e, 09/12/2026)
+
+Lát AI1e sửa quy tắc trích trích yếu và tên cơ quan (mô tả ở `docs/plans/STATUS.md`). Quy tắc được dò lỗi trên 60
+văn bản của mục 3.4, nên số đo lại trên chính bộ đó sẽ đẹp hơn thực tế. Vì vậy quy tắc được chốt và commit trước, rồi
+mới mở một bộ kiểm định chưa từng dùng để chỉnh.
+
+- Bộ kiểm định: 36 công văn cùng nguồn với mục 3.4, 12 hồ sơ × 3 văn bản chọn ngẫu nhiên (seed cố định), không trùng
+  60 văn bản cũ. Phân loại: 34 công văn, 2 công điện; trích yếu có ở 33/36.
+- Đáp án lập như mục 3.4: Claude đọc nháp (8/36 dòng có chỗ phân vân), người dùng soát trên ảnh, giữ nguyên 180/180 ô.
+  Ô đáp án định dạng văn bản nên không còn lỗi Excel tự đổi ngày.
+- Chấm cùng bộ đáp án, cùng máy, với code trước AI1e (commit 193243d) và sau AI1e.
+
+| Bộ đọc | Code | Tên loại | Số, ký hiệu | Ngày ban hành | Cơ quan ban hành | Trích yếu | Đúng cả 5 trường | p50 (s/trang) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Tesseract | trước | 58,3% | 0,0% | 2,8% | 50,0% | 12,1% | 0/33 | 1,10 |
+| Tesseract | sau | 77,8% | 0,0% | 2,8% | 69,4% | 30,3% | 0/33 | 1,18 |
+| VietOCR | trước | 63,9% | 27,8% | 50,0% | 44,4% | 15,2% | 0/33 | 5,14 |
+| **VietOCR** | **sau** | **88,9%** | 27,8% | 50,0% | **75,0%** | **57,6%** | **2/33 (6,1%)** | 4,56 |
+
+Nhận xét:
+- Mức tăng giữ được trên văn bản mới: với VietOCR, trích yếu 15,2% → 57,6%, cơ quan 44,4% → 75,0%, tên loại
+  63,9% → 88,9% (tên loại tăng vì nhận ra trích yếu "V/v" thì biết là công văn). Tesseract tăng cùng chiều.
+- Số, ký hiệu và ngày không đổi, đúng như dự kiến: lát này không sửa hai trường đó; lỗi ở đây là số và ngày viết tay.
+- Trích yếu VietOCR, 13 ô sai và 1 ô bỏ trống:
+  - 9 ô đọc sai một hai ký tự (dấu thanh, "đi" thành "di"…); quy tắc đã lấy đúng đoạn.
+  - 3 ô còn dính tiền tố: "Về việc" viết đầy đủ (2) và "V/v" bị đọc sai thành chữ khác (1).
+  - 1 ô dính dấu ngoặc kép bao quanh.
+- Cơ quan VietOCR, 5 ô sai và 4 ô bỏ trống:
+  - 2 ô dính dòng tiêu ngữ bị đọc sai (không khớp mẫu tách quốc hiệu).
+  - 2 ô bị cắt mất chữ cuối viết thường (tên kiểu "Bộ Tài chính"): bước bỏ đuôi viết thường của AI1e chỉ giữ được tên viết
+    hoa mọi chữ đầu.
+  - 1 ô ở công điện lấy cả dòng "… điện: <nơi nhận>".
+- Đúng cả 5 trường vẫn thấp (2/33) vì số văn bản viết tay; trích yếu và cơ quan giờ không còn là nút thắt chính.
+- Các chỗ sửa tiếp theo, nếu làm, cần một bộ kiểm định khác nữa: bỏ tiền tố "Về việc", giữ chữ cuối viết thường của
+  tên cơ quan, cắt dòng "… điện:" ở công điện.
+
+Lệnh đo (máy nội bộ; code trước AI1e chạy từ một git worktree ở commit 193243d):
+
+```
+python scripts/ocr_eval.py --pdf-dir "samples_local/Dataset real/data test ocr" --answers samples_local/ocr_ai1/bo_kiem_dinh/phieu_kiem_dinh.xlsx --out samples_local/ocr_ai1/bo_kiem_dinh/kq_sau_vietocr --engine vietocr --image-only
+```
+
 ## 4. Hạn chế và hướng phát triển
 
 - Chậm hơn Tesseract khoảng 4–5 lần trên CPU (mục 3.2: 3,8–4,4 s so với 0,8–0,9 s mỗi trang). Nút "Gợi ý cả hồ sơ" đọc trước các PDF chưa nhập trong lúc
