@@ -50,7 +50,15 @@ NOTATION_ONLY = re.compile(
     r"(?:(?<!\w)S|^[\W_]*s)[ốôoỐÔO]\s*[:.]?[^/\n]{0,8}?\s*"
     r"(/(?:\s*[\wĐđ-]+\s*/)*\s*[\wĐđ-]*[A-ZĐ][\wĐđ-]*)"
 )
-LETTER_SUBJECT = re.compile(r"(?<!\w)V\s*/\s*v\s*[:.]?\s*(.+)", re.I)
+# "V/v", "V.v", "V.V", "Vv" (văn bản cũ viết nhiều kiểu, lát AI1e).
+LETTER_SUBJECT = re.compile(r"(?<!\w)V(?:\s*[/.]\s*v|v(?!\w))\s*[:.]?\s*(.+)", re.I)
+# Nhãn "Trích yếu:" (hoặc viết tắt "T/y:") của công văn cũ, có khi thay cho "V/v" (lát AI1e).
+SUBJECT_LABEL = re.compile(r"^[\W_]*(?:Trích\s*yếu|T\s*/\s*y)\s*[:.;,]?\s*(.*)$", re.I)
+# Dòng sau trích yếu: hết trích yếu.
+SUBJECT_END = re.compile(r"^[\W_]*(k[íi]nh\s*g|căn\s*cứ|nơi\s*nhận)", re.I)  # "Kinh gửi": OCR mất dấu
+# Dòng "Số ..." hoặc "Kính gửi" ngay dưới tên cơ quan: hết tên cơ quan, kể cả khi số ký hiệu thiếu dấu "/" nên
+# CODE không nhận ra ("SỐ 460 KH-TCKT"), lát AI1e.
+ORGAN_END = re.compile(r"^[\W_]*(s[ốô](?=[\s:.\d]|$)|s[6o]\s*[:.]?\s*\d|k[íi]nh\s*g|trích\s*yếu|v\s*[/.]\s*v)", re.I)
 HEADER_LINES = 12
 # "ngày 7 tháng 7 năm 1985"; chữ "tháng" hay bị OCR đọc sai ("thánỢ`7"), chỉ cần bắt đầu bằng "th" (lát OCR5).
 DATE = re.compile(r"ngày\s+(\d{1,2})\s+th\S*?\s*(\d{1,2})\s+năm\s+(\d{4})", re.I)
@@ -87,7 +95,13 @@ BODY_START = re.compile(r"^(Thực hiện|Hiện nay|Theo |Nay |Để |Trong |Ng
 def _left_part(line):
     """Phần bên trái của dòng đầu trang (bỏ quốc hiệu, tiêu ngữ OCR ghép cùng dòng)."""
     # "CỘNG HÒA" hoặc cách bỏ dấu cũ "CỘNG HOÀ" (văn bản trước 2000, lát OCR5).
-    return re.split(r"CỘNG\s+H(?:ÒA|OÀ|OA)|Độc\s+lập", line, flags=re.I)[0].strip(" |-.:;,`'^ˆ¡_„“”\"=—–")
+    # "CÔNG HOÀ": OCR đọc dấu nặng thành dấu mũ (lát AI1e).
+    return re.split(r"C[ỘÔO]NG\s+H(?:ÒA|OÀ|OA)|Độc\s+lập", line, flags=re.I)[0].strip(" |-.:;,`'^ˆ¡_„“”\"=—–")
+
+
+def _starts_upper(text):
+    first = next((char for char in text if char.isalpha()), "")
+    return bool(first) and first.isupper()
 
 
 def _starts_lower(text):
@@ -106,7 +120,10 @@ def _organ_name(lines, stop):
         left = _left_part(line)
         if not left:
             continue
-        if ORGAN_START.match(left):
+        if ORGAN_END.match(left):
+            break
+        # Tên cơ quan viết hoa chữ đầu: "viện hành chính ..." trong phần nội dung không phải tên cơ quan (lát AI1e).
+        if ORGAN_START.match(left) and _starts_upper(left):
             blocks.append([left])
         elif (blocks and left == left.upper() and not CODE.search(left)
               and any(sum(char.isalpha() for char in word) >= 2 for word in left.split())
@@ -136,9 +153,13 @@ VIET_MARKS = "\u0300\u0301\u0303\u0309\u0323\u0302\u0306\u031b"  # huyền sắc
 
 
 def _trim_organ(name):
-    """Bỏ ký tự nhiễu cuối tên cơ quan ("SỞ Y TẾ TỈNH MẪU _", "... m"): tên cơ quan viết hoa toàn bộ."""
+    """Bỏ ký tự nhiễu cuối tên cơ quan ("SỞ Y TẾ TỈNH MẪU _", "... m").
+
+    Từ cuối toàn chữ thường là nhiễu; văn bản cũ viết hoa chữ đầu ("Bộ Y Tế") thì giữ (lát AI1e: trước đây chỉ giữ từ
+    viết hoa toàn bộ nên "Bộ Y Tế" thành "Bộ Y").
+    """
     words = name.split()
-    while len(words) > 1 and (not any(char.isalpha() for char in words[-1]) or words[-1] != words[-1].upper()):
+    while len(words) > 1 and (not any(char.isalpha() for char in words[-1]) or words[-1] == words[-1].lower()):
         words.pop()
     return " ".join(words)
 
@@ -241,6 +262,10 @@ HEADER_HEIGHT = 0.42  # phần đầu trang 1 được đọc
 LEFT_WIDTH = 0.46
 LEFT_HEIGHT = 0.28
 LEFT_PSM = 6  # tesserocr.PSM.SINGLE_BLOCK
+# Cột trái đọc bằng VietOCR: khoảng trống lớn hơn ngần ấy lần chiều cao dòng là hết trích yếu (lát AI1e). Trên 60
+# công văn dò lỗi, mọi ngưỡng từ 0,5 đến 1,5 cho cùng kết quả; dòng của một khối có khoảng trống âm, trước phần nội
+# dung là 1,5–5,8 lần.
+PARAGRAPH_GAP = 1.0
 # Lớp chữ PDF cho ít hơn số trường này thì đọc thêm ảnh (lớp chữ do máy scan tự OCR thường kém).
 TEXT_LAYER_MIN_FIELDS = 3
 
@@ -267,12 +292,50 @@ def left_column_organ(text):
     return _organ_name(lines, stop)
 
 
+def left_column_subject(text):
+    """Trích yếu công văn đọc trong cột trái: "V/v ...", hoặc "Trích yếu: ..." không có "V/v" (lát AI1e).
+
+    Cột trái không có địa danh, ngày tháng của cột phải, nên dòng xuống được nối cả khi bắt đầu bằng chữ hoa hay
+    chữ số ("... quý" / "I/1997", "... Doanh nghiệp" / "Tư nhân"), khác _letter_subject đọc trên cả đầu trang.
+    Hết trích yếu ở dòng trống (khoảng cách lớn giữa hai dòng, xem vietocr_reader.lines_to_text), "Kính gửi",
+    "Căn cứ", câu mở đầu nội dung hoặc dòng ngày tháng; nhiều nhất 4 dòng.
+    """
+    lines = [line.strip() for line in text.splitlines()]
+    for index, line in enumerate(lines):
+        letter = LETTER_SUBJECT.search(line)
+        label = None if letter else SUBJECT_LABEL.match(line)
+        if letter:
+            parts, start = [letter[1]], index + 1
+        elif label and label[1].strip(" .:;,-"):
+            parts, start = [label[1]], index + 1
+        elif label:
+            following = next((other for other in lines[index + 1:] if other), "")
+            if not following or LETTER_SUBJECT.search(following):
+                continue  # "Trích yếu" đứng riêng, dòng sau là "V/v ...": xét ở dòng sau
+            parts, start = [], index + 1
+            while start < len(lines) and not lines[start]:
+                start += 1
+        else:
+            continue
+        for following in lines[start:start + 4 - len(parts)]:
+            if (not following or SUBJECT_END.match(following) or BODY_START.match(following)
+                    or DATE.search(following) or PLACE_DATE.search(following)):
+                break
+            parts.append(following)
+        return _clean_subject(" ".join(parts))
+    return ""
+
+
 def merge_left_column(values, left_text):
     """Ưu tiên số ký hiệu đọc ở cột trái; tên cơ quan cột trái chỉ dùng khi đầu trang không có.
 
     Cột trái chỉ đọc được ký hiệu (thiếu số) thì không thay số ký hiệu đầy đủ đã đọc ở đầu trang (lát OCR6).
+    Trích yếu công văn lấy ở cột trái khi đọc được (lát AI1e): không lẫn cột phải nên không bị cắt cụt.
     """
     merged = dict(values)
+    subject = left_column_subject(left_text)
+    if subject and merged.get("typeName", "") in ("", "Công văn"):
+        merged.update(typeName="Công văn", subject=subject)
     code = first_code(left_text)
     if code and (has_number(code) or not has_number(merged.get("code"))):
         merged["code"] = code
@@ -411,7 +474,8 @@ def _vietocr_page(page, scale, header_crop, left_size, word_scores):
                 word_scores[key] = min(score, word_scores.get(key, score))
     confidence = round(100 * sum(scores) / len(scores)) if scores else None
     raw = vietocr_reader.lines_to_text([line[:5] for line in lines])
-    return raw, vietocr_reader.lines_to_text([line[:5] for line in left]), confidence
+    left_text = vietocr_reader.lines_to_text([line[:5] for line in left], paragraph_gap=PARAGRAPH_GAP)
+    return raw, left_text, confidence
 
 
 def fill_blanks(image_values, layer_values):

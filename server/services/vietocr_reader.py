@@ -45,13 +45,17 @@ def models_present(model_dir) -> bool:
     return all((directory / name).is_file() for name in MODEL_FILES)
 
 
-def lines_to_text(boxes, *, row_tolerance=0.5) -> str:
+def lines_to_text(boxes, *, row_tolerance=0.5, paragraph_gap=None) -> str:
     """Ghép các dòng chữ có tọa độ [(x0, y0, x1, y1, chữ)] thành văn bản như Tesseract đọc đầu trang.
 
     Hai đoạn cùng một hàng (tâm theo chiều dọc lệch nhau dưới ``row_tolerance`` chiều cao đoạn thấp hơn, so với đoạn
     đầu hàng) ghép thành một dòng theo thứ tự trái sang phải, như Tesseract ghép cột trái với quốc hiệu, ngày tháng cột
     phải (document_ocr_service đã tách lại bằng _left_part và PLACE_DATE); các hàng xếp từ trên xuống. So tâm, không so
     phần chồng nhau: hộp của bộ dò dòng đã nới rộng nên hai dòng liền nhau chồng lên nhau nhiều (lát AI1).
+
+    ``paragraph_gap``: khoảng trống giữa hai hàng lớn hơn ngần ấy lần chiều cao hàng (trung vị) thì chèn một dòng
+    trống, đánh dấu hết một khối, như hết trích yếu cột trái trước phần nội dung (lát AI1e). Hai dòng của cùng một
+    khối có khoảng trống âm vì hộp đã nới rộng.
     """
     rows = []
     for box in sorted((box for box in boxes if str(box[4]).strip()), key=lambda box: (box[1], box[0])):
@@ -63,8 +67,17 @@ def lines_to_text(boxes, *, row_tolerance=0.5) -> str:
         else:
             rows.append({"y0": y0, "y1": y1, "boxes": [box]})
     rows.sort(key=lambda row: row["y0"])
-    return "\n".join(" ".join(str(box[4]).strip() for box in sorted(row["boxes"], key=lambda box: box[0]))
-                     for row in rows)
+    texts = [" ".join(str(box[4]).strip() for box in sorted(row["boxes"], key=lambda box: box[0])) for row in rows]
+    if paragraph_gap is None or len(rows) < 2:
+        return "\n".join(texts)
+    heights = sorted(row["y1"] - row["y0"] for row in rows)
+    limit = paragraph_gap * heights[len(heights) // 2]
+    lines = [texts[0]]
+    for previous, row, text in zip(rows, rows[1:], texts[1:]):
+        if row["y0"] - previous["y1"] > limit:
+            lines.append("")
+        lines.append(text)
+    return "\n".join(lines)
 
 
 # --- Dò dòng (PP-OCRv5 det) -------------------------------------------------------------------------------------

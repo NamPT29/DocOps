@@ -129,3 +129,12 @@ def test_models_present_needs_every_model_file(tmp_path):
     assert reader.models_present(tmp_path) is False
     (tmp_path / reader.MODEL_FILES[-1]).write_text("{}", encoding="utf-8")
     assert reader.models_present(tmp_path) is True
+
+
+def test_lines_to_text_marks_a_large_gap_with_a_blank_line():
+    boxes = [(0, 0, 100, 20, "V/v một"), (0, 18, 100, 38, "hai"), (0, 80, 100, 100, "nội dung"),
+             (0, 98, 100, 118, "tiếp")]
+    assert reader.lines_to_text(boxes) == "V/v một\nhai\nnội dung\ntiếp", "mặc định không chèn dòng trống"
+    assert reader.lines_to_text(boxes, paragraph_gap=1.0) == "V/v một\nhai\n\nnội dung\ntiếp"
+    assert reader.lines_to_text(boxes, paragraph_gap=3.0) == "V/v một\nhai\nnội dung\ntiếp", "khoảng 42 < 3×20"
+    assert reader.lines_to_text(boxes[:1], paragraph_gap=1.0) == "V/v một"

@@ -691,3 +691,95 @@ def test_warm_up_loads_the_models_only_for_vietocr(monkeypatch):
     assert document_ocr_service.warm_up() is False and loaded == []
     monkeypatch.setattr(document_ocr_service, "image_engine", lambda: "vietocr")
     assert document_ocr_service.warm_up() is True and loaded == [document_ocr_service.model_dir()]
+
+
+# --- AI1e: trích yếu đọc ở cột trái, tên cơ quan dừng ở "Số"/"Kính gửi" ----------------------
+left_subject = document_ocr_service.left_column_subject
+
+
+def test_left_subject_keeps_capitalised_words_and_numbers_on_the_next_lines():
+    left = "BỘ MẪU\nSố: 12/BM\nV/v: Dự toán ngân sách\nquý I/2020 Dự án ABC/01\nKính gửi: Sở Tài chính\n"
+    assert left_subject(left) == "Dự toán ngân sách quý I/2020 Dự án ABC/01"
+    assert left_subject("V/v thành lập Doanh nghiệp\nTư nhân\n") == "thành lập Doanh nghiệp Tư nhân"
+    assert left_subject("BỘ MẪU\nSố 5/BM\n") == ""
+
+
+@pytest.mark.parametrize("line", ["V/v Phụ cấp đi học", "V.v Phụ cấp đi học", "V.V: Phụ cấp đi học",
+                                  "Vv Phụ cấp đi học", "v/v Phụ cấp đi học", "V/vPhụ cấp đi học"])
+def test_left_subject_accepts_the_old_ways_of_writing_v_v(line):
+    assert left_subject(f"BỘ MẪU\nSố 5/BM\n{line}\n") == "Phụ cấp đi học"
+
+
+def test_left_subject_after_a_trich_yeu_label():
+    assert left_subject("Số: 1/QT\nTrích yếu: Đề nghị xem xét\nnhân sự khách nhập cảnh\n") == (
+        "Đề nghị xem xét nhân sự khách nhập cảnh")
+    assert left_subject("Số: 1/QT\nTrích yếu\nV/v cử cán bộ đi\ncông tác nước ngoài\n") == (
+        "cử cán bộ đi công tác nước ngoài"), "nhãn đứng riêng, V/v ở dòng sau"
+    assert left_subject("Số: 1/QT\nTrích yếu;\nV/V cử cán bộ đi\ncông tác nước ngoài.\n") == (
+        "cử cán bộ đi công tác nước ngoài"), "nhãn có dấu chấm phẩy"
+    assert left_subject("Số: 1/QT\nTrích yếu:\n\nĐề nghị xem xét\nnhân sự khách\n") == "Đề nghị xem xét nhân sự khách"
+    assert left_subject("Số: 1/TTB\nT/y: V.V Nhà khám\nNhà Mổ, dự án Tổng thể\n") == "Nhà khám Nhà Mổ, dự án Tổng thể"
+
+
+@pytest.mark.parametrize("after", [
+    "\nthiết yếu cho quý 1 năm 2020 như sau:",  # dòng trống: khoảng cách lớn trước phần nội dung
+    "Kính gửi: Sở Y tế",
+    "Kinh gửi: Sở Y tế",  # OCR mất dấu
+    "Căn cứ Luật Doanh nghiệp",
+    "Hà Nội, ngày 5 tháng 1 năm 2020",
+    "Theo đề nghị của Sở Y tế",
+])
+def test_left_subject_stops_before_what_follows_it(after):
+    assert left_subject(f"V/v Tạm cấp thuốc\nDự án ABC/01\n{after}\n") == "Tạm cấp thuốc Dự án ABC/01"
+
+
+def test_left_subject_is_at_most_four_lines():
+    assert left_subject("V/v một\nhai\nba\nbốn\nnăm\n") == "một hai ba bốn"
+
+
+def test_left_subject_replaces_a_cut_letter_subject_but_not_a_decision_subject():
+    header = extract_fields("BỘ MẪU CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM\nSố: 12/BM\n"
+                            "V/v Dự toán ngân sách\nquý I/2020 Hà Nội, ngày 2 tháng 1 năm 2020\n")
+    assert header["subject"] == "Dự toán ngân sách quý", "đầu trang ghép hai cột nên dừng ở chữ hoa"
+    merged = document_ocr_service.merge_left_column(header, "BỘ MẪU\nSố: 12/BM\nV/v Dự toán ngân sách\nquý I/2020\n")
+    assert merged["subject"] == "Dự toán ngân sách quý I/2020" and merged["typeName"] == "Công văn"
+
+    decision = dict(header, typeName="Quyết định", subject="Về việc A")
+    assert document_ocr_service.merge_left_column(decision, "BỘ MẪU\nV/v khác\n")["subject"] == "Về việc A"
+    no_subject = dict(header, typeName="", subject="")
+    found = document_ocr_service.merge_left_column(no_subject, "BỘ MẪU\nTrích yếu: Xin gia hạn\n")
+    assert (found["typeName"], found["subject"]) == ("Công văn", "Xin gia hạn")
+
+
+@pytest.mark.parametrize("next_line", ["SỐ 460 KH-BM", "Số:116.BM", "số 13 BM", "S6 1653 /BM",
+                                       "KÍNH GỬI: CỤC QUẢN LÝ A", "Kinh gửi: Bộ Nội vụ", "Trích yếu", "V/v Mua sắm"])
+def test_organ_name_stops_at_the_code_or_recipient_line(next_line):
+    assert extract_fields(f"BỘ MẪU\n{next_line}\nTHỬ NGHIỆM\n")["organName"] == "BỘ MẪU"
+    assert document_ocr_service.left_column_organ(f"Bộ Mẫu\n{next_line}\nTHỬ NGHIỆM\n") == "Bộ Mẫu"
+
+
+def test_organ_name_ignores_body_lines_and_misread_national_title():
+    assert extract_fields("viện hành chính Quốc Gia, số 336/HC\nngày 10/10/1996\n")["organName"] == ""
+    assert extract_fields("BỘ MẪU CÔNG HOÀ XÃ HỘI CHỦ NGHĨA VIỆT NAM\n")["organName"] == "BỘ MẪU"
+
+
+def test_organ_name_written_in_title_case_is_kept_whole():
+    assert extract_fields("Bộ Y Tế Cộng Hoà Xã Hội Chủ Nghĩa Việt Nam\nSố 4/BM\n")["organName"] == "Bộ Y Tế"
+    assert extract_fields("SỞ Y TẾ TỈNH MẪU m\nSố 4/BM\n")["organName"] == "SỞ Y TẾ TỈNH MẪU", "từ thường cuối là nhiễu"
+    assert extract_fields("SỞ Y TẾ TỈNH MẪU _\nSố 4/BM\n")["organName"] == "SỞ Y TẾ TỈNH MẪU"
+
+
+def test_vietocr_letter_subject_comes_from_the_left_column_and_stops_at_a_gap(fake_vietocr):
+    """Trang 600×800 điểm, tỉ lệ 200/72: cột trái rộng ~767, cao ~622 điểm ảnh của ảnh đầu trang (lát AI1e)."""
+    fake_vietocr["vietocr"]["lines"] = [
+        _line((10, 10, 300, 40), "BỘ MẪU", 0.99),
+        _line((900, 10, 1600, 40), "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM", 0.99),
+        _line((50, 50, 400, 80), "Số: 12/BM", 0.99),
+        _line((50, 90, 500, 120), "V/v Dự toán ngân sách", 0.99),
+        _line((50, 118, 400, 148), "quý I/2020", 0.99),
+        _line((900, 118, 1500, 148), "Hà Nội, ngày 2 tháng 1 năm 2020", 0.99),
+        _line((50, 300, 700, 330), "thiết yếu cho quý 1 như sau:", 0.99),  # phần nội dung, sau khoảng trống lớn
+    ]
+    fields = document_ocr_service.recognize_document("a.pdf", from_image=True)["fields"]
+    assert fields["subject"] == "Dự toán ngân sách quý I/2020"
+    assert (fields["typeName"], fields["organName"], fields["issuedDate"]) == ("Công văn", "BỘ MẪU", "02/01/2020")
