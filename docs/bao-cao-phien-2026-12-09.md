@@ -1,5 +1,7 @@
 # Báo cáo phiên làm việc 09/12/2026: OCR học sâu trong sản phẩm và chạy thử demo hội đồng
 
+> Bản đầy đủ, đọc riêng được: `docs/bao-cao-truong-nhom-2026-12-09.md` (gộp file này và các bảng số liệu OCR).
+
 Người đọc: trưởng nhóm, trước khi gộp vào `main`.
 Phạm vi: 12 commit, từ `3fbd4b7` (AI1) tới `718a74a` (DM1), tính từ `origin/main` = `6dc273b`.
 Tổng thay đổi: 45 file, +1542 / −145 dòng.
