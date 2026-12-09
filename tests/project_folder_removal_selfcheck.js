@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const { withTimeout } = require('./js_helpers');
 
 const html = fs.readFileSync('frontend/admin.html', 'utf8');
-assert.match(html, /js\/project_upload\.js\?v=1\.11"/);
+assert.match(html, /js\/project_upload\.js\?v=1\.12"/);
 
 function element(id) {
     return { id, textContent: '', value: '', className: '', classList: { add() {}, remove() {}, toggle() {}, contains: () => false } };
