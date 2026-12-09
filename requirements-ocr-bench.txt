@@ -1,0 +1,18 @@
+# Chỉ để đo so sánh bộ đọc ảnh OCR (scripts/ocr_eval.py --engine ...), KHÔNG dùng cho server.
+# Cài vào môi trường ảo riêng, cùng requirements.txt và requirements-ocr.txt:
+#   python -m venv .venv-bench
+#   .venv-bench/bin/pip install -r requirements.txt -r requirements-ocr.txt -r requirements-ocr-bench.txt
+# Phiên bản đã dùng khi đo 09/12/2026 (Python 3.13, CPU).
+
+# --engine paddle, paddle_vietocr (phát hiện dòng PP-OCRv5).
+# paddlepaddle 3.3.1 lỗi oneDNN trên CPU ("ConvertPirAttribute2RuntimeAttribute not support"): dùng 3.2.2.
+paddlepaddle==3.2.2
+paddleocr==3.8.0
+
+# --engine paddle_vietocr: VietOCR vgg_transformer bản ONNX (vemines/vietocr-onnx trên Hugging Face),
+# chỉ cần onnxruntime; thư mục mô hình truyền bằng --vietocr-onnx.
+onnxruntime
+
+# --engine surya: Surya OCR 2.5 (bản GGUF), chạy trên CPU qua llama-server của llama.cpp
+# (dựng từ mã nguồn https://github.com/ggml-org/llama.cpp, đặt llama-server trong PATH).
+surya-ocr==0.24.1

@@ -203,3 +203,157 @@ def test_old_style_page_renders_when_pillow_and_a_typewriter_font_exist():
         image = samples.render_old(doc, font)
         assert image.size == samples.PAGE
         assert image.convert("L").getextrema()[0] < 120, "có chữ đậm trên nền"
+
+
+# --- OB2: --engine (bộ đọc ảnh khác Tesseract), dữ liệu giả ------------------------------
+
+
+def test_lines_to_text_joins_rows_left_to_right_top_to_bottom():
+    boxes = [
+        (300, 52, 560, 70, "Hà Nội, ngày 5 tháng 1 năm 2020"),
+        (10, 50, 120, 72, "Số: 12/QĐ-BM"),
+        (10, 10, 100, 30, "BỘ MẪU"),
+        (290, 8, 600, 28, "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM"),
+        (200, 100, 320, 120, "QUYẾT ĐỊNH"),
+        (200, 125, 330, 140, "   "),
+        (180, 130, 360, 150, "Về việc thử nghiệm"),
+    ]
+    assert ev.lines_to_text(boxes).splitlines() == [
+        "BỘ MẪU CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM",
+        "Số: 12/QĐ-BM Hà Nội, ngày 5 tháng 1 năm 2020",
+        "QUYẾT ĐỊNH",
+        "Về việc thử nghiệm",
+    ]
+    # Chồng nhau ít (dòng sát nhau) thì vẫn là hai hàng.
+    assert ev.lines_to_text([(0, 0, 50, 20, "a"), (60, 15, 90, 35, "b")]) == "a\nb"
+    assert ev.lines_to_text([]) == ""
+
+
+def test_html_to_lines_reads_surya_block_html():
+    html = "<p>BỘ MẪU<br/>Số: 12/QĐ-BM</p><p>Về việc A &amp; B</p>"
+    assert ev.html_to_lines(html) == ["BỘ MẪU", "Số: 12/QĐ-BM", "Về việc A & B"]
+    assert ev.html_to_lines("") == []
+
+
+def _blank_pdf(path):
+    image_module = pytest.importorskip("PIL.Image")
+    image_module.new("RGB", (595, 842), "white").save(path, "PDF")
+
+
+HEADER_TEXT = ("BỘ MẪU CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM\n"
+               "Số: 12/QĐ-BM Hà Nội, ngày 5 tháng 1 năm 2020\nQUYẾT ĐỊNH\nVề việc thử nghiệm\nCăn cứ Luật mẫu")
+LEFT_TEXT = "BỘ MẪU\nSố: 13/QĐ-BM"
+
+
+def test_image_reader_swaps_only_the_image_reader_and_keeps_server_extraction(tmp_path):
+    pytest.importorskip("pypdfium2")
+    from server.services import document_ocr_service as service
+
+    pdf = tmp_path / "a.pdf"
+    _blank_pdf(pdf)
+    sizes = []
+
+    def read(image):
+        sizes.append(image.size)
+        return LEFT_TEXT if len(sizes) == 2 else HEADER_TEXT
+
+    original = service._ocr_page
+    with ev.image_reader(read, "paddle") as recognize:
+        assert service._ocr_page is not original
+        result = recognize(str(pdf))  # PDF không có lớp chữ: đọc ảnh như server
+    assert service._ocr_page is original, "trả lại bộ đọc Tesseract sau khi đo"
+    assert result["method"] == "paddle"
+    assert result["fields"]["typeName"] == "Quyết định"
+    assert result["fields"]["issuedDate"] == "05/01/2020"
+    assert result["fields"]["organName"] == "BỘ MẪU"
+    assert result["fields"]["subject"] == "Về việc thử nghiệm"
+    assert result["fields"]["code"] == "13/QĐ-BM", "số ký hiệu ưu tiên cột trái (merge_left_column của server)"
+    header, left = sizes
+    assert left[0] < header[0] and left[1] < header[1], "cột trái cắt hẹp và thấp hơn đầu trang, cùng độ phân giải"
+
+
+def test_engine_option_defaults_to_tesseract_and_rejects_unknown(tmp_path, monkeypatch, capsys):
+    pytest.importorskip("pypdfium2")
+    from server.services import document_ocr_service as service
+
+    (tmp_path / "a.pdf").write_bytes(b"%PDF")
+    write_answers_csv(tmp_path / "d.csv", [["a.pdf", "", "Quyết định", "", "", "", ""]])
+    seen = []
+    monkeypatch.setattr(service, "recognize_document",
+                        lambda path, *, from_image=False: seen.append("tesseract") or result(typeName="Quyết định"))
+    monkeypatch.setitem(ev.READERS, "paddle", lambda _options: (lambda image: seen.append("paddle") or ""))
+    args = ["--pdf-dir", str(tmp_path), "--answers", str(tmp_path / "d.csv"), "--out", str(tmp_path / "kq")]
+    assert ev.main(args) == 0 and seen == ["tesseract"]
+    config = json.loads((tmp_path / "kq" / "tong_hop.json").read_text(encoding="utf-8"))["config"]
+    assert config["engine"] == "tesseract" and "luồng logic" in config["machine"]
+    assert "Bộ đọc ảnh: Tesseract (vie)" in (tmp_path / "kq" / "tong_hop.md").read_text(encoding="utf-8")
+
+    seen.clear()
+    assert ev.main(args + ["--engine", "paddle"]) == 0
+    assert seen == ["tesseract"], "--engine chỉ thay _ocr_page; recognize_document (đã giả) vẫn là của server"
+    assert json.loads((tmp_path / "kq" / "tong_hop.json").read_text(encoding="utf-8"))["config"]["engine"] == "paddle"
+    with pytest.raises(SystemExit):
+        ev.main(args + ["--engine", "khong_co"])
+    capsys.readouterr()
+
+
+def test_vietocr_input_matches_vietocr_preprocessing():
+    image_module = pytest.importorskip("PIL.Image")
+    pytest.importorskip("numpy")
+    line = ev.vietocr_input(image_module.new("RGB", (205, 20), (255, 0, 0)))
+    assert line.shape == (1, 3, 32, 330), "cao 32, rộng 205*32/20=328 làm tròn lên bội 10"
+    assert line.dtype.name == "float32" and line[0, 0].max() == 1.0 and line[0, 1].max() == 0.0
+    assert ev.vietocr_input(image_module.new("RGB", (5, 40))).shape[3] == 32, "hẹp nhất 32"
+    assert ev.vietocr_input(image_module.new("RGB", (4000, 32))).shape[3] == 512, "rộng nhất 512"
+
+
+def test_vietocr_decode_is_greedy_until_end_token():
+    image_module = pytest.importorskip("PIL.Image")
+    np = pytest.importorskip("numpy")
+    vocab = "aBđ"
+    script = [4 + 2, 4 + 0, 4 + 1, 2, 4 + 0]  # đ, a, B, <eos>, (không đọc tới)
+    calls = []
+
+    class Encoder:
+        def run(self, _outputs, feeds):
+            assert feeds["img"].shape[:3] == (1, 3, 32)
+            return [np.zeros((4, 1, 256), dtype=np.float32)]
+
+    class Decoder:
+        def run(self, _outputs, feeds):
+            tgt = feeds["tgt"]
+            calls.append(tgt[:, 0].tolist())
+            assert tgt.shape[1] == 1 and tgt.dtype == np.int64
+            logits = np.zeros((1, tgt.shape[0], 4 + len(vocab)), dtype=np.float32)
+            logits[0, -1, script[tgt.shape[0] - 1]] = 1.0
+            return [logits]
+
+    assert ev.vietocr_decode(Encoder(), Decoder(), vocab, image_module.new("RGB", (64, 32))) == "đaB"
+    assert calls[0] == [ev.VIETOCR_SOS] and calls[-1] == [ev.VIETOCR_SOS, 6, 4, 5]
+
+
+def test_image_only_turns_off_the_text_layer_fallback(tmp_path, monkeypatch):
+    pytest.importorskip("pypdfium2")
+    from server.services import document_ocr_service as service
+
+    original = service.tesseract_available
+    with ev.image_only():
+        assert service.tesseract_available() is False, "weak_layer của server luôn False: lấy kết quả đọc ảnh"
+    assert service.tesseract_available is original
+
+    (tmp_path / "a.pdf").write_bytes(b"%PDF")
+    write_answers_csv(tmp_path / "d.csv", [["a.pdf", "", "Quyết định", "", "", "", ""]])
+    seen = []
+
+    def recognize(path, *, from_image=False):
+        seen.append((from_image, service.tesseract_available()))
+        return result(typeName="Quyết định")
+
+    monkeypatch.setattr(service, "recognize_document", recognize)
+    args = ["--pdf-dir", str(tmp_path), "--answers", str(tmp_path / "d.csv"), "--out", str(tmp_path / "kq")]
+    assert ev.main(args + ["--image-only"]) == 0
+    assert seen == [(True, False)]
+    assert "chỉ lấy kết quả đọc ảnh" in (tmp_path / "kq" / "tong_hop.md").read_text(encoding="utf-8")
+    seen.clear()
+    assert ev.main(args + ["--from-image"]) == 0
+    assert seen == [(True, original())], "--from-image giữ nguyên cách server chọn"

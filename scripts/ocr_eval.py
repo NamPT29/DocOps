@@ -2,6 +2,12 @@
 
     python scripts/ocr_eval.py --pdf-dir D:\\ocr\\pdf --answers D:\\ocr\\dap_an.xlsx --out D:\\ocr\\ket_qua
     python scripts/ocr_eval.py ... --from-image      # bắt buộc nhận dạng ảnh (bỏ qua lớp chữ PDF)
+    python scripts/ocr_eval.py ... --engine paddle   # đổi bộ đọc ảnh (OB2), mặc định tesseract
+
+Bộ đọc ảnh (--engine): tesseract (sản phẩm đang dùng), paddle (PaddleOCR PP-OCRv5), paddle_vietocr (phát hiện dòng
+PP-OCRv5 + nhận dạng VietOCR vgg_transformer bản ONNX, --vietocr-onnx), surya (Surya OCR). Chỉ thay bước đọc ảnh vùng đầu trang và cột trái
+(cùng vùng cắt, cùng độ phân giải); lớp chữ PDF, trích 5 trường, chấm điểm giữ nguyên code của server.
+Thư viện của bộ đọc khác Tesseract chỉ import khi chọn, cài riêng: pip install -r requirements-ocr-bench.txt.
 
 Đầu vào
 - --pdf-dir: thư mục chứa các PDF cần đo.
@@ -24,10 +30,13 @@ import argparse
 import csv
 import json
 import math
+import os
+import platform
 import re
 import sys
 import time
 import unicodedata
+from contextlib import closing, contextmanager, nullcontext
 from datetime import datetime
 from pathlib import Path
 
@@ -51,6 +60,13 @@ COLUMN_ALIASES = {
     "organName": ("organname", "cơ quan ban hành", "co quan ban hanh"),
     "subject": ("subject", "trích yếu", "trich yeu", "trích yếu nội dung"),
     "group": ("group", "nhóm", "nhom", "variant"),
+}
+ENGINES = ("tesseract", "paddle", "paddle_vietocr", "surya")
+ENGINE_LABELS = {
+    "tesseract": "Tesseract (vie)",
+    "paddle": "PaddleOCR PP-OCRv5 (PP-OCRv5_server_det + latin_PP-OCRv5_mobile_rec)",
+    "paddle_vietocr": "PP-OCRv5_server_det + VietOCR vgg_transformer (ONNX)",
+    "surya": "Surya OCR",
 }
 _DATE = re.compile(r"^\s*(\d{1,2})\s*[/.-]\s*(\d{1,2})\s*[/.-]\s*(\d{4})\s*$")
 
@@ -190,8 +206,12 @@ def summary_markdown(summary: dict, config: dict) -> str:
         "",
         f"- Thời điểm đo: {config['measured_at']}",
         f"- Bộ dữ liệu: {summary['documents']} PDF ({summary['errors']} PDF lỗi khi đọc)",
-        f"- Cách đọc: {'bắt buộc nhận dạng ảnh (Tesseract)' if config['from_image'] else 'lớp chữ PDF trước, không có thì Tesseract'}",
+        f"- Bộ đọc ảnh: {ENGINE_LABELS.get(config.get('engine') or 'tesseract')}",
+        "- Cách đọc: " + ("chỉ lấy kết quả đọc ảnh (--image-only)" if config.get("image_only") else
+                          "đọc ảnh như server: lớp chữ yếu mà ảnh ít trường hơn thì giữ lớp chữ (--from-image)"
+                          if config["from_image"] else "lớp chữ PDF trước, thiếu thì đọc ảnh"),
         f"- Pipeline: {config.get('pipeline') or '–'}",
+        f"- Máy: {config.get('machine') or '–'}",
         "",
         "| Trường | Số mẫu | Đúng | Sai | Bỏ trống | Tỉ lệ đúng | CER trung bình |",
         "|---|---:|---:|---:|---:|---:|---:|",
@@ -207,7 +227,7 @@ def summary_markdown(summary: dict, config: dict) -> str:
         "",
         f"- Văn bản đúng cả 5 trường: {summary['documents_all_correct']}/{summary['documents_with_all_answers']} "
         f"({_percent(summary['all_correct_rate'])})",
-        f"- Thời gian mỗi văn bản: p50 {_number(seconds['p50'])} s, p95 {_number(seconds['p95'])} s, "
+        f"- Thời gian mỗi văn bản (chỉ đọc trang 1, nên cũng là mỗi trang): p50 {_number(seconds['p50'])} s, p95 {_number(seconds['p95'])} s, "
         f"trung bình {_number(seconds['mean'])} s",
         "- Số PDF theo cách đọc: " + (", ".join(f"{key} {value}" for key, value in sorted(summary["methods"].items())) or "–"),
         "",
@@ -232,6 +252,197 @@ def summary_markdown(summary: dict, config: dict) -> str:
         "",
     ]
     return "\n".join(lines)
+
+
+# --- Bộ đọc ảnh khác Tesseract (OB2) ----------------------------------------------------
+
+
+def lines_to_text(boxes, *, row_overlap=0.5) -> str:
+    """Ghép các dòng chữ có tọa độ [(x0, y0, x1, y1, chữ)] thành văn bản như Tesseract đọc đầu trang.
+
+    Hai đoạn cùng một hàng (chồng nhau theo chiều dọc quá ``row_overlap`` chiều cao đoạn thấp hơn) ghép thành một dòng
+    theo thứ tự trái sang phải, như Tesseract ghép cột trái với quốc hiệu, ngày tháng cột phải (server đã tách lại bằng
+    _left_part và PLACE_DATE); các hàng xếp từ trên xuống.
+    """
+    rows = []
+    for box in sorted((box for box in boxes if str(box[4]).strip()), key=lambda box: (box[1], box[0])):
+        x0, y0, x1, y1, _text = box
+        for row in rows:
+            top, bottom = max(y0, row["y0"]), min(y1, row["y1"])
+            if bottom - top > row_overlap * min(y1 - y0, row["y1"] - row["y0"]):
+                row["boxes"].append(box)
+                row["y0"], row["y1"] = min(y0, row["y0"]), max(y1, row["y1"])
+                break
+        else:
+            rows.append({"y0": y0, "y1": y1, "boxes": [box]})
+    rows.sort(key=lambda row: row["y0"])
+    return "\n".join(" ".join(str(box[4]).strip() for box in sorted(row["boxes"], key=lambda box: box[0]))
+                     for row in rows)
+
+
+def html_to_lines(html: str) -> list[str]:
+    """Chữ của một khối Surya (HTML): <br>, thẻ khối thành xuống dòng, bỏ thẻ, giải mã &amp;..."""
+    import html as html_module
+
+    text = re.sub(r"(?i)<br\s*/?>|</(p|div|li|h\d|tr)>", "\n", html or "")
+    text = html_module.unescape(re.sub(r"<[^>]+>", " ", text))
+    return [" ".join(line.split()) for line in text.splitlines() if line.strip()]
+
+
+def _bgr(image):
+    import numpy as np
+
+    return np.ascontiguousarray(np.asarray(image.convert("RGB"))[:, :, ::-1])
+
+
+def _paddle_reader(_options):
+    from paddleocr import PaddleOCR
+
+    engine = PaddleOCR(lang="vi", ocr_version="PP-OCRv5", use_doc_orientation_classify=False,
+                       use_doc_unwarping=False, use_textline_orientation=False)
+
+    def read(image):
+        result = engine.predict(_bgr(image))[0]
+        return lines_to_text([(*map(float, box), text) for box, text in zip(result["rec_boxes"], result["rec_texts"])])
+    return read
+
+
+VIETOCR_HEIGHT, VIETOCR_MIN_WIDTH, VIETOCR_MAX_WIDTH = 32, 32, 512  # config/base.yml của VietOCR
+VIETOCR_SOS, VIETOCR_EOS, VIETOCR_SPECIAL = 1, 2, 4  # vietocr.model.vocab.Vocab: pad, sos, eos, mask rồi tới chữ
+VIETOCR_MAX_LENGTH = 128  # vietocr.tool.translate.translate
+
+
+def vietocr_input(image):
+    """Ảnh một dòng chữ thành mảng (1, 3, 32, W) như vietocr.tool.translate.process_input (W làm tròn 10, 32–512)."""
+    import numpy as np
+    from PIL import Image
+
+    width, height = image.size
+    new_width = math.ceil(int(VIETOCR_HEIGHT * width / height) / 10) * 10
+    new_width = min(max(new_width, VIETOCR_MIN_WIDTH), VIETOCR_MAX_WIDTH)
+    resized = image.convert("RGB").resize((new_width, VIETOCR_HEIGHT), Image.LANCZOS)
+    return (np.asarray(resized).transpose(2, 0, 1) / 255)[np.newaxis].astype(np.float32)
+
+
+def vietocr_decode(encoder, decoder, vocab: str, image) -> str:
+    """Giải mã tham lam (greedy) như translate() của VietOCR, trên mô hình vgg_transformer xuất ONNX."""
+    import numpy as np
+
+    memory = encoder.run(None, {"img": vietocr_input(image)})[0]
+    tokens = [VIETOCR_SOS]
+    for _step in range(VIETOCR_MAX_LENGTH):
+        output = decoder.run(None, {"tgt": np.array(tokens, dtype=np.int64)[:, None], "memory": memory})[0]
+        token = int(output[0, -1].argmax())
+        if token == VIETOCR_EOS:
+            break
+        tokens.append(token)
+    return "".join(vocab[token - VIETOCR_SPECIAL] for token in tokens[1:]
+                   if VIETOCR_SPECIAL <= token < VIETOCR_SPECIAL + len(vocab))
+
+
+def _paddle_vietocr_reader(options):
+    """Phát hiện dòng PP-OCRv5_server_det, nhận dạng từng dòng VietOCR vgg_transformer (bản ONNX, --vietocr-onnx).
+
+    Bản .pth chính thức tải ở vocr.vn (chứng chỉ HTTPS hết hạn khi đo 09/12/2026); người dùng chọn bản ONNX
+    vemines/vietocr-onnx trên Hugging Face (vgg_encoder.onnx, vgg_decoder.onnx, vocab.json).
+    """
+    import onnxruntime
+    from paddleocr import TextDetection
+
+    model_dir = Path(options.vietocr_onnx or os.environ.get("VIETOCR_ONNX_DIR") or "")
+    if not (model_dir / "vgg_decoder.onnx").is_file():
+        raise ValueError("Cần --vietocr-onnx: thư mục có vgg_encoder.onnx, vgg_decoder.onnx, vocab.json.")
+    session = {"providers": ["CPUExecutionProvider"]}
+    encoder = onnxruntime.InferenceSession(str(model_dir / "vgg_encoder.onnx"), **session)
+    decoder = onnxruntime.InferenceSession(str(model_dir / "vgg_decoder.onnx"), **session)
+    vocab = json.loads((model_dir / "vocab.json").read_text(encoding="utf-8"))
+    detector = TextDetection(model_name="PP-OCRv5_server_det")
+
+    def read(image):
+        boxes = []
+        for polygon in detector.predict(_bgr(image))[0]["dt_polys"]:
+            xs, ys = [float(point[0]) for point in polygon], [float(point[1]) for point in polygon]
+            pad = 0.1 * (max(ys) - min(ys))
+            boxes.append((max(0, min(xs) - pad), max(0, min(ys) - pad),
+                          min(image.width, max(xs) + pad), min(image.height, max(ys) + pad)))
+        return lines_to_text([(*box, vietocr_decode(encoder, decoder, vocab, image.crop(box))) for box in boxes])
+    return read
+
+
+def _surya_reader(_options):
+    from surya.recognition import RecognitionPredictor
+
+    predictor = RecognitionPredictor()
+
+    def read(image):
+        page = predictor([image.convert("RGB")])[0]
+        lines = []
+        for block in sorted(page.blocks, key=lambda block: block.reading_order):
+            if not block.skipped:
+                lines += html_to_lines(block.html)
+        return "\n".join(lines)
+    return read
+
+
+READERS = {"paddle": _paddle_reader, "paddle_vietocr": _paddle_vietocr_reader, "surya": _surya_reader}
+
+
+@contextmanager
+def image_reader(read, engine="image"):
+    """Thay bước đọc ảnh của server (_ocr_page) bằng ``read(ảnh PIL) -> chữ`` trong khối with.
+
+    Cùng vùng cắt (đầu trang, cột trái) và cùng độ phân giải server render; cột trái đọc một lần.
+    """
+    from server.services import document_ocr_service as service
+
+    def ocr_page(page, scale, header_crop, left_crop, _word_scores):
+        with closing(page.render(scale=scale, crop=header_crop)) as bitmap:
+            raw = read(bitmap.to_pil())
+        with closing(page.render(scale=scale, crop=left_crop)) as bitmap:
+            left_raw = read(bitmap.to_pil())
+        return raw, left_raw, None
+
+    def recognize(path, *, from_image=False):
+        result = service.recognize_document(path, from_image=from_image)
+        if result.get("method") == "tesseract":  # server ghi "tesseract" cho mọi lần đọc ảnh
+            result["method"] = engine
+        return result
+
+    original = service._ocr_page
+    service._ocr_page = ocr_page
+    try:
+        yield recognize
+    finally:
+        service._ocr_page = original
+
+
+@contextmanager
+def image_only():
+    """--image-only: luôn lấy kết quả đọc ảnh.
+
+    Server (recognize_document) dù --from-image vẫn giữ lớp chữ PDF khi lớp chữ "yếu" mà ảnh đọc được ít trường hơn
+    (weak_layer, lát OCR5); để so sánh riêng bộ đọc ảnh thì tắt nhánh đó (weak_layer cần tesseract_available()).
+    """
+    from server.services import document_ocr_service as service
+
+    original = service.tesseract_available
+    service.tesseract_available = lambda: False
+    try:
+        yield
+    finally:
+        service.tesseract_available = original
+
+
+def machine_description(engine: str) -> str:
+    cpu = platform.processor() or platform.machine()
+    try:
+        cpu = next(line.split(":", 1)[1].strip() for line in open("/proc/cpuinfo", encoding="utf-8")
+                   if line.startswith("model name"))
+    except (OSError, StopIteration):
+        pass
+    threads = os.environ.get("OMP_NUM_THREADS") or os.environ.get("OMP_THREAD_LIMIT")
+    return (f"{cpu}, {os.cpu_count()} luồng logic, CPU (không GPU)"
+            + (f", giới hạn {threads} luồng" if threads else "") + f"; bộ đọc {engine}")
 
 
 # --- Đọc đáp án ----------------------------------------------------------------------
@@ -330,8 +541,14 @@ def main(argv=None) -> int:
     parser.add_argument("--pdf-dir", required=True, type=Path)
     parser.add_argument("--answers", required=True, type=Path, help=".csv (UTF-8) hoặc .xlsx")
     parser.add_argument("--out", required=True, type=Path)
-    parser.add_argument("--from-image", action="store_true", help="bỏ qua lớp chữ PDF, luôn dùng Tesseract")
+    parser.add_argument("--from-image", action="store_true", help="đọc ảnh như server (lớp chữ yếu vẫn có thể thắng)")
+    parser.add_argument("--image-only", action="store_true",
+                        help="luôn lấy kết quả đọc ảnh, không quay về lớp chữ PDF (so sánh riêng bộ đọc ảnh)")
     parser.add_argument("--limit", type=int, default=None, help="chỉ đo N PDF đầu (chạy thử)")
+    parser.add_argument("--engine", choices=ENGINES, default="tesseract",
+                        help="bộ đọc ảnh; khác tesseract cần pip install -r requirements-ocr-bench.txt")
+    parser.add_argument("--vietocr-onnx", default=None,
+                        help="thư mục mô hình VietOCR ONNX cho --engine paddle_vietocr (hoặc biến VIETOCR_ONNX_DIR)")
     args = parser.parse_args(argv)
     try:
         out_dir = check_output_dir(args.out)
@@ -339,14 +556,25 @@ def main(argv=None) -> int:
     except (ValueError, OSError) as exc:
         print(f"Lỗi: {exc}", file=sys.stderr)
         return 2
-    from server.services.document_ocr_service import recognize_document
+    args.from_image = args.from_image or args.image_only
+    machine = machine_description(args.engine)  # trước khi nạp thư viện của bộ đọc (Paddle tự đặt OMP_NUM_THREADS)
+    with image_only() if args.image_only else nullcontext():
+        if args.engine == "tesseract":
+            from server.services import document_ocr_service
 
-    documents = evaluate(args.pdf_dir, answers, recognize=recognize_document,
-                         from_image=args.from_image, limit=args.limit)
+            documents = evaluate(args.pdf_dir, answers, recognize=document_ocr_service.recognize_document,
+                                 from_image=args.from_image, limit=args.limit)
+        else:
+            with image_reader(READERS[args.engine](args), args.engine) as recognize:
+                documents = evaluate(args.pdf_dir, answers, recognize=recognize,
+                                     from_image=args.from_image, limit=args.limit)
     summary = summarize(documents)
     config = {
         "measured_at": datetime.now().strftime("%d/%m/%Y %H:%M"),
         "from_image": args.from_image,
+        "image_only": args.image_only,
+        "engine": args.engine,
+        "machine": machine,
         "pipeline": next((doc["pipeline"] for doc in documents if doc["pipeline"]), ""),
         "answers_file": args.answers.name,
     }
