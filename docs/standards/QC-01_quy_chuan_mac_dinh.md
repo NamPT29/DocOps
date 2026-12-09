@@ -19,7 +19,7 @@ Quy ước:
 | QC-05 | Ngày văn bản | **1 ô** `dd/mm/yyyy`; cho phép thiếu ngày/tháng (xem mục "Ngày thiếu thông tin") | Mẫu | Không |
 | QC-06 | Tính sản lượng scan | **Quy đổi A4** = A4×1 + A3×2 + A2×4 + A1×8 + A0×16, vượt khổ >10% tính lên 1 khổ | Mẫu | Không (scan làm ngoài phần mềm từ 04/12/2026; giữ làm tham khảo) |
 | QC-07 | Giấy xấu | Đánh dấu ở **cấp hộp** khi chỉnh lý (chỉnh lý làm ngoài phần mềm). Hệ số đơn giá **1,3** | Giả định | Không (chi trả tính ngoài phần mềm) |
-| QC-08 | Kiểm tra chất lượng | Ngưỡng lỗi 5%; check nhập liệu một vòng; hạn xử lý hộp 2 ngày | BA v1.0 | Có |
+| QC-08 | Kiểm tra chất lượng | Ngưỡng lỗi 5%; check nhập liệu một vòng; hạn giữ bộ hồ sơ 2 ngày | BA v1.0 | Có |
 | QC-09 | Chấm công | NS / CC / NS.OT / CC.OT; tối đa 4 việc/người/ngày; ≤ 14 giờ/ngày; hệ số OT 1,2; Chủ nhật 1,4 | Mẫu | Không (chi trả tính ngoài phần mềm) |
 | QC-10 | Định mức công việc | Theo bảng QC-10 bên dưới | Mẫu + giả định | Có |
 | QC-11 | Dữ liệu OCR cho đồ án | Dùng metadata đã bàn giao làm nhãn, **chỉ trên máy nội bộ**, chờ Duy Vũ cho phép | Giả định | — |
@@ -114,9 +114,9 @@ Thông tin hồ sơ lấy ở bản nhập của file bìa (chưa nhập bìa th
 - File không đọc được: số trang `-1`, đưa vào danh sách lỗi, không tính sản lượng.
 
 ## QC-08. Kiểm tra chất lượng và hạn xử lý (chi tiết)
-- **Ngưỡng lỗi của hộp (BR-07)**: 5%. Khác với "tỷ lệ lỗi tối đa của biểu mẫu" (xếp *một báo cáo* vào loại lỗi); hai ngưỡng tồn tại song song, đặt tên phân biệt.
-- **Check nhập liệu chỉ một vòng**: hộp đạt ngưỡng lỗi thì chuyển bước tiếp; không đạt thì trả lại hoặc Admin duyệt kèm lý do. Không lấy mẫu, không check chéo vòng 2.
-- **Hạn xử lý hộp**: 2 ngày **lịch**, tính đủ 48 giờ kể từ lúc giao (không trừ thứ Bảy, Chủ nhật, ngày lễ), vì CTV làm cả cuối tuần. *(giả định)*
+- **Ngưỡng lỗi của bộ hồ sơ (BR-07)**: 5%. Khác với "tỷ lệ lỗi tối đa của biểu mẫu" (xếp *một báo cáo* vào loại lỗi); hai ngưỡng tồn tại song song, đặt tên phân biệt.
+- **Check nhập liệu chỉ một vòng, theo bộ hồ sơ**: tỉ lệ lỗi của bộ nhỏ hơn ngưỡng thì bộ đạt, ngược lại không đạt; đạt hay không đạt, người nhập đều xem các ô bị sửa và xác nhận cả bộ, Chuẩn hóa chỉ bắt đầu khi mọi bộ đã được xác nhận. Không lấy mẫu, không check chéo vòng 2.
+- **Hạn giữ bộ hồ sơ**: 2 ngày **lịch**, tính đủ 48 giờ kể từ lúc được giao hoặc tự xin bộ (không trừ thứ Bảy, Chủ nhật, ngày lễ), vì CTV làm cả cuối tuần. *(giả định)*
 - Giới hạn nhập: tỷ lệ 0–100; hạn 1–365 ngày; hệ số > 0 và ≤ 10 (chặn gõ nhầm "13" thay vì "1,3").
 
 ## Cách áp dụng giá trị mặc định
@@ -200,4 +200,4 @@ Cấu trúc thư mục PDF tải lên: `<Năm>\<Hộp>\<Hồ sơ>\*.pdf`, ví d�
 | 0.4 | 05/12/2026 | Thu hẹp phạm vi (04/12/2026): Chỉnh lý, Scan, Check scan làm ngoài phần mềm. QC-10 tách định mức CL, SC-A4/A3, CS-1 sang bảng tham khảo (hệ thống không dùng); QC-06 chỉ còn tham khảo; QC-16 gọi thư mục PDF thay cho thư mục scan |
 | 0.4.1 | 05/12/2026 | Người dùng xác nhận số hồ sơ đánh liên tục trong năm: QC-03 ghi rõ; QC-16 chặn mục lục trùng (Năm, Hồ sơ số) giữa các hộp ngay lúc Xem trước (trước đây chỉ phát hiện khi đóng gói, hồ sơ trùng mã bị loại khỏi gói). Mẫu mục lục lên phiên bản 0.3 |
 | 0.4.2 | 05/12/2026 | Bỏ hồ sơ xuất khối Đảng (`DANG-HD40`), chỉ giữ khối Nhà nước (`NN-SIP`). QC-01 không còn cấu hình theo dự án: bỏ mục "Chuẩn xuất dữ liệu" khỏi Cài đặt dự án, migration 0022 xóa cột `project_policies.export_profile` |
-| (tài liệu) | 09/12/2026 | Cập nhật tài liệu cho khớp mã sau MG1, SN8, XC3; không đổi giá trị `QC_VERSION` trong mã (vẫn v0.4.2). QC-03: số hồ sơ đọc từ tên thư mục, ký hiệu ở Cài đặt dự án, năm từ thư mục Năm hoặc Năm của hồ sơ; QC-04 bỏ cấp THBQ và Mã phông; bộ trường hồ sơ lấy từ bìa; file bìa nhận theo tên chứa BIA không phân biệt hoa thường và dấu; QC-16 không còn dùng |
+| (tài liệu) | 09/12/2026 | Cập nhật tài liệu cho khớp mã sau MG1, SN8, XC3; không đổi giá trị `QC_VERSION` trong mã (vẫn v0.4.2). QC-03: số hồ sơ đọc từ tên thư mục, ký hiệu ở Cài đặt dự án, năm từ thư mục Năm hoặc Năm của hồ sơ; QC-04 bỏ cấp THBQ và Mã phông; bộ trường hồ sơ lấy từ bìa; QC-08 ngưỡng lỗi và hạn giữ tính theo bộ hồ sơ; file bìa nhận theo tên chứa BIA không phân biệt hoa thường và dấu; QC-16 không còn dùng |

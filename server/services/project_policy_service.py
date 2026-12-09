@@ -45,8 +45,8 @@ class PolicyField:
 
 
 POLICY_FIELDS = (
-    PolicyField("error_threshold_percent", "Ngưỡng lỗi của hộp (BR-07)", "QC-08", "percent"),
-    PolicyField("box_deadline_days", "Hạn xử lý hộp", "QC-08", "days"),
+    PolicyField("error_threshold_percent", "Ngưỡng lỗi của bộ hồ sơ (BR-07)", "QC-08", "percent"),
+    PolicyField("box_deadline_days", "Hạn giữ bộ hồ sơ", "QC-08", "days"),
     PolicyField("organ_code", "Mã cơ quan", "QC-02/03", "organ_code"),
     PolicyField("file_notation", "Ký hiệu hồ sơ", "QC-03", "file_notation"),
     # Ô phông của mục lục tạo từ bìa (QC-16); giới hạn độ dài như cột cùng tên của mục lục.

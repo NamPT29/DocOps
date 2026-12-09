@@ -661,14 +661,14 @@
             <h6 class="text-primary">Kiểm tra chất lượng</h6>
             <div class="row g-3 mb-3">
               <div class="col-md-6">
-                <label class="form-label fw-semibold" for="policy-error_threshold_percent">Ngưỡng lỗi của hộp</label>
+                <label class="form-label fw-semibold" for="policy-error_threshold_percent">Ngưỡng lỗi của bộ hồ sơ</label>
                 <div class="input-group"><input type="number" class="form-control" id="policy-error_threshold_percent" data-policy-key="error_threshold_percent" min="0" max="100" step="0.01" inputmode="decimal"><span class="input-group-text">%</span></div>
-                <div class="form-text">Vượt ngưỡng thì trả lại cả hộp. Khác "tỷ lệ lỗi tối đa của biểu mẫu". (QC-08, BR-07)</div>
+                <div class="form-text">Tỉ lệ lỗi của bộ hồ sơ từ ngưỡng này trở lên thì bộ không đạt, người nhập xem lại và xác nhận. Khác "tỷ lệ lỗi tối đa của biểu mẫu". (QC-08, BR-07)</div>
               </div>
               <div class="col-md-6">
-                <label class="form-label fw-semibold" for="policy-box_deadline_days">Hạn xử lý hộp</label>
+                <label class="form-label fw-semibold" for="policy-box_deadline_days">Hạn giữ bộ hồ sơ</label>
                 <div class="input-group"><input type="number" class="form-control" id="policy-box_deadline_days" data-policy-key="box_deadline_days" min="1" max="365" step="1" inputmode="numeric"><span class="input-group-text">ngày</span></div>
-                <div class="form-text">Ngày lịch, tính đủ 24 giờ mỗi ngày kể từ lúc giao.</div>
+                <div class="form-text">Ngày lịch, tính đủ 24 giờ mỗi ngày kể từ lúc được giao hoặc tự xin bộ hồ sơ.</div>
               </div>
             </div>
             <h6 class="text-primary">Định danh hồ sơ</h6>

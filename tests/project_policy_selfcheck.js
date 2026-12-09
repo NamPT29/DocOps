@@ -21,11 +21,14 @@ assert.deepEqual(Array.from(html.matchAll(/data-policy-key="([^"]+)"/g), match =
 // U2: nhãn không còn mã QC/BR (mã chuyển xuống dòng chú thích), tiêu đề "Cài đặt dự án".
 // MG1: bỏ mục Phông lưu trữ (đóng gói không dùng phông).
 assert.doesNotMatch(html, /Phông lưu trữ|data-policy-key="fonds_/);
-assert.match(html, /for="policy-error_threshold_percent">Ngưỡng lỗi của hộp<\/label>/);
+// PL1: ngưỡng lỗi và hạn giữ tính theo bộ hồ sơ (Check nhập theo bộ, giao việc theo bộ), không còn chữ "hộp".
+assert.match(html, /for="policy-error_threshold_percent">Ngưỡng lỗi của bộ hồ sơ<\/label>/);
+assert.match(html, /for="policy-box_deadline_days">Hạn giữ bộ hồ sơ<\/label>/);
+assert.doesNotMatch(html, /Ngưỡng lỗi của hộp|Hạn xử lý hộp|trả lại cả hộp/);
 // SN8: Năm của hồ sơ, dùng khi thư mục không có thư mục Năm.
 assert.match(html, /for="policy-default_year">Năm của hồ sơ \(tùy chọn\)<\/label>/);
 assert.match(html, /id="policy-default_year" data-policy-key="default_year" maxlength="4" inputmode="numeric" placeholder="Ví dụ: 2005"/);
-assert.match(html, /trả lại cả hộp\. Khác "tỷ lệ lỗi tối đa của biểu mẫu"\. \(QC-08, BR-07\)/);
+assert.match(html, /bộ không đạt, người nhập xem lại và xác nhận\. Khác "tỷ lệ lỗi tối đa của biểu mẫu"\. \(QC-08, BR-07\)/);
 assert.doesNotMatch(html, /<h6 class="text-primary">[^<]*\(QC-|<label[^>]*>[^<]*\((QC|BR)-/);
 assert.match(html, /Cài đặt dự án: <span id="projectPolicyModalTitle">/);
 // Check nhập vòng 2 đã bỏ (TG18): không còn ô tỷ lệ lấy mẫu và bật/tắt vòng 2.

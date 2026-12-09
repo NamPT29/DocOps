@@ -71,7 +71,8 @@ def test_unconfigured_project_uses_qc01_defaults(world):
     assert set(policy["overrides"].values()) == {None}
     assert policy["updated_by"] is None
     labels = {field["key"]: field["label"] for field in policy["fields"]}
-    assert labels["error_threshold_percent"] == "Ngưỡng lỗi của hộp (BR-07)"
+    assert labels["error_threshold_percent"] == "Ngưỡng lỗi của bộ hồ sơ (BR-07)"
+    assert labels["box_deadline_days"] == "Hạn giữ bộ hồ sơ"
 
 
 def test_admin_overrides_some_fields_and_the_rest_follow_qc01(world):
