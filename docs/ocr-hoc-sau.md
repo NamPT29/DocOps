@@ -2,7 +2,8 @@
 
 Tài liệu cho phần "tích hợp AI" của đồ án: bộ đọc ảnh học sâu (dò dòng PP-OCRv5 + nhận dạng VietOCR) đưa vào máy chủ
 DocOps, thay Tesseract khi máy chủ đã tải mô hình. Số đo trên dữ liệu thật lấy từ `docs/ket-qua-ocr-sohoaocr.md` (lát OB1–OB3);
-số đo mới ở đây chạy trên bộ văn bản GIẢ LẬP (không có dữ liệu khách hàng trên máy đo).
+mục 3.2 đo trên văn bản GIẢ LẬP; mục 3.4–3.6 đo trên công văn thật ở máy nội bộ (tài liệu chỉ ghi số tổng hợp).
+Số để chép vào báo cáo tổng: mục 3.6.
 
 ## 1. Bài toán
 
@@ -244,13 +245,97 @@ Lệnh đo (máy nội bộ; code trước AI1e chạy từ một git worktree �
 python scripts/ocr_eval.py --pdf-dir "samples_local/Dataset real/data test ocr" --answers samples_local/ocr_ai1/bo_kiem_dinh/phieu_kiem_dinh.xlsx --out samples_local/ocr_ai1/bo_kiem_dinh/kq_sau_vietocr --engine vietocr --image-only
 ```
 
+### 3.6. Bảng số liệu tổng hợp cho báo cáo: CER, WER, thời gian (09/12/2026)
+
+Mục này gom số để chép vào báo cáo tổng. CER/WER tính lại từ `chi_tiet.csv` của các lượt đo ở mục 3.4 và 3.5
+(không chạy lại OCR). Cùng cách chuẩn hóa với `scripts/ocr_eval.py`: không phân biệt hoa thường, bỏ khoảng trắng thừa và
+dấu câu ở hai đầu; số ký hiệu bỏ mọi khoảng trắng; ngày đưa về dd/mm/yyyy. Cột "CER TB" khớp cột CER của `tong_hop.md`.
+
+**Định nghĩa**
+- **Tỉ lệ đúng**: ô OCR điền khớp hoàn toàn đáp án sau chuẩn hóa. Đây là số có ý nghĩa nhất với người nhập: ô đúng thì
+  chỉ cần liếc qua, ô sai phải sửa.
+- **CER** (Character Error Rate) = số phép thêm/xóa/thay ký tự để biến kết quả thành đáp án, chia số ký tự của đáp án.
+  - *CER TB*: trung bình CER của từng ô.
+  - *CER gộp*: tổng số phép sửa chia tổng số ký tự đáp án.
+  - Ô bỏ trống tính CER 100%. CER có thể vượt 100% khi OCR lấy thừa chữ (ví dụ tên cơ quan dính cả dòng phía sau).
+  - *CER trên ô có kết quả*: chỉ tính ô OCR có điền, đo chất lượng đọc chữ, tách khỏi lỗi "không tìm thấy trường".
+- **WER** (Word Error Rate): như CER gộp nhưng đơn vị là từ (tách theo khoảng trắng). Số ký hiệu và ngày chỉ có một
+  "từ", nên WER của hai trường này gần bằng tỉ lệ sai, ít ý nghĩa.
+
+**Bảng 1. Bộ đọc trong sản phẩm (VietOCR, code hiện tại) trên bộ kiểm định 36 công văn thật**
+(chưa từng dùng để chỉnh quy tắc; mục 3.5)
+
+| Trường | Số ô | Tỉ lệ đúng | Bỏ trống | CER TB | CER gộp | WER gộp | CER trên ô có kết quả |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Tên loại | 36 | 88,9% | 4 | 11,1% | 11,7% | 11,1% | 0,0% (32 ô) |
+| Số, ký hiệu | 36 | 27,8% | 14 | 51,7% | 53,6% | 72,2% | 21,2% (22 ô) |
+| Ngày ban hành | 36 | 50,0% | 14 | 40,3% | 40,3% | 50,0% | 2,3% (22 ô) |
+| Cơ quan ban hành | 36 | 75,0% | 4 | 39,4% | 38,1% | 29,7% | 31,0% (32 ô) |
+| Trích yếu | 33 | 57,6% | 1 | 5,9% | 5,8% | 10,1% | 2,9% (32 ô) |
+| **Cả 5 trường** | 177 ô (2515 ký tự, 561 từ) | 2/33 văn bản | 37 | | **20,2%** | **20,7%** | **7,0%** |
+
+Đọc bảng:
+- Khi OCR có điền, chữ đọc ra gần đúng: CER 7,0% gộp, ngày chỉ 2,3%, trích yếu 2,9%.
+- Phần lớn lỗi còn lại là **không tìm thấy trường** (37/177 ô bỏ trống, chủ yếu số và ngày viết tay) chứ không phải đọc
+  sai chữ.
+- CER cơ quan trên ô có kết quả còn cao (31%) do vài ô lấy thừa cả dòng tiêu ngữ hoặc dòng "… điện:" (mục 3.5).
+
+**Bảng 2. So sánh trên cùng bộ kiểm định: Tesseract và VietOCR, trước và sau khi sửa quy tắc trích (AI1e)**
+
+| Bộ đọc | Quy tắc trích | CER gộp | WER gộp | CER trên ô có kết quả | Đúng cả 5 trường |
+|---|---|---:|---:|---:|---:|
+| Tesseract | trước | 59,6% | 57,2% | | 0/33 |
+| Tesseract | sau | 40,0% | 38,9% | 15,0% | 0/33 |
+| VietOCR | trước | 55,9% | 56,1% | | 0/33 |
+| **VietOCR** | **sau (sản phẩm)** | **20,2%** | **20,7%** | **7,0%** | **2/33** |
+
+Theo từng trường (CER gộp, trước → sau), VietOCR: tên loại 36,6 → 11,7%; cơ quan 159,3 → 38,1%; trích yếu
+43,7 → 5,8%; số ký hiệu 53,6% và ngày 40,3% không đổi. Tesseract: tên loại 42,1 → 22,8%; cơ quan 77,4 → 32,6%; trích yếu
+51,0 → 26,8%; số ký hiệu 66,8% và ngày 86,4% không đổi.
+
+**Bảng 3. Bộ 60 công văn thật năm 1997 (mục 3.4, code trước AI1e; bộ này đã dùng để dò lỗi cho AI1e nên không đo lại
+code sau)**
+
+| Bộ đọc | Tên loại | Số, ký hiệu | Ngày | Cơ quan | Trích yếu | CER gộp | WER gộp |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Tesseract (CER gộp) | 47,0% | 62,0% | 86,3% | 148,1% | 67,3% | 74,7% | 72,0% |
+| VietOCR (CER gộp) | 23,8% | 55,0% | 36,0% | 104,5% | 42,7% | 46,9% | 47,4% |
+
+Bộ 111 văn bản của dự án SoHoaOCR (mục 3.1) có CER TB theo trường ở `docs/ket-qua-ocr-sohoaocr.md`
+(PP-OCRv5 det + VietOCR: tên loại 0,0%, số ký hiệu 15,9%, ngày 40,5%, cơ quan 5,0%, trích yếu 2,8%).
+Bộ đó khác nguồn văn bản, khác máy đo (4 luồng) và chạy qua PaddleOCR thay vì bộ đọc trong sản phẩm, nên không so trực
+tiếp với bảng 1–3; khi trình bày phải nói rõ con số thuộc bộ nào.
+
+**Bảng 4. Thời gian quét và đưa ra gợi ý**
+
+Máy đo: AMD (Family 23 Model 96), 16 luồng logic, chỉ CPU, Windows 11, Python 3.12, onnxruntime 1.32. Thời gian một
+PDF = mở PDF, dựng ảnh trang 1, dò dòng, nhận dạng, trích 5 trường (đúng hàm `recognize_document` mà API gọi).
+
+| Phép đo | Số PDF | p50 | p95 | Trung bình | Lớn nhất |
+|---|---:|---:|---:|---:|---:|
+| VietOCR, bộ kiểm định 36 công văn thật | 36 | 4,56 s | 7,70 s | 4,82 s | 9,00 s |
+| VietOCR, bộ 60 công văn thật | 60 | 4,78 s | 7,57 s | 5,16 s | 8,61 s |
+| VietOCR, 10 PDF demo (giả lập) | 10 | 4,64 s (trung vị) | | 4,69 s | 5,58 s |
+| Tesseract, bộ kiểm định 36 | 36 | 1,18 s | 1,87 s | 1,20 s | 2,08 s |
+
+- Nạp mô hình khi khởi động máy chủ: 0,7 s (chạy ở luồng nền, người dùng không phải chờ). PDF đầu tiên sau khi nạp: 5,0 s.
+- RAM tiến trình: khoảng 60 MB trước khi nạp, 310 MB sau khi nạp mô hình, khoảng 1,0 GB (đỉnh 1,1 GB) trong lúc đọc.
+- Trọn vẹn trên giao diện (bấm "Gợi ý cả hồ sơ" tới khi báo "Đã quét 2/2 PDF", gồm cả gọi API): 9,0 s cho bộ hồ sơ 2 PDF
+  demo. Khi chạy thử kịch bản demo, các bộ 2–5 văn bản mất 4–10 s.
+- "Gợi ý cả hồ sơ" đọc trước các PDF còn lại trong lúc người nhập làm file hiện tại, nên che được phần lớn thời gian chờ
+  ở các file sau (chưa bấm giờ riêng phần này).
+
+Lệnh tính lại (máy nội bộ, chỉ in số tổng hợp): hai script tạm của phiên đo, đọc `chi_tiet.csv` và gọi lại các hàm
+`normalize`, `edit_distance` của `scripts/ocr_eval.py`; không đưa vào repo vì chỉ dùng một lần.
+
 ## 4. Hạn chế và hướng phát triển
 
 - Chậm hơn Tesseract khoảng 4–5 lần trên CPU (mục 3.2: 3,8–4,4 s so với 0,8–0,9 s mỗi trang). Nút "Gợi ý cả hồ sơ" đọc trước các PDF chưa nhập trong lúc
   người nhập làm file hiện tại nên che được phần lớn thời gian chờ. Hướng tăng tốc: giải mã VietOCR có bộ nhớ đệm
   (KV cache) hoặc theo lô nhiều dòng cùng độ rộng; dò dòng bản mobile; GPU.
-- Trên công văn cũ có số viết tay (mục 3.4), VietOCR chỉ đọc đúng 7/60 số văn bản, và chưa văn bản nào đúng cả 5 trường.
-  Trích yếu bị cụt ở từ viết hoa hoặc chữ số đầu tiên. Cần sửa quy tắc và đo lại trên một bộ có đáp án khác.
+- Trên công văn cũ có số viết tay, số ký hiệu và ngày là chỗ yếu nhất: trên bộ kiểm định (mục 3.5, 3.6) VietOCR đúng 27,8% số
+  ký hiệu, 50,0% ngày, và chỉ 2/33 văn bản đúng cả 5 trường. Phần lớn lỗi là không tìm thấy trường, không phải đọc sai chữ
+  (CER trên ô có kết quả 7,0%). Trích yếu bị cụt (mục 3.4) đã sửa ở lát AI1e (57,6% đúng, CER 5,8%).
 - Văn bản chữ máy chữ kiểu cũ: VietOCR chưa hơn Tesseract (mục 3.2), hay nhầm dấu trên chữ in hoa.
 - Số và ngày viết tay chèn vào dòng in sẵn vẫn là chỗ khó nhất (OB1: VietOCR đọc đúng số ký hiệu 46%, ngày 53% trên văn bản
   thật). Hướng: tinh chỉnh (fine-tune) VietOCR trên các dòng "Số: …", "ngày … tháng … năm …" cắt từ hồ sơ đã nhập và duyệt

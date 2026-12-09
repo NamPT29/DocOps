@@ -5,6 +5,7 @@ Phạm vi: 12 commit, từ `3fbd4b7` (AI1) tới `718a74a` (DM1), tính từ `or
 Tổng thay đổi: 45 file, +1542 / −145 dòng.
 Cổng kiểm tra đầy đủ (`scripts/gate.py`) ĐẠT ở commit code cuối `56fc8e2`: 991 test Python, 92 selfcheck giao diện.
 
+Bảng CER, WER và thời gian quét để chép vào báo cáo tổng: `docs/ocr-hoc-sau.md` mục 3.6.
 Chi tiết từng lát nằm ở `docs/plans/STATUS.md` (mục "OCR học sâu trong sản phẩm" và "Chạy thử demo hội đồng").
 Số đo OCR đầy đủ ở `docs/ocr-hoc-sau.md`. Báo cáo này tóm lại để đọc một lượt.
 
