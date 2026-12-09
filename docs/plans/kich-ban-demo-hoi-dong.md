@@ -110,7 +110,7 @@ Ba hồ sơ năm 2021 (khớp `muc_luc_PHONG_BO_MAU.xlsx`):
 | Hộp | HS | Tiêu đề hồ sơ | Thời gian | THBQ | Văn bản (số tờ) |
 |---|---|---|---|---|---|
 | 1 | 1 | Kế hoạch, báo cáo công tác văn thư, lưu trữ năm 2021 | 09/01–20/03/2021 | 02 | Kế hoạch 19/KH-BM; Báo cáo 53/BC-BM (2) |
-| 1 | 2 | Hồ sơ thành lập tổ công tác chỉnh lý tài liệu năm 2021 | 16/04–02/06/2021 | 01 | Tờ trình 22/TTr-BM; Quyết định 117/QĐ-BM (2) |
+| 1 | 2 | Hồ sơ thành lập tổ công tác số hóa tài liệu năm 2021 | 16/04–02/06/2021 | 01 | Tờ trình 22/TTr-BM; Quyết định 117/QĐ-BM (2) |
 | 2 | 3 | Công văn trao đổi về số hóa tài liệu lưu trữ năm 2021 | 23/07/2021 | 02 | Công văn 231/BM-VP (1) |
 
 `muc_luc_CO_LOI.xlsx` giống mục lục đúng nhưng có 2 lỗi người làm mục lục hay mắc; bấm Xem trước sẽ thấy:

@@ -161,24 +161,31 @@ def test_dossier_content_stays_inside_its_year_and_reads_well_with_ocr():
             seen[doc["code"]] = number
 
 
-def test_ocr_reads_every_document_used_in_the_demo(tmp_path):
+def test_ocr_reads_every_document_used_in_the_demo(tmp_path, monkeypatch):
     """Các PDF bấm "Gợi ý thông tin văn bản" khi demo phải được đọc đúng cả 5 trường.
 
     Đã gặp: công văn ký hiệu "231/SNV" bị đọc thành "231/5NV" và mất trích yếu, nên công văn dùng "SNV-CCVTLT".
     Demo cấp Bộ (NN5): đầu văn bản một dòng "BỘ MẪU"; dòng "Số" phải ngang dòng ngày tháng như thể thức thật
     (cờ code_on_date_row), không thì trích yếu công văn lẫn vào dòng ngày và bị mất; ký hiệu "TTr-BMA" có lúc
     đọc thành "TT-BMA" nên dùng "BM".
-    Chạy được khi máy có Pillow, font tiếng Việt và tesserocr (requirements-ocr.txt); không thì bỏ qua.
+    AI1: đo bằng bộ đọc của sản phẩm (VietOCR, OCR_ENGINE=auto khi có mô hình). Tesseract trên Windows đọc sai
+    13/18 PDF demo nên không dùng làm chuẩn; VietOCR đọc "chỉnh lý" thành "chính lý" nên tổ công tác là "số hóa".
+    Chạy được khi máy có Pillow, font tiếng Việt, onnxruntime, OpenCV (requirements-ocr.txt) và mô hình
+    (scripts/download_ocr_models.py); không thì bỏ qua.
     """
     pytest.importorskip("PIL")
-    pytest.importorskip("tesserocr")
     pytest.importorskip("pypdfium2")
+    pytest.importorskip("onnxruntime")
+    pytest.importorskip("cv2")
     sys.path.insert(0, str(REPO))
     from scripts import demo_data
     from server.services import document_ocr_service as ocr
 
     if not demo_data.has_vietnamese_pdf():
         pytest.skip("không có font tiếng Việt")
+    monkeypatch.setenv("OCR_ENGINE", "vietocr")
+    if not ocr.vietocr_available():
+        pytest.skip("chưa tải mô hình OCR học sâu (scripts/download_ocr_models.py)")
     documents = (demo_data.box_documents(demo_data.KIT_YEAR, demo_data.KIT_BOXES)
                  + demo_data.box_documents(demo_data.DEMO_YEAR, demo_data.CORE_BOXES))
     wrong = {}
