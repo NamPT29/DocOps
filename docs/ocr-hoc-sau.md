@@ -306,6 +306,40 @@ Bộ 111 văn bản của dự án SoHoaOCR (mục 3.1) có CER TB theo trườn
 Bộ đó khác nguồn văn bản, khác máy đo (4 luồng) và chạy qua PaddleOCR thay vì bộ đọc trong sản phẩm, nên không so trực
 tiếp với bảng 1–3; khi trình bày phải nói rõ con số thuộc bộ nào.
 
+**Bảng 3b. So cặp từng ô: VietOCR và Tesseract trên cùng văn bản, cùng đáp án, cùng quy tắc trích**
+
+Mỗi ô (một trường của một văn bản) được chấm đúng/sai với cả hai bộ đọc. Đếm số ô bộ này đúng còn bộ kia sai; ô hai bên
+cùng đúng hoặc cùng sai không phân biệt được hai bộ nên không tính. p là kiểm định dấu hai phía (sign test / McNemar
+chính xác): xác suất có chênh lệch ít nhất như vậy nếu hai bộ đọc thật ra ngang nhau.
+
+| Bộ dữ liệu | Trường | Số ô | VietOCR đúng, Tesseract sai | Tesseract đúng, VietOCR sai | p |
+|---|---|---:|---:|---:|---:|
+| Kiểm định 36 (code hiện tại) | **Cả 5 trường** | 177 | **46** | 4 | 4,5·10⁻¹⁰ |
+| | Tên loại | 36 | 4 | 0 | 0,12 |
+| | Số, ký hiệu | 36 | 10 | 0 | 0,002 |
+| | Ngày ban hành | 36 | 17 | 0 | 1,5·10⁻⁵ |
+| | Cơ quan ban hành | 36 | 6 | 4 | 0,75 |
+| | Trích yếu | 33 | 9 | 0 | 0,004 |
+| Bộ 60 (code trước AI1e) | **Cả 5 trường** | 298 | **69** | 7 | 6,4·10⁻¹⁴ |
+| | Tên loại | 60 | 14 | 0 | 0,0001 |
+| | Số, ký hiệu | 60 | 7 | 0 | 0,016 |
+| | Ngày ban hành | 60 | 26 | 0 | 3·10⁻⁸ |
+| | Cơ quan ban hành | 60 | 14 | 7 | 0,19 |
+| | Trích yếu | 58 | 8 | 0 | 0,008 |
+
+Đọc bảng:
+- Trên cả hai bộ công văn thật, VietOCR thắng rõ (46 ô thắng / 4 ô thua và 69 / 7), chênh lệch có ý nghĩa thống kê.
+- Theo trường: số ký hiệu, ngày và trích yếu có ý nghĩa (p < 0,05) ở cả hai bộ; ngày là trường tách biệt nhất
+  (Tesseract không thắng ô nào). Cơ quan ban hành chưa phân định được (p 0,75 và 0,19).
+- Phép so cặp được ưu tiên hơn so "CER trên ô có kết quả", vì hai bộ đọc điền những ô khác nhau: Tesseract có CER cơ
+  quan trên ô có kết quả thấp hơn (10,3% so với 31,0%) nhưng điền ít ô đúng hơn.
+- Bộ 36 nhỏ: các p theo từng trường chỉ để tham khảo; kết luận chính dựa trên dòng "Cả 5 trường" (các ô của cùng một
+  văn bản không hoàn toàn độc lập, nên p của dòng này hơi lạc quan, nhưng chênh lệch 46/4 đủ lớn để kết luận).
+
+Kết luận dùng cho báo cáo: trên công văn thật, VietOCR tốt hơn Tesseract rõ rệt, nhất là số ký hiệu, ngày và trích yếu
+(bộ kiểm định độc lập: 46 ô thắng, 4 ô thua; CER toàn bộ 20,2% so với 40,0%); đổi lại chậm hơn khoảng 4 lần trên CPU
+(bảng 4).
+
 **Bảng 4. Thời gian quét và đưa ra gợi ý**
 
 Máy đo: AMD (Family 23 Model 96), 16 luồng logic, chỉ CPU, Windows 11, Python 3.12, onnxruntime 1.32. Thời gian một
