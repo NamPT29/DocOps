@@ -61,9 +61,10 @@ COLUMN_ALIASES = {
     "subject": ("subject", "trích yếu", "trich yeu", "trích yếu nội dung"),
     "group": ("group", "nhóm", "nhom", "variant"),
 }
-ENGINES = ("tesseract", "paddle", "paddle_vietocr", "surya")
+ENGINES = ("tesseract", "vietocr", "paddle", "paddle_vietocr", "surya")
 ENGINE_LABELS = {
     "tesseract": "Tesseract (vie)",
+    "vietocr": "Sản phẩm: PP-OCRv5_server_det + VietOCR vgg_transformer (ONNX, server/services/vietocr_reader.py)",
     "paddle": "PaddleOCR PP-OCRv5 (PP-OCRv5_server_det + latin_PP-OCRv5_mobile_rec)",
     "paddle_vietocr": "PP-OCRv5_server_det + VietOCR vgg_transformer (ONNX)",
     "surya": "Surya OCR",
@@ -255,29 +256,10 @@ def summary_markdown(summary: dict, config: dict) -> str:
 
 
 # --- Bộ đọc ảnh khác Tesseract (OB2) ----------------------------------------------------
-
-
-def lines_to_text(boxes, *, row_overlap=0.5) -> str:
-    """Ghép các dòng chữ có tọa độ [(x0, y0, x1, y1, chữ)] thành văn bản như Tesseract đọc đầu trang.
-
-    Hai đoạn cùng một hàng (chồng nhau theo chiều dọc quá ``row_overlap`` chiều cao đoạn thấp hơn) ghép thành một dòng
-    theo thứ tự trái sang phải, như Tesseract ghép cột trái với quốc hiệu, ngày tháng cột phải (server đã tách lại bằng
-    _left_part và PLACE_DATE); các hàng xếp từ trên xuống.
-    """
-    rows = []
-    for box in sorted((box for box in boxes if str(box[4]).strip()), key=lambda box: (box[1], box[0])):
-        x0, y0, x1, y1, _text = box
-        for row in rows:
-            top, bottom = max(y0, row["y0"]), min(y1, row["y1"])
-            if bottom - top > row_overlap * min(y1 - y0, row["y1"] - row["y0"]):
-                row["boxes"].append(box)
-                row["y0"], row["y1"] = min(y0, row["y0"]), max(y1, row["y1"])
-                break
-        else:
-            rows.append({"y0": y0, "y1": y1, "boxes": [box]})
-    rows.sort(key=lambda row: row["y0"])
-    return "\n".join(" ".join(str(box[4]).strip() for box in sorted(row["boxes"], key=lambda box: box[0]))
-                     for row in rows)
+# Ghép dòng, tiền xử lý và giải mã VietOCR dùng chung với bộ đọc của sản phẩm (lát AI1).
+from server.services.vietocr_reader import (  # noqa: E402
+    VIETOCR_SOS, lines_to_text, vietocr_decode, vietocr_input,
+)
 
 
 def html_to_lines(html: str) -> list[str]:
@@ -305,39 +287,6 @@ def _paddle_reader(_options):
         result = engine.predict(_bgr(image))[0]
         return lines_to_text([(*map(float, box), text) for box, text in zip(result["rec_boxes"], result["rec_texts"])])
     return read
-
-
-VIETOCR_HEIGHT, VIETOCR_MIN_WIDTH, VIETOCR_MAX_WIDTH = 32, 32, 512  # config/base.yml của VietOCR
-VIETOCR_SOS, VIETOCR_EOS, VIETOCR_SPECIAL = 1, 2, 4  # vietocr.model.vocab.Vocab: pad, sos, eos, mask rồi tới chữ
-VIETOCR_MAX_LENGTH = 128  # vietocr.tool.translate.translate
-
-
-def vietocr_input(image):
-    """Ảnh một dòng chữ thành mảng (1, 3, 32, W) như vietocr.tool.translate.process_input (W làm tròn 10, 32–512)."""
-    import numpy as np
-    from PIL import Image
-
-    width, height = image.size
-    new_width = math.ceil(int(VIETOCR_HEIGHT * width / height) / 10) * 10
-    new_width = min(max(new_width, VIETOCR_MIN_WIDTH), VIETOCR_MAX_WIDTH)
-    resized = image.convert("RGB").resize((new_width, VIETOCR_HEIGHT), Image.LANCZOS)
-    return (np.asarray(resized).transpose(2, 0, 1) / 255)[np.newaxis].astype(np.float32)
-
-
-def vietocr_decode(encoder, decoder, vocab: str, image) -> str:
-    """Giải mã tham lam (greedy) như translate() của VietOCR, trên mô hình vgg_transformer xuất ONNX."""
-    import numpy as np
-
-    memory = encoder.run(None, {"img": vietocr_input(image)})[0]
-    tokens = [VIETOCR_SOS]
-    for _step in range(VIETOCR_MAX_LENGTH):
-        output = decoder.run(None, {"tgt": np.array(tokens, dtype=np.int64)[:, None], "memory": memory})[0]
-        token = int(output[0, -1].argmax())
-        if token == VIETOCR_EOS:
-            break
-        tokens.append(token)
-    return "".join(vocab[token - VIETOCR_SPECIAL] for token in tokens[1:]
-                   if VIETOCR_SPECIAL <= token < VIETOCR_SPECIAL + len(vocab))
 
 
 def _paddle_vietocr_reader(options):
@@ -414,6 +363,21 @@ def image_reader(read, engine="image"):
         yield recognize
     finally:
         service._ocr_page = original
+
+
+@contextmanager
+def server_engine(engine: str):
+    """Lát AI1: server chọn bộ đọc ảnh theo OCR_ENGINE. Ghim trong lượt đo để --engine tesseract (và các bộ thay
+    _ocr_page của Tesseract) không tự sang VietOCR khi máy đã tải mô hình; --engine vietocr chạy đúng đường sản phẩm."""
+    previous = os.environ.get("OCR_ENGINE")
+    os.environ["OCR_ENGINE"] = "vietocr" if engine == "vietocr" else "tesseract"
+    try:
+        yield
+    finally:
+        if previous is None:
+            os.environ.pop("OCR_ENGINE", None)
+        else:
+            os.environ["OCR_ENGINE"] = previous
 
 
 @contextmanager
@@ -558,8 +522,15 @@ def main(argv=None) -> int:
         return 2
     args.from_image = args.from_image or args.image_only
     machine = machine_description(args.engine)  # trước khi nạp thư viện của bộ đọc (Paddle tự đặt OMP_NUM_THREADS)
-    with image_only() if args.image_only else nullcontext():
-        if args.engine == "tesseract":
+    if args.engine == "vietocr":
+        from server.services import document_ocr_service
+
+        if not document_ocr_service.vietocr_available():
+            print("Lỗi: chưa có mô hình VietOCR (python scripts/download_ocr_models.py) hoặc chưa cài onnxruntime, "
+                  "opencv-python-headless.", file=sys.stderr)
+            return 2
+    with server_engine(args.engine), image_only() if args.image_only else nullcontext():
+        if args.engine in ("tesseract", "vietocr"):
             from server.services import document_ocr_service
 
             documents = evaluate(args.pdf_dir, answers, recognize=document_ocr_service.recognize_document,

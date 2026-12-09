@@ -1,5 +1,6 @@
 import os
 import logging
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 from fastapi import FastAPI, HTTPException
@@ -29,7 +30,18 @@ configure_logging(
 logger = logging.getLogger("server")
 
 
+def _warm_up_ocr() -> None:
+    try:
+        from server.services.document_ocr_service import warm_up
+
+        warm_up()
+    except Exception:
+        logger.warning("Không nạp được mô hình OCR học sâu, OCR sẽ thử lại khi có yêu cầu", exc_info=True)
+
+
 def run_startup_maintenance() -> None:
+    # Lát AI1: nạp mô hình VietOCR ở luồng nền, không làm chậm khởi động.
+    threading.Thread(target=_warm_up_ocr, name="ocr-warm-up", daemon=True).start()
     try:
         result = cleanup_stale_export_jobs()
     except Exception:

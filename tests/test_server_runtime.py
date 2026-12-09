@@ -7,7 +7,7 @@ import pytest
 
 import app_launcher
 import host_console
-from server.routers import documents, project_uploads
+from server.routers import project_uploads
 from server.runtime_config import configure_server_runtime
 
 
@@ -196,17 +196,10 @@ def test_async_upload_routes_offload_complete_sync_units(monkeypatch):
         calls.append((function, args, kwargs))
         return {"status": "ok"}
 
-    monkeypatch.setattr(documents, "run_in_threadpool", fake_run_in_threadpool)
+    # Lát R1 đã xóa route tải và giao tài liệu kiểu cũ (documents.upload_and_assign_documents); chỉ còn route
+    # tải PDF theo dự án chạy đồng bộ trong threadpool.
     monkeypatch.setattr(project_uploads, "run_in_threadpool", fake_run_in_threadpool)
 
-    asyncio.run(documents.upload_and_assign_documents(
-        template_id=1,
-        user_ids="2",
-        reviewer_user_ids="3",
-        files=[],
-        current_user={"id": 1},
-        db=object(),
-    ))
     class FakeRequest:
         async def body(self):
             return b"%PDF-test"
@@ -221,7 +214,6 @@ def test_async_upload_routes_offload_complete_sync_units(monkeypatch):
     ))
 
     assert [call[0] for call in calls] == [
-        documents._upload_and_assign_documents_sync,
         project_uploads.enforce_project_upload_chunk_rate_limit,
         project_uploads.write_upload_chunk,
     ]

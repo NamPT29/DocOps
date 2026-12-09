@@ -1,6 +1,7 @@
 """Script đo OCR (scripts/ocr_eval.py) và bộ văn bản giả lập (scripts/make_ocr_samples.py), lát OCR2."""
 import csv
 import json
+import os
 import random
 from pathlib import Path
 
@@ -357,3 +358,27 @@ def test_image_only_turns_off_the_text_layer_fallback(tmp_path, monkeypatch):
     seen.clear()
     assert ev.main(args + ["--from-image"]) == 0
     assert seen == [(True, original())], "--from-image giữ nguyên cách server chọn"
+
+
+def test_engine_vietocr_runs_the_product_path_and_pins_ocr_engine(tmp_path, monkeypatch, capsys):
+    """Lát AI1: --engine vietocr gọi recognize_document của server với OCR_ENGINE=vietocr; các bộ khác ghim tesseract."""
+    from server.services import document_ocr_service as service
+
+    (tmp_path / "a.pdf").write_bytes(b"%PDF")
+    write_answers_csv(tmp_path / "d.csv", [["a.pdf", "", "Quyết định", "", "", "", ""]])
+    seen = []
+    monkeypatch.setattr(service, "recognize_document", lambda path, *, from_image=False: seen.append(
+        (os.environ.get("OCR_ENGINE"), from_image)) or result(typeName="Quyết định"))
+    monkeypatch.setenv("OCR_ENGINE", "auto")
+    args = ["--pdf-dir", str(tmp_path), "--answers", str(tmp_path / "d.csv"), "--out", str(tmp_path / "kq")]
+
+    monkeypatch.setattr(service, "vietocr_available", lambda: False)
+    assert ev.main(args + ["--engine", "vietocr"]) == 2, "chưa tải mô hình thì báo lỗi, không đo nhầm Tesseract"
+    assert "download_ocr_models" in capsys.readouterr().err and seen == []
+
+    monkeypatch.setattr(service, "vietocr_available", lambda: True)
+    assert ev.main(args + ["--engine", "vietocr", "--image-only"]) == 0
+    assert ev.main(args) == 0
+    assert seen == [("vietocr", True), ("tesseract", False)]
+    assert os.environ["OCR_ENGINE"] == "auto", "trả lại OCR_ENGINE sau lượt đo"
+    capsys.readouterr()

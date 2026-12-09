@@ -42,6 +42,17 @@ Không dùng `tesserocr.get_languages()` không đối số: lệnh đó xem th�
 vì DocOps không dùng thư mục đó. Nếu `pip install` báo lỗi biên dịch (cần Visual C++/Tesseract) thì Python đang dùng
 không phải bản 64-bit 3.10–3.15: kiểm bằng `python -c "import sys, platform; print(sys.version, platform.architecture()[0])"`.
 
+Bộ đọc học sâu VietOCR (lát AI1; phần "tích hợp AI", số đo ở `docs/ocr-hoc-sau.md`): tải mô hình một lần (~242 MB, cần mạng)
+rồi kiểm phải in `vietocr`. Không tải được thì máy chủ tự dùng Tesseract, demo vẫn chạy.
+
+```
+python scripts/download_ocr_models.py
+python -c "from server.services.document_ocr_service import image_engine; print(image_engine())"
+```
+
+Mỗi lần gợi ý VietOCR mất khoảng 4–5 giây/trang trên laptop (Tesseract ~1 giây); khi demo nói trước để hội đồng không tưởng
+máy treo, hoặc bấm "Gợi ý cả hồ sơ" từ đầu để các PDF sau đã đọc sẵn. Trạng thái ghi nguồn "mô hình học sâu VietOCR".
+
 Nếu lệnh kiểm tra vẫn lỗi thì nút "Gợi ý thông tin văn bản" báo máy chủ chưa cài OCR (mã 503); phần khác vẫn chạy.
 Khi đó nhập tay theo phiếu đáp án `bo_tai_len\dap_an_nhap_lieu.xlsx` và nói OCR bằng số đo ở `docs/ket-qua-ocr.md`.
 

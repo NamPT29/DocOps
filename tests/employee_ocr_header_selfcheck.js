@@ -11,7 +11,7 @@ const renderer = fs.readFileSync('frontend/js/form_renderer.js', 'utf8');
 assert.match(html, /id="ocrHeaderButton"/);
 assert.match(html, /id="ocrHeaderImageButton"/);
 assert.match(html, /id="ocrHeaderStatus"[^>]*role="status"/);
-assert.match(html, /js\/employee_ocr\.js\?v=5"/);
+assert.match(html, /js\/employee_ocr\.js\?v=6"/);
 assert.match(renderer, /input\.dataset\.fieldLabel = field\.label;/);
 assert.doesNotMatch(source, /innerHTML/);
 
@@ -144,10 +144,11 @@ withTimeout((async () => {
     // 2. Người nhập sửa ô cơ quan; "Gợi ý lại từ ảnh" chỉ cập nhật ô do OCR vừa điền.
     inputs.organ.value = 'UBND tỉnh Mẫu (đã sửa tay)';
     inputs.organ.listeners.input();
-    respond = () => ok({ ...FIELDS, typeName: 'Báo cáo', organName: 'SAI' }, 'tesseract');
+    respond = () => ok({ ...FIELDS, typeName: 'Báo cáo', organName: 'SAI' }, 'vietocr');
     imageButton.listeners.click();
     await settle();
     assert.equal(requests[1].url, '/api/files/u-1.pdf/ocr?from_image=true');
+    assert.match(status.textContent, /từ mô hình học sâu VietOCR/, 'lát AI1: ghi rõ nguồn gợi ý là VietOCR');
     assert.equal(inputs.type.value, 'Báo cáo', 'ô OCR vừa điền được gợi ý lại');
     assert.equal(inputs.organ.value, 'UBND tỉnh Mẫu (đã sửa tay)', 'ô đã sửa tay được giữ');
     assert.equal(inputs.code.value, 'Người nhập gõ');

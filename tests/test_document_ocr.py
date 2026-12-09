@@ -561,3 +561,133 @@ def test_weak_layer_with_only_a_notation_still_tries_the_image(fake_engines):
     assert len(fake_engines["render"]) == 2, "ký hiệu thiếu số không tính là đã đọc được số ký hiệu"
     assert result["method"] == "tesseract"
     assert result["fields"]["code"] == "706/QĐ-SNV"
+
+
+# --- Lát AI1: bộ đọc ảnh học sâu (dò dòng PP-OCRv5 + VietOCR) -----------------------------------------------------
+
+# Dòng đọc được trên ảnh đầu trang (tọa độ điểm ảnh của ảnh 600x800 điểm PDF vẽ ở tỉ lệ 200/72): ảnh rộng ~1667,
+# cột trái rộng 46% (~767) và cao 28% trang (~622). Không có dòng ngày tháng: ô ngày lấy từ lớp chữ.
+def _line(box, text, score, low_at=None):
+    scores = [score] * len(text)
+    if low_at is not None:
+        scores[text.index(low_at)] = 0.6
+    return (*box, text, scores)
+
+
+VIETOCR_LINES = [
+    _line((10, 10, 600, 40), "ỦY BAN NHÂN DÂN TỈNH MẪU", 0.99),
+    _line((900, 10, 1600, 40), "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM", 0.99),
+    _line((100, 50, 400, 80), "SỞ NỘI VỤ", 0.97),
+    _line((950, 50, 1550, 80), "Độc lập - Tự do - Hạnh phúc", 0.99),
+    _line((50, 100, 500, 130), "Số: 706/QĐ-SNV", 0.95, low_at="7"),
+    _line((600, 200, 1000, 230), "QUYẾT ĐỊNH", 0.99),
+    _line((500, 240, 1200, 270), "Kết quả kiểm tra công tác văn thư", 0.9),
+]
+
+
+@pytest.fixture()
+def fake_vietocr(fake_engines, monkeypatch):
+    seen = {"reads": 0, "dirs": []}
+
+    class Reader:
+        def read_lines(self, image):
+            seen["reads"] += 1
+            seen["image"] = image
+            return list(seen.get("lines", VIETOCR_LINES))
+
+    def load(model_dir):
+        seen["dirs"].append(model_dir)
+        return Reader()
+
+    from server.services import vietocr_reader
+
+    monkeypatch.setattr(vietocr_reader, "load_reader", load)
+    monkeypatch.setattr(document_ocr_service, "image_engine", lambda: "vietocr")
+    fake_engines["vietocr"] = seen
+    return fake_engines
+
+
+def test_vietocr_reads_the_header_once_and_takes_the_left_column_from_its_lines(fake_vietocr):
+    result = document_ocr_service.recognize_document("a.pdf")
+    width, height = fake_vietocr["size"]
+    scale = round(200 / 72, 3)
+    assert fake_vietocr["render"] == [(scale, (0, height * (1 - 0.42), 0, 0))], "một lần vẽ, một lần đọc cả đầu trang"
+    assert fake_vietocr["vietocr"]["reads"] == 1
+    assert result["method"] == "vietocr"
+    fields = result["fields"]
+    assert fields["code"] == "706/QĐ-SNV" and fields["codeNumber"] == "706"
+    assert fields["organName"] == "SỞ NỘI VỤ"
+    assert fields["typeName"] == "Quyết định"
+    assert fields["subject"] == "Kết quả kiểm tra công tác văn thư"
+    assert fields["issuedDate"] == "06/10/2020", "ảnh không có ngày: lấy ô ngày từ lớp chữ PDF"
+    assert result["raw"].splitlines()[0] == "ỦY BAN NHÂN DÂN TỈNH MẪU CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM"
+    assert result["field_confidence"]["code"] == 60, "điểm tin cậy = xác suất ký tự thấp nhất của từ"
+    assert result["field_confidence"]["subject"] == 90
+    scores = [score for line in VIETOCR_LINES for score in line[5]]
+    assert result["page_confidence"] == round(100 * sum(scores) / len(scores))
+
+
+def test_vietocr_from_image_does_not_borrow_from_the_text_layer(fake_vietocr):
+    result = document_ocr_service.recognize_document("a.pdf", from_image=True)
+    assert result["method"] == "vietocr"
+    assert result["fields"]["issuedDate"] == "", "Gợi ý lại từ ảnh: chỉ kết quả đọc ảnh"
+    assert result["fields"]["code"] == "706/QĐ-SNV"
+
+
+def test_vietocr_image_code_without_number_takes_the_layer_number(fake_vietocr):
+    fake_vietocr["vietocr"]["lines"] = [line if "Số" not in line[4] else _line(line[:4], "Số: /QĐ-SNV", 0.9)
+                                        for line in VIETOCR_LINES]
+    fake_vietocr["layer_text"] = "Số: 706/QĐ-SNV\n"
+    result = document_ocr_service.recognize_document("a.pdf")
+    assert result["fields"]["code"] == "706/QĐ-SNV"
+    assert result["fields"]["organName"] == "SỞ NỘI VỤ", "các ô khác vẫn của ảnh"
+
+
+def test_vietocr_reading_nothing_keeps_the_text_layer(fake_vietocr):
+    fake_vietocr["vietocr"]["lines"] = []
+    result = document_ocr_service.recognize_document("a.pdf")
+    assert result["method"] == "text_layer"
+    assert result["fields"]["code"] == "706/QĐ-SNV"
+    assert result["page_confidence"] is None
+
+
+def test_vietocr_without_text_layer_uses_the_image_only(fake_vietocr):
+    fake_vietocr["text_layer"] = False
+    result = document_ocr_service.recognize_document("a.pdf")
+    assert result["method"] == "vietocr"
+    assert result["fields"]["issuedDate"] == ""
+    assert result["fields"]["organName"] == "SỞ NỘI VỤ"
+
+
+def test_image_engine_follows_ocr_engine_and_falls_back_to_tesseract(monkeypatch, tmp_path, caplog):
+    monkeypatch.setenv("OCR_MODEL_DIR", str(tmp_path))
+    assert document_ocr_service.model_dir() == tmp_path
+    monkeypatch.setattr(document_ocr_service, "vietocr_available", lambda: True)
+    for setting, engine in (("auto", "vietocr"), ("", "vietocr"), ("VietOCR", "vietocr"), ("tesseract", "tesseract"),
+                            ("khong_co", "vietocr")):
+        monkeypatch.setenv("OCR_ENGINE", setting)
+        assert document_ocr_service.image_engine() == engine, setting
+    monkeypatch.delenv("OCR_ENGINE")
+    assert document_ocr_service.image_engine() == "vietocr", "mặc định auto: có mô hình thì dùng VietOCR"
+
+    monkeypatch.setattr(document_ocr_service, "vietocr_available", lambda: False)
+    monkeypatch.setenv("OCR_ENGINE", "vietocr")
+    with caplog.at_level("WARNING", logger="server.ocr"):
+        assert document_ocr_service.image_engine() == "tesseract"
+    assert "thiếu mô hình" in caplog.text
+
+
+def test_vietocr_available_needs_the_model_files(monkeypatch, tmp_path):
+    monkeypatch.setenv("OCR_MODEL_DIR", str(tmp_path))
+    assert document_ocr_service.vietocr_available() is False
+
+
+def test_warm_up_loads_the_models_only_for_vietocr(monkeypatch):
+    from server.services import vietocr_reader
+
+    loaded = []
+    monkeypatch.setattr(vietocr_reader, "load_reader", lambda directory: loaded.append(directory))
+    monkeypatch.setattr(document_ocr_service, "image_engine", lambda: "tesseract")
+    assert document_ocr_service.warm_up() is False and loaded == []
+    monkeypatch.setattr(document_ocr_service, "image_engine", lambda: "vietocr")
+    assert document_ocr_service.warm_up() is True and loaded == [document_ocr_service.model_dir()]

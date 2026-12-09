@@ -56,6 +56,10 @@ nhập thư mục máy chủ (`server_folder_import_jobs`, `server_folder_import
 3. Cài thư viện: `pip install -r requirements.txt` (gồm `pypdf` cho đóng gói bàn giao).
    Muốn bật OCR gợi ý thông tin văn bản thì cài thêm `pip install -r requirements-ocr.txt`
    (cần Tesseract và dữ liệu tiếng Việt `vie`); thiếu thì nút OCR báo 503, phần khác vẫn chạy.
+   Bộ đọc học sâu (lát AI1, `docs/ocr-hoc-sau.md`): sau khi cài requirements-ocr.txt chạy
+   `python scripts/download_ocr_models.py` (~242 MB vào `ocr_models\`); máy chủ tự dùng VietOCR khi có mô hình
+   (`OCR_ENGINE=auto`, đặt `OCR_ENGINE=tesseract` để quay lại Tesseract). Kiểm:
+   `python -c "from server.services.document_ocr_service import image_engine; print(image_engine())"` in `vietocr`.
 4. Kiểm file `.env` ở thư mục dự án (biến môi trường của Windows thắng `.env`). Các biến cần có:
 
    | Biến | Ghi chú |

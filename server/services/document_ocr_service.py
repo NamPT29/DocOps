@@ -1,6 +1,8 @@
 from contextlib import closing
 from functools import lru_cache
 import gzip
+import logging
+import os
 from pathlib import Path
 import re
 import tempfile
@@ -12,6 +14,13 @@ from datetime import date
 FIELDS = ("typeName", "code", "issuedDate", "organName", "subject")
 TYPES = ("Quyết định", "Báo cáo", "Thông báo", "Tờ trình", "Kế hoạch", "Biên bản", "Nghị quyết", "Chỉ thị")
 LANG = Path(__file__).resolve().parents[2] / "frontend/vendor/tesseract/lang/vie.traineddata.gz"
+logger = logging.getLogger("server.ocr")
+
+# Bộ đọc ảnh (lát AI1). OCR_ENGINE: "auto" (mặc định: VietOCR nếu đã tải mô hình và cài onnxruntime, OpenCV;
+# không thì Tesseract), "vietocr" (như auto, thiếu mô hình thì ghi cảnh báo rồi dùng Tesseract), "tesseract".
+# OCR_MODEL_DIR: thư mục mô hình (mặc định ocr_models/ cạnh mã nguồn, tải bằng scripts/download_ocr_models.py).
+ENGINE_SETTINGS = ("auto", "vietocr", "tesseract")
+DEFAULT_MODEL_DIR = Path(__file__).resolve().parents[2] / "ocr_models"
 
 
 def normalized(value):
@@ -332,16 +341,102 @@ def tesseract_available():
     return True
 
 
+def configured_engine():
+    value = (os.environ.get("OCR_ENGINE") or "auto").strip().lower()
+    if value not in ENGINE_SETTINGS:
+        logger.warning("OCR_ENGINE=%r không hợp lệ (auto, vietocr, tesseract): dùng auto", value)
+        return "auto"
+    return value
+
+
+def model_dir():
+    return Path(os.environ.get("OCR_MODEL_DIR") or DEFAULT_MODEL_DIR)
+
+
+def vietocr_available():
+    from server.services import vietocr_reader
+
+    if not vietocr_reader.models_present(model_dir()):
+        return False
+    try:
+        import cv2  # noqa: F401
+        import numpy  # noqa: F401
+        import onnxruntime  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+def image_engine():
+    """Bộ đọc ảnh dùng cho lần nhận dạng này: "vietocr" hoặc "tesseract" (Tesseract có thể chưa cài: lỗi 503)."""
+    setting = configured_engine()
+    if setting != "tesseract" and vietocr_available():
+        return "vietocr"
+    if setting == "vietocr":
+        logger.warning("OCR_ENGINE=vietocr nhưng thiếu mô hình ở %s hoặc chưa cài onnxruntime/OpenCV: dùng Tesseract",
+                       model_dir())
+    return "tesseract"
+
+
+def warm_up():
+    """Nạp sẵn mô hình VietOCR lúc máy chủ khởi động (chạy ở luồng nền) để lần bấm gợi ý đầu không chờ ~2 giây."""
+    if image_engine() != "vietocr":
+        return False
+    from server.services import vietocr_reader
+
+    vietocr_reader.load_reader(model_dir())
+    logger.info("Đã nạp mô hình OCR học sâu (dò dòng PP-OCRv5 + VietOCR) từ %s", model_dir())
+    return True
+
+
+def _vietocr_page(page, scale, header_crop, left_size, word_scores):
+    """Đọc ảnh đầu trang bằng dò dòng PP-OCRv5 + VietOCR (lát AI1), MỘT lần cho cả đầu trang.
+
+    Cột trái (tên cơ quan, "Số: ...", "V/v ...") không đọc lại như Tesseract: lấy các dòng đã nhận dạng có tâm nằm
+    trong vùng cột trái (``left_size`` = rộng, cao tính bằng điểm ảnh của ảnh đầu trang), nên thời gian chỉ một lượt.
+    """
+    from server.services import vietocr_reader
+
+    reader = vietocr_reader.load_reader(model_dir())
+    with closing(page.render(scale=scale, crop=header_crop)) as bitmap:
+        lines = reader.read_lines(bitmap.to_pil())
+    left_width, left_height = left_size
+    left = [line for line in lines if (line[0] + line[2]) / 2 < left_width and (line[1] + line[3]) / 2 < left_height]
+    scores = []
+    for line in lines:
+        scores += line[5]
+        for word, score in vietocr_reader.word_confidences(line[4], line[5]):
+            key = title_key(word).strip(".,:;")
+            if key:
+                word_scores[key] = min(score, word_scores.get(key, score))
+    confidence = round(100 * sum(scores) / len(scores)) if scores else None
+    raw = vietocr_reader.lines_to_text([line[:5] for line in lines])
+    return raw, vietocr_reader.lines_to_text([line[:5] for line in left]), confidence
+
+
+def fill_blanks(image_values, layer_values):
+    """Kết quả đọc ảnh, ô trống lấy từ lớp chữ PDF; số ký hiệu ảnh thiếu phần số thì lấy của lớp chữ nếu có số."""
+    merged = dict(image_values)
+    for field in FIELDS:
+        layer = layer_values.get(field) or ""
+        if not merged.get(field) or (field == "code" and not has_number(merged[field]) and has_number(layer)):
+            merged[field] = layer or merged.get(field) or ""
+    return merged
+
+
 def recognize_document(path, *, from_image=False):
     """Đọc 5 trường từ trang 1.
 
-    Có lớp chữ PDF thì dùng trước; lớp chữ rỗng, hoặc chỉ cho ít hơn TEXT_LAYER_MIN_FIELDS trường
-    (lớp chữ do máy scan OCR kém, lát OCR5), thì đọc ảnh bằng Tesseract và giữ kết quả nhiều trường hơn.
+    Bộ đọc VietOCR (lát AI1, image_engine() == "vietocr"): luôn đọc ảnh bằng mô hình học sâu, lớp chữ PDF chỉ bù ô
+    trống (không bù khi ``from_image``). Bộ đọc Tesseract: có lớp chữ PDF thì dùng trước; lớp chữ rỗng, hoặc chỉ cho
+    ít hơn TEXT_LAYER_MIN_FIELDS trường (lớp chữ do máy scan OCR kém, lát OCR5), thì đọc ảnh bằng Tesseract và giữ
+    kết quả nhiều trường hơn.
     """
     import pypdfium2 as pdfium
 
     start = time.perf_counter()
     word_scores = {}
+    engine = image_engine()
     with PDF_LOCK, pdfium.PdfDocument(path) as document:
         with closing(document[0]) as page:
             width, height = page.get_width(), page.get_height()
@@ -353,8 +448,24 @@ def recognize_document(path, *, from_image=False):
             method = "text_layer"
             confidence = None
             values = merge_left_column(extract_fields(raw), left_raw) if raw else {}
-            weak_layer = bool(raw) and filled_count(values) < TEXT_LAYER_MIN_FIELDS and tesseract_available()
-            if from_image or not raw or weak_layer:
+            if engine == "vietocr":
+                # Lát AI1: mô hình học sâu luôn đọc ảnh, vì lớp chữ do máy scan tự OCR kém hơn đọc ảnh (OB1: cơ quan
+                # 56% so với 85%); lớp chữ chỉ bù ô ảnh không đọc được, trừ khi người dùng bấm "Gợi ý lại từ ảnh".
+                scale = min(200 / 72, 3200 / max(width, height))
+                left_size = (width * LEFT_WIDTH * scale, height * LEFT_HEIGHT * scale)
+                image_raw, image_left, confidence = _vietocr_page(
+                    page, scale, (0, bottom, 0, 0), left_size, word_scores)
+                image_values = merge_left_column(extract_fields(image_raw), image_left)
+                layer_values = {} if from_image else values
+                values = fill_blanks(image_values, layer_values) if layer_values else image_values
+                if values == layer_values and filled_count(image_values) == 0 and raw:
+                    method, word_scores, confidence = "text_layer", {}, None
+                else:
+                    method, raw = "vietocr", image_raw
+                    values = {field: values.get(field) or "" for field in FIELDS}
+            weak_layer = (engine == "tesseract" and bool(raw) and filled_count(values) < TEXT_LAYER_MIN_FIELDS
+                          and tesseract_available())
+            if engine == "tesseract" and (from_image or not raw or weak_layer):
                 scale = min(200 / 72, 3200 / max(width, height))
                 left_crop = (0, left_bottom, width * (1 - LEFT_WIDTH), 0)
                 image_raw, image_left, image_confidence = _ocr_page(

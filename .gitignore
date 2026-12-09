@@ -111,3 +111,6 @@ local.db
 
 # Cài lại bằng npm install (chỉ dùng cho kiểm tra kiểu bằng pyright)
 node_modules/
+
+# OCR deep-learning models (scripts/download_ocr_models.py)
+ocr_models/

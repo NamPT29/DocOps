@@ -11,6 +11,9 @@ import pytest
 
 TEST_LOG_DIR = tempfile.mkdtemp(prefix="docops-test-logs-")
 os.environ["LOG_DIR"] = TEST_LOG_DIR
+# Lát AI1: OCR mặc định "auto" dùng VietOCR khi máy đã tải mô hình (ocr_models/); test cố định Tesseract, test nào
+# cần VietOCR thì tự đặt OCR_ENGINE / giả bộ đọc.
+os.environ["OCR_ENGINE"] = "tesseract"
 
 
 def pytest_sessionfinish(session, exitstatus):

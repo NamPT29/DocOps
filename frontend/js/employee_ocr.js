@@ -522,6 +522,7 @@
     }
 
     function headerSource(method) {
+        if (method === 'vietocr') return 'mô hình học sâu VietOCR';  // lát AI1: dò dòng PP-OCRv5 + VietOCR
         return method === 'tesseract' ? 'Tesseract tiếng Việt' : 'lớp chữ PDF';
     }
 
