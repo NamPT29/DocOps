@@ -190,7 +190,7 @@ assert(indexPage.includes("if (typeof restoreEntryFocus === 'function') restoreE
 
 // 10. Cân đối: 2 nút chính cùng một hàng, thẻ dự án một hàng, Bìa mới là nút phụ cạnh Lưu nháp.
 assert.match(html, /<div class="index-sidebar-actions">/);
-assert.match(pageCss, /\.index-sidebar-actions\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*1fr 1fr;/);
+assert.match(pageCss, /\.index-sidebar-actions\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*minmax\(0, 1fr\) minmax\(0, 1fr\);/);
 assert.match(html, /id="queueProgressBar"/);
 assert.match(html, /class="btn btn-outline-secondary btn-sm" id="clearFormBtn"/);
 assert.doesNotMatch(html, /class="d-grid[^"]*" id="formActionBar"/, 'd-grid có !important sẽ phá bố cục flex của thanh nút');
