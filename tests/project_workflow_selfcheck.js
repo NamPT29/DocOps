@@ -107,6 +107,8 @@ vm.runInContext('this.__testTransition = async (caseId, stageKey, action) => awa
     assert.deepEqual(cells(entryRow), ['Nhập liệu', '2', '2', '0', '1'], 'Không còn số Trả lại (7) và Làm lại (5)');
     assert.deepEqual(cells(offRow), ['Chuẩn hóa', 'Không áp dụng']);
     assert.equal(offRow.children[1].colSpan, 4, 'Ô "Không áp dụng" phủ đúng 4 cột số');
+    assert.equal(overviewEls.workflowOverviewSummary.textContent,
+        '1/3 hộp đã qua mọi bước · điểm nghẽn: Nhập liệu (2 hộp chờ/đang làm)', 'Đếm theo hộp thì ghi "hộp"');
 
     // 5. XH8: khung bước cả dự án.
     const els = {};

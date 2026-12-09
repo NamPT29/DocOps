@@ -2322,3 +2322,56 @@ def test_next_review_submission_skips_completed_current_item(db):
     )
 
     assert result == {"status": "ok", "data": {"id": older.id}}
+
+
+def test_next_review_submission_wraps_to_items_above_the_current_one(db):
+    # Demo 09/12/2026: người kiểm mở file dưới cùng trước; nút "tiếp theo" phải đưa về file phía trên
+    # còn chờ kiểm, không báo "Đã hết hồ sơ cần kiểm tra".
+    author = add_user(db, "wrap-review-author")
+    reviewer = add_user(db, "wrap-review-reviewer")
+
+    def item(label, hour, status):
+        return Submission(
+            data_json=f'{{"col_8": "{label}"}}', created_by_user_id=author.id, folder_path="004/0024",
+            folder_path_key="004-0024", status=status, created_at=datetime(2026, 1, 1, hour, 0, 0),
+        )
+
+    current = item("current", 9, "pending_input_confirmation")
+    newer = item("newer", 10, "pending_review")
+    newest = item("newest", 11, "pending_review")
+    own = Submission(
+        data_json='{"col_8": "own"}', created_by_user_id=reviewer.id, folder_path="004/0024",
+        folder_path_key="004-0024", status="pending_review", created_at=datetime(2026, 1, 1, 12, 0, 0),
+    )
+    db.add_all([current, newer, newest, own])
+    db.flush()
+    db.add_all([
+        SubmissionReviewAssignment(submission_id=s.id, reviewer_user_id=reviewer.id)
+        for s in (current, newer, newest, own)
+    ])
+    db.commit()
+
+    result = submissions.api_get_next_review_submission(
+        current_id=current.id, folder_path="004/0024", current_user=current_user(reviewer), db=db,
+    )
+
+    assert result == {"status": "ok", "data": {"id": newest.id}}
+
+
+def test_next_review_submission_is_empty_when_only_the_current_item_is_left(db):
+    author = add_user(db, "last-review-author")
+    reviewer = add_user(db, "last-review-reviewer")
+    current = Submission(
+        data_json='{"col_8": "current"}', created_by_user_id=author.id, folder_path="004/0025",
+        folder_path_key="004-0025", status="pending_review", created_at=datetime(2026, 1, 1, 9, 0, 0),
+    )
+    db.add(current)
+    db.flush()
+    db.add(SubmissionReviewAssignment(submission_id=current.id, reviewer_user_id=reviewer.id))
+    db.commit()
+
+    result = submissions.api_get_next_review_submission(
+        current_id=current.id, folder_path="004/0025", current_user=current_user(reviewer), db=db,
+    )
+
+    assert result == {"status": "ok", "data": None}

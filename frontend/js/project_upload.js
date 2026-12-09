@@ -280,7 +280,8 @@ function finishProjectCreate(projectName, resultText) {
     setProjectUploadStatus('');
     alert(
         `Đã tạo dự án “${projectName}”. ${resultText}\n\n`
-        + 'Việc tiếp theo: bấm vào dự án trong Danh sách dự án → Cài đặt dự án (nhập Mã cơ quan) → Mục lục hồ sơ.',
+        + 'Việc tiếp theo: bấm vào dự án trong Danh sách dự án → Cài đặt dự án (nhập Mã cơ quan) → Quy trình số hóa '
+            + '(bật Chuẩn hóa, Bàn giao). Nhân viên tự xin từng bộ hồ sơ để nhập.',
     );
 }
 

@@ -518,16 +518,19 @@ def api_get_next_review_submission(
         )
 
     current_key = (current.created_at, current.id)
+    # BR-04: nobody reviews their own entry, admins included.
+    eligible = [
+        submission
+        for submission in candidates
+        if submission.id != current.id
+        and submission.created_by_user_id != current_user["id"]
+        and submission.submitted_by_user_id != current_user["id"]
+    ]
+    # Mục sau mục hiện tại theo thứ tự danh sách; hết thì vòng lại đầu danh sách (người kiểm mở
+    # file giữa danh sách trước thì vẫn được đưa tới các file phía trên còn chờ kiểm).
     next_submission = next(
-        (
-            submission
-            for submission in candidates
-            if (submission.created_at, submission.id) < current_key
-            # BR-04: nobody reviews their own entry, admins included.
-            and submission.created_by_user_id != current_user["id"]
-            and submission.submitted_by_user_id != current_user["id"]
-        ),
-        None,
+        (submission for submission in eligible if (submission.created_at, submission.id) < current_key),
+        eligible[0] if eligible else None,
     )
     return {
         "status": "ok",

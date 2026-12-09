@@ -143,7 +143,9 @@ assert.equal(els.projectUploadStatus.textContent, '');
 assert(userBoxes.every(box => !box.checked), 'bỏ tick người tham gia');
 assert.equal(alerts.length, alertsBefore + 1);
 assert.match(alerts[alerts.length - 1], /^Đã tạo dự án “Số hóa phông Sở Nội vụ”\. Hoàn tất: 5 PDF mới/);
-assert.match(alerts[alerts.length - 1], /Việc tiếp theo: .*Cài đặt dự án .*Mục lục hồ sơ/);
+assert.match(alerts[alerts.length - 1], /Việc tiếp theo: .*Cài đặt dự án .*Quy trình số hóa/);
+// MG1 bỏ việc "Mục lục hồ sơ": lời nhắc không được chỉ tới mục không còn (demo 09/12/2026).
+assert.doesNotMatch(alerts[alerts.length - 1], /Mục lục/);
 assert.match(uploadSource, /else finishProjectCreate\(createdProjectName, doneText\);/);
 assert.match(uploadSource, /finishProjectCreate\(\s*createdName,/);
 

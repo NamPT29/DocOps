@@ -5,8 +5,8 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const { withTimeout } = require('./js_helpers');
 
-function makePage(projects, stored) {
-    const cardClasses = new Set(['d-none']);
+function makePage(projects, stored, { canInput = true, cardHidden = true } = {}) {
+    const cardClasses = new Set(cardHidden ? ['d-none'] : []);
     const select = {
         value: '', children: [],
         replaceChildren() { this.children = []; },
@@ -17,7 +17,7 @@ function makePage(projects, stored) {
     const page = {
         console, Number, String, Array, Promise,
         currentUser: { id: 2, username: 'nva' },
-        currentUserCanInput: () => true,
+        currentUserCanInput: () => canInput,
         document: {
             getElementById: id => ({
                 employeeProjectCard: { classList: { add: c => cardClasses.add(c), remove: c => cardClasses.delete(c) } },
@@ -81,6 +81,14 @@ const other = project(5, 'Dự án người khác', { input_user_ids: [9] });
     view = makePage([other]);
     assert.equal(await withTimeout(view.page.initializeEmployeeProjectWorkspace(), 'không có dự án'), false);
     assert(view.cardClasses.has('d-none'));
+
+    // 6. Người chỉ có quyền kiểm (màn kiểm check_id): ẩn ô đang hiện, không gọi máy chủ, không để chữ "Đang tải…".
+    view = makePage([core], null, { canInput: false, cardHidden: false });
+    let called = false;
+    view.page.apiCall = async () => { called = true; return { data: [core] }; };
+    assert.equal(await withTimeout(view.page.initializeEmployeeProjectWorkspace(), 'chỉ kiểm tra'), false);
+    assert(view.cardClasses.has('d-none'), 'ô dự án phải ẩn với người không nhập liệu');
+    assert.equal(called, false);
     console.log('Employee project choice self-check: OK');
 })().catch(error => {
     console.error(error);

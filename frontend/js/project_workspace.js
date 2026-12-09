@@ -330,7 +330,12 @@ function pickEmployeeProject(projects, storedProjectId) {
 async function initializeEmployeeProjectWorkspace() {
     const card = document.getElementById('employeeProjectCard');
     const select = document.getElementById('employeeProjectSelect');
-    if (!select || !currentUser || !currentUserCanInput()) return false;
+    if (!select || !currentUser) return false;
+    if (!currentUserCanInput()) {
+        // Người chỉ kiểm tra mở màn kiểm (check_id): ẩn ô "Dự án đang nhập", trước đây kẹt "Đang tải…" (demo 09/12/2026).
+        if (card) card.classList.add('d-none');
+        return false;
+    }
 
     const response = await apiCall('/api/projects/mine', { cache: 'no-store' }, 'Không thể tải danh sách dự án');
     if (!response) return false;

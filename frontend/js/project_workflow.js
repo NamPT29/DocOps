@@ -100,8 +100,9 @@ function renderWorkflowOverview(overview) {
         return;
     }
     const bottleneck = overview.stages.find(stage => stage.key === overview.bottleneck);
-    summary.textContent = `${overview.completed_cases}/${overview.cases_total} hồ sơ đã qua mọi bước`
-        + (bottleneck ? ` · điểm nghẽn: ${bottleneck.label} (${bottleneck.backlog} hồ sơ chờ/đang làm)` : '');
+    // Bảng Tổng quan đếm theo HỘP (case), không theo bộ hồ sơ: ghi "hộp" để khỏi lệch với số bộ hồ sơ (demo 09/12/2026).
+    summary.textContent = `${overview.completed_cases}/${overview.cases_total} hộp đã qua mọi bước`
+        + (bottleneck ? ` · điểm nghẽn: ${bottleneck.label} (${bottleneck.backlog} hộp chờ/đang làm)` : '');
     overview.stages.forEach(stage => {
         const row = document.createElement('tr');
         if (!stage.enabled) row.className = 'text-muted';
