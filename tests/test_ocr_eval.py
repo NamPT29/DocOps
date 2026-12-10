@@ -357,3 +357,90 @@ def test_image_only_turns_off_the_text_layer_fallback(tmp_path, monkeypatch):
     seen.clear()
     assert ev.main(args + ["--from-image"]) == 0
     assert seen == [(True, original())], "--from-image giữ nguyên cách server chọn"
+
+
+# --- Kết hợp Tesseract + VietOCR (chỉ đọc lại dòng số và dòng ngày), dữ liệu giả ---------------------
+
+
+def _line(text, box, words=()):
+    return {"text": text, "box": box, "words": list(words)}
+
+
+def test_anchors_find_code_and_date_lines_even_without_handwritten_digits():
+    lines = [_line("BỘ MẪU CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM", (0, 0, 900, 30)),
+             _line("Số: /QĐ-BM", (40, 60, 300, 90)),
+             _line("Hà Nội, ngày tháng năm", (500, 60, 900, 90)),
+             _line("QUYẾT ĐỊNH", (300, 120, 600, 150))]
+    assert ev.find_anchor(lines, ev.CODE_ANCHOR)["text"] == "Số: /QĐ-BM"
+    assert ev.find_anchor(lines, ev.DATE_ANCHOR)["text"] == "Hà Nội, ngày tháng năm"
+    assert ev.find_anchor([_line("Sổ tay hướng dẫn", (0, 0, 9, 9))], ev.CODE_ANCHOR) is None, "chữ 'Số' phải có dấu ':'"
+    assert ev.find_anchor([_line("ngày làm việc", (0, 0, 9, 9))], ev.DATE_ANCHOR) is None
+
+
+def test_line_segments_split_columns_pad_and_grow_the_last_segment_right():
+    line = _line("Số: 12/QĐ-BM Hà Nội, ngày 5 tháng 1 năm", (40, 100, 1500, 130),
+                 [(40, 100, 90, 130), (100, 100, 300, 130), (900, 100, 1000, 130), (1010, 100, 1500, 130)])
+    boxes = ev.line_segments(line, width=1600, height=400, grow_right=4.0)
+    assert len(boxes) == 2, "khoảng trống 600px > 2 lần cao dòng (30px): tách cột trái / cột phải"
+    assert boxes[0] == (31, 95, 309, 134), "đệm 0,3 cao dòng hai bên, 0,15 trên dưới"
+    assert boxes[1][0] == 891 and boxes[1][2] == 1600, "đoạn cuối nới sang phải 4 lần cao dòng, kẹp trong ảnh"
+    no_words = ev.line_segments(_line("x", (10, 10, 50, 30)), width=60, height=40)
+    assert no_words == [(4, 7, 56, 33)], "không có khung từ thì đọc cả khung dòng"
+
+
+def test_substitute_line_replaces_once_and_keeps_text_when_nothing_to_replace():
+    raw = "BỘ MẪU\nSố: /QĐ-BM\nSố: /QĐ-BM"
+    assert ev.substitute_line(raw, "Số: /QĐ-BM", " Số:  12/QĐ-BM ") == ("BỘ MẪU\nSố: 12/QĐ-BM\nSố: /QĐ-BM", True)
+    assert ev.substitute_line(raw, "Số: /QĐ-BM", "  ") == (raw, False), "VietOCR đọc rỗng thì giữ chữ Tesseract"
+    assert ev.substitute_line(raw, "không có", "x") == (raw, False)
+
+
+def test_reread_anchors_reads_only_anchor_lines_and_a_shared_line_once():
+    pytest.importorskip("PIL")
+    from PIL import Image
+
+    image = Image.new("RGB", (1600, 400), "white")
+    shared = _line("Số: /QĐ-BM Hà Nội, ngày tháng năm", (40, 100, 1500, 130),
+                   [(40, 100, 300, 130), (900, 100, 1500, 130)])
+    lines = [_line("BỘ MẪU", (40, 20, 300, 50)), shared, _line("QUYẾT ĐỊNH", (500, 200, 900, 240))]
+    raw = "BỘ MẪU\nSố: /QĐ-BM Hà Nội, ngày tháng năm\nQUYẾT ĐỊNH"
+    reads = iter(["Số: 12/QĐ-BM", "Hà Nội, ngày 5 tháng 1 năm 2020"])
+    calls = []
+
+    def read_line(crop):
+        calls.append(crop.size)
+        return next(reads)
+
+    new, done = ev.reread_anchors(raw, lines, image, read_line, anchors=ev.HEADER_ANCHORS)
+    assert new == "BỘ MẪU\nSố: 12/QĐ-BM Hà Nội, ngày 5 tháng 1 năm 2020\nQUYẾT ĐỊNH"
+    assert done == ["ngày"], "dòng chung cho cả hai mốc chỉ đọc lại một lần"
+    assert len(calls) == 2, "hai đoạn (cột trái, cột phải) của dòng đó, không đọc các dòng khác"
+
+
+def test_tesseract_vietocr_reader_keeps_server_extraction_and_labels_anchors(tmp_path):
+    pytest.importorskip("tesserocr")
+    pytest.importorskip("pypdfium2")
+    try:
+        fonts = samples.find_fonts()
+    except FileNotFoundError:
+        pytest.skip("không có font tiếng Việt")
+    from server.services import document_ocr_service as service
+
+    doc = samples.make_document(random.Random(3), 1)
+    pdf = tmp_path / "a.pdf"
+    samples.render(doc, fonts).save(pdf, "PDF", resolution=150)
+    with ev.image_only(), ev.tesseract_vietocr_reader(None, read_line=lambda _crop: "") as recognize:
+        plain = recognize(str(pdf), from_image=True)
+    assert plain["method"] == "tesseract_vietocr: không thấy mốc", "VietOCR đọc rỗng: giữ nguyên Tesseract"
+    expected = service.recognize_document(str(pdf), from_image=True)["fields"]
+    assert plain["fields"] == expected, "không thay dòng nào thì kết quả trùng Tesseract của server"
+
+    day, month, year = doc["answer"]["issuedDate"].split("/")
+    fixed = f"Hà Nội, ngày {int(day) % 28 + 1} tháng {month} năm {year}"
+    original = service._ocr_page
+    with ev.image_only(), ev.tesseract_vietocr_reader(None, read_line=lambda _crop: fixed) as recognize:
+        result = recognize(str(pdf), from_image=True)
+    assert service._ocr_page is original, "trả lại bộ đọc của server sau khi đo"
+    assert "ngày" in result["method"]
+    assert result["fields"]["issuedDate"] == f"{int(day) % 28 + 1:02d}/{month}/{year}", "ngày lấy từ dòng VietOCR"
+    assert result["fields"]["typeName"] == expected["typeName"], "dòng khác giữ chữ Tesseract"
