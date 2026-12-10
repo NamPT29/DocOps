@@ -7,7 +7,7 @@ from fastapi import HTTPException
 from fastapi.responses import FileResponse
 
 from server.routers import submissions
-from server.services import document_ocr_service, project_policy_service
+from server.services import document_ocr_service, project_policy_service, signer_service
 from server.services.document_ocr_service import extract_fields
 
 
@@ -59,15 +59,21 @@ def ocr_api(monkeypatch, tmp_path):
     def fake_limit(scope, user_id, **_kwargs):
         calls["limit"].append((scope, user_id))
 
-    def fake_ocr(path, *, from_image=False):
+    def fake_ocr(path, *, from_image=False, signer=False):
         calls["ocr"].append((path, from_image))
+        calls["signer_read"] = signer
         return {"pipeline": "p", "method": "tesseract" if from_image else "text_layer", "seconds": 0.1,
                 "raw": "TOÀN VĂN TRANG ĐẦU", "fields": {"code": "12/QĐ"}, "page_confidence": None,
-                "field_confidence": {"code": None}}
+                "field_confidence": {"code": None}, "signer_candidates": ["Chí Liêm"]}
+
+    def fake_signer(_db, *, uuid_filename, candidates):
+        calls["signer"] = (uuid_filename, candidates)
+        return "Trần Chí Liêm", True
 
     monkeypatch.setattr(submissions, "api_get_pdf_file", fake_pdf)
     monkeypatch.setattr(submissions, "enforce_heavy_api_rate_limit", fake_limit)
     monkeypatch.setattr(document_ocr_service, "recognize_document", fake_ocr)
+    monkeypatch.setattr(signer_service, "signer_for_document", fake_signer)
     calls["read_mode"] = "text_layer"
     monkeypatch.setattr(project_policy_service, "ocr_read_mode_for_document",
                         lambda _db, *, uuid_filename: calls["read_mode"])
@@ -82,9 +88,12 @@ def call(from_image=False):
 def test_api_returns_fields_without_the_full_page_text(ocr_api):
     result = call()
     assert result == {"status": "ok", "data": {
-        "pipeline": "p", "method": "text_layer", "seconds": 0.1, "fields": {"code": "12/QĐ"},
+        "pipeline": "p", "method": "text_layer", "seconds": 0.1,
+        "fields": {"code": "12/QĐ", "signer": "Trần Chí Liêm"}, "signer_matched": True,
         "page_confidence": None, "field_confidence": {"code": None}, "read_mode": "text_layer",
     }}
+    assert ocr_api["signer_read"] is True, "API gợi ý luôn đọc thêm người ký"
+    assert ocr_api["signer"] == ("u-1.pdf", ["Chí Liêm"]), "khớp ứng viên OCR với tên đã nhập trong dự án"
     assert ocr_api["pdf"] == [("u-1.pdf", 7)], "quyền xem PDF kiểm bằng API tải PDF có sẵn"
     assert ocr_api["limit"] == [("document_ocr", 7)]
     assert ocr_api["ocr"] == [(ocr_api["path"], False)]
@@ -629,3 +638,17 @@ def test_a_line_without_text_keeps_its_box_for_rereading(monkeypatch):
     found = document_ocr_service.tesseract_lines(engine)
     assert [(line["text"], line["box"]) for line in found] == [("Số: /QĐ-BYT", (0, 0, 100, 20)), ("", (0, 30, 100, 50))]
     assert found[0]["words"] == [(0, 0, 20, 20)]
+
+
+def test_signer_is_read_only_when_asked(fake_engines, monkeypatch):
+    seen = []
+
+    def fake_read(document, *, from_image=False):
+        seen.append(from_image)
+        return ["Trần Chí Liêm"]
+
+    monkeypatch.setattr(document_ocr_service, "read_signer_candidates", fake_read)
+    assert "signer_candidates" not in document_ocr_service.recognize_document("a.pdf"), "bộ đo OCR không đổi"
+    assert seen == []
+    result = document_ocr_service.recognize_document("a.pdf", from_image=True, signer=True)
+    assert result["signer_candidates"] == ["Trần Chí Liêm"] and seen == [True]

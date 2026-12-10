@@ -479,6 +479,7 @@
         issuedDate: ['ngày ban hành', 'ngày văn bản', 'ngày ký', 'ngày ký (ngày, tháng, năm văn bản)'],
         organName: ['cơ quan ban hành', 'tên cơ quan ban hành', 'tên cơ quan, tổ chức ban hành văn bản'],
         subject: ['trích yếu', 'trích yếu nội dung', 'trích yếu nội dung văn bản'],
+        signer: ['người ký', 'người ký văn bản', 'họ tên người ký'],
     };
 
     // Điền các ô có nhãn khớp từ kết quả OCR đầu trang. Chỉ điền ô trống; "Gợi ý lại từ ảnh" (overwriteOwn)
@@ -522,6 +523,7 @@
     }
 
     function headerSource(method) {
+        if (method === 'tesseract+vietocr') return 'Tesseract + VietOCR';
         return method === 'tesseract' ? 'Tesseract tiếng Việt' : 'lớp chữ PDF';
     }
 

@@ -84,6 +84,29 @@ tốt hơn (82,0% so với 73,9%), số ký hiệu kém hơn (35,1% so với 46,
 khoảng 5,6 lần (p50 1,70 s so với 9,52 s) và không cần cài PaddlePaddle. Số CPU/RAM của PP-OCRv5 + VietOCR (40,45 giây CPU
 mỗi trang, 2.272 MB) do người dùng đo trên máy Xeon 2,10 GHz, khác máy đo ở đây.
 
+## Người ký (OB8, đo 10/12/2026)
+
+Đáp án: file Excel xuất từ dự án (sheet "Văn bản", cột "Người ký"; 111/111 văn bản có người ký, chỉ ghi họ tên).
+Đọc khối chữ ký bằng Tesseract: bên phải 55% trang; trang 1 chỉ 55% phía dưới, trang 2–3 cả chiều cao; PSM 6 rồi PSM 11;
+lấy họ tên ở dòng cuối sau dòng chức vụ in hoa. Khớp tên: so với tên đã nhập ở các file trước trong dự án
+(mỗi chữ khác tối đa 1 ký tự khi bỏ dấu, ít nhất 2 chữ cuối trùng; hai người khớp như nhau thì không đoán; lấy cách
+viết nhập nhiều nhất); không khớp thì chỉ điền khi đủ 3 chữ. "Đúng bỏ dấu": trùng khi bỏ dấu (đáp án tự có 8 chỗ
+viết khác dấu: "Trinh Đình Cần" 4, "Trần Chi Liêm" 4).
+
+| Cách đọc | Không khớp tên: đúng / đúng bỏ dấu | Có khớp tên: đúng / đúng bỏ dấu | Điền sai | Để trống | Thời gian thêm p50 / p95 |
+|---|---:|---:|---:|---:|---:|
+| Luôn đọc ảnh (`--from-image`) | 47 / 69 | **90 / 98** (81,1% / 88,3%) | 2 | 11 | 0,82 / 2,91 s |
+| Ưu tiên lớp chữ PDF (mặc định) | 56 / 61 | **89 / 97** (80,2% / 87,4%) | 1 | 13 | 0,00 / 2,12 s |
+
+Điền sai: 0000006.pdf: OCR đọc "Lê Ngọc Trọng", đáp án "Trịnh Đình Cần"; đã xem ảnh: văn bản ký "Lê Ngọc Trọng",
+đáp án nhập nhầm. 0000001.pdf (chỉ khi đọc ảnh): file đầu tiên, dự án chưa có tên nào để khớp, OCR ra "Prịnh Đình Cân".
+Để trống: chữ ký, con dấu đè lên tên hoặc tên nằm ở trang sau trang 3.
+
+Lệnh (Xeon 2,30 GHz, 1 luồng; thời gian chỉ tính phần đọc người ký):
+
+    python scripts/ocr_signer_eval.py samples_local/ocr_sohoaocr/pdf samples_local/ocr_sohoaocr/nguoi_ky/dap_an_xuat_du_an.xlsx --from-image
+    python scripts/ocr_signer_eval.py samples_local/ocr_sohoaocr/pdf samples_local/ocr_sohoaocr/nguoi_ky/dap_an_xuat_du_an.xlsx
+
 ## Mô hình đã đo
 
 - Tesseract 5, ngôn ngữ vie (bản đang đóng gói trong sản phẩm, `frontend/vendor/tesseract/lang/vie.traineddata.gz`).

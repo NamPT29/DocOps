@@ -11,7 +11,7 @@ const renderer = fs.readFileSync('frontend/js/form_renderer.js', 'utf8');
 assert.match(html, /id="ocrHeaderButton"/);
 assert.match(html, /id="ocrHeaderImageButton"/);
 assert.match(html, /id="ocrHeaderStatus"[^>]*role="status"/);
-assert.match(html, /js\/employee_ocr\.js\?v=5"/);
+assert.match(html, /js\/employee_ocr\.js\?v=6"/);
 assert.match(renderer, /input\.dataset\.fieldLabel = field\.label;/);
 assert.doesNotMatch(source, /innerHTML/);
 
@@ -54,6 +54,7 @@ const inputs = {
     organ: field('Cơ quan ban hành'),
     subject: field('Trích yếu nội dung', '', { readOnly: true }),
     note: field('Ghi chú'),
+    signer: field('Người ký'),
 };
 const form = {
     querySelector: () => inputs.type,
@@ -116,7 +117,7 @@ async function settle() {
 
 const FIELDS = {
     typeName: 'Quyết định', code: '125/QĐ-UBND', issuedDate: '15/03/2021',
-    organName: 'ỦY BAN NHÂN DÂN TỈNH MẪU', subject: 'Về việc phê duyệt kế hoạch',
+    organName: 'ỦY BAN NHÂN DÂN TỈNH MẪU', subject: 'Về việc phê duyệt kế hoạch', signer: 'Trần Chí Liêm',
 };
 
 withTimeout((async () => {
@@ -134,23 +135,25 @@ withTimeout((async () => {
     assert.equal(inputs.code.value, 'Người nhập gõ', 'không ghi đè chữ người đã nhập');
     assert.equal(inputs.subject.value, '', 'ô chỉ đọc không bị điền');
     assert.equal(inputs.note.value, '', 'ô không khớp nhãn không bị điền');
+    assert.equal(inputs.signer.value, 'Trần Chí Liêm', 'OB8: ô Người ký được điền');
     assert.ok(inputs.type.classes.has('border-warning'));
     assert.match(inputs.type.title, /Điểm OCR 88\/100/);
     assert.match(inputs.date.title, /Cần xác nhận/);
     assert.equal(drafts, 1);
-    assert.match(status.textContent, /Đã điền 3 ô từ Tesseract tiếng Việt/);
+    assert.match(status.textContent, /Đã điền 4 ô từ Tesseract tiếng Việt/);
     assert.equal(button.disabled, false);
 
     // 2. Người nhập sửa ô cơ quan; "Gợi ý lại từ ảnh" chỉ cập nhật ô do OCR vừa điền.
     inputs.organ.value = 'UBND tỉnh Mẫu (đã sửa tay)';
     inputs.organ.listeners.input();
-    respond = () => ok({ ...FIELDS, typeName: 'Báo cáo', organName: 'SAI' }, 'tesseract');
+    respond = () => ok({ ...FIELDS, typeName: 'Báo cáo', organName: 'SAI' }, 'tesseract+vietocr');
     imageButton.listeners.click();
     await settle();
     assert.equal(requests[1].url, '/api/files/u-1.pdf/ocr?from_image=true');
     assert.equal(inputs.type.value, 'Báo cáo', 'ô OCR vừa điền được gợi ý lại');
     assert.equal(inputs.organ.value, 'UBND tỉnh Mẫu (đã sửa tay)', 'ô đã sửa tay được giữ');
     assert.equal(inputs.code.value, 'Người nhập gõ');
+    assert.match(status.textContent, /từ Tesseract \+ VietOCR/, 'ghi đúng bộ đọc kết hợp');
 
     // 3. Đổi PDF trong lúc chờ máy chủ: bỏ kết quả, không điền.
     inputs.date.value = '';

@@ -462,11 +462,65 @@ def tesseract_available():
     return True
 
 
-def recognize_document(path, *, from_image=False):
+# Người ký (lát OB8): vùng chữ ký bên phải trang; trang 1 chỉ nửa dưới (nửa trên có "BỘ TRƯỞNG BỘ Y TẾ" ở
+# tên văn bản), trang 2, 3 cả chiều cao (văn bản 2 trang thường ký ở đầu trang 2). Đọc như một khối chữ (PSM 6),
+# không ra thì chữ thưa (PSM 11, đọc được tên dưới con dấu, chữ ký đè). Đo trên 111 văn bản Bộ Y tế.
+SIGNER_PAGES = 3
+SIGNER_LEFT = 0.45
+SIGNER_FIRST_TOP = 0.45
+SIGNER_DPI = 250
+SIGNER_PSMS = (6, 11)
+
+
+def _signer_regions(document):
+    for index in range(min(len(document), SIGNER_PAGES)):
+        with closing(document[index]) as page:
+            yield index, page, page.get_width(), page.get_height()
+
+
+def read_signer_candidates(document, *, from_image=False):
+    """Họ tên người ký đọc được, theo thứ tự tin cậy (dừng ở trang đầu tiên đọc ra tên). Lỗi thì []."""
+    from server.services.signer_service import signer_from_text
+
+    try:
+        if not from_image:
+            for index, page, width, height in _signer_regions(document):
+                top = height * (1 - SIGNER_FIRST_TOP) if index == 0 else height
+                with closing(page.get_textpage()) as layer:
+                    name = signer_from_text(layer.get_text_bounded(width * SIGNER_LEFT, 0, width, top))
+                if name:
+                    return [name]
+        if not tesseract_available():
+            return []
+        import tesserocr
+
+        engines = {}
+        try:
+            for index, page, width, height in _signer_regions(document):
+                crop = (width * SIGNER_LEFT, 0, 0, height * SIGNER_FIRST_TOP if index == 0 else 0)
+                with closing(page.render(scale=SIGNER_DPI / 72, crop=crop)) as bitmap:
+                    image = bitmap.to_pil()
+                for psm in SIGNER_PSMS:
+                    if psm not in engines:
+                        engines[psm] = tesserocr.PyTessBaseAPI(path=model_directory().name, lang="vie", psm=psm)
+                    engines[psm].SetImage(image)
+                    name = signer_from_text(engines[psm].GetUTF8Text())
+                    if name:
+                        return [name]
+        finally:
+            for engine in engines.values():
+                engine.End()
+    except (OSError, RuntimeError, ValueError, IndexError) as exc:
+        logger.warning("OCR người ký lỗi, bỏ qua: %s: %s", type(exc).__name__, exc)
+    return []
+
+
+def recognize_document(path, *, from_image=False, signer=False):
     """Đọc 5 trường từ trang 1.
 
     Có lớp chữ PDF thì dùng trước; lớp chữ rỗng, hoặc chỉ cho ít hơn TEXT_LAYER_MIN_FIELDS trường
     (lớp chữ do máy scan OCR kém, lát OCR5), thì đọc ảnh bằng Tesseract và giữ kết quả nhiều trường hơn.
+    ``signer=True``: đọc thêm họ tên người ký (``signer_candidates``, lát OB8); máy chủ khớp với tên đã nhập.
     """
     import pypdfium2 as pdfium
 
@@ -496,6 +550,7 @@ def recognize_document(path, *, from_image=False):
                     raw, values, confidence = image_raw, image_values, image_confidence
                 else:
                     word_scores = {}
+        signer_candidates = read_signer_candidates(document, from_image=from_image) if signer else []
     number, notation = split_code(values["code"])
     values.update(codeNumber=number, codeNotation=notation)
     field_confidence = {}
@@ -512,4 +567,5 @@ def recognize_document(path, *, from_image=False):
         "fields": values,
         "page_confidence": confidence,
         "field_confidence": field_confidence,
+        **({"signer_candidates": signer_candidates} if signer else {}),
     }
