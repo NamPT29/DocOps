@@ -62,6 +62,12 @@ nhập thư mục máy chủ (`server_folder_import_jobs`, `server_folder_import
    và khởi động lại. Không đặt, hoặc thiếu file, thì OCR chạy Tesseract như cũ (nhật ký ghi một cảnh báo khi nạp lỗi).
    Cách đọc của từng dự án chọn trong Cài đặt dự án, mục "Cách đọc OCR gợi ý": ưu tiên lớp chữ PDF (mặc định)
    hoặc luôn đọc ảnh.
+   Có thể ghi biến này vào `.env` (ví dụ `DOCOPS_VIETOCR_DIR=D:\DocOps\samples_local\vietocr-onnx`); `pip install onnxruntime`
+   phải chạy trong đúng môi trường Python của máy chủ (ví dụ `.venv`). Kiểm:
+   `python -c "import server.settings; from server.services import vietocr_service as v; print(v.line_reader() is not None)"`
+   phải in `True`.
+   Gợi ý Người ký (lát OB8) chạy cùng OCR, không cần cài thêm: đọc khối chữ ký trang 1–3 bằng Tesseract, khớp với tên
+   Người ký đã nhập trong cùng dự án (cách khớp và số đo ở docs/ket-qua-ocr-sohoaocr.md, mục "Người ký").
 4. Kiểm file `.env` ở thư mục dự án (biến môi trường của Windows thắng `.env`). Các biến cần có:
 
    | Biến | Ghi chú |

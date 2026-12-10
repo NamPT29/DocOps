@@ -3,7 +3,7 @@
 ## Quyết định đã chốt với người dùng
 1. XÓA HẲN code và test của các bước bị bỏ: Chỉnh lý (bước quy trình), Scan (Nộp S), Check scan, đối chiếu scan với mục lục, sổ giao nhận hồ sơ giấy.
 2. Hồ sơ vào bước nhập liệu bằng luồng "Tạo dự án và tải PDF" có sẵn (project_upload_service), gán thẳng cho người nhập và người kiểm.
-3. GIỮ: Nhập liệu, Check nhập (một vòng; vòng 2 đã bỏ ở TG18), Thống kê/tiến độ, Chuẩn hóa, Bàn giao (kể cả khóa sau bàn giao), OCR gợi ý 5 trường, Quản lý dự án và phân công.
+3. GIỮ: Nhập liệu, Check nhập (một vòng; vòng 2 đã bỏ ở TG18), Thống kê/tiến độ, Chuẩn hóa, Bàn giao (kể cả khóa sau bàn giao), OCR gợi ý 5 trường và Người ký (OB8, 10/12/2026), Quản lý dự án và phân công.
 4. Thông tin cấp hồ sơ cho Chuẩn hóa và Bàn giao (tiêu đề, thời hạn bảo quản, mã phông, ký hiệu, thời gian, số tờ) vẫn lấy từ MỤC LỤC EXCEL (bảng `arrangement_dossiers`, mẫu QC-16). Vì vậy GIỮ: arrangement_catalog_parser, arrangement_catalog_service, router arrangement, arrangement_catalog.js, bảng `arrangement_*`. Mục lục không còn là một bước quy trình, chỉ là nguồn dữ liệu.
 
 ## Ghi nhận khi khảo sát

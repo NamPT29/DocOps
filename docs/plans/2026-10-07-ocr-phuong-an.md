@@ -2,6 +2,10 @@
 
 Trạng thái: **đang chọn phương án, chưa viết code.** Không gộp vào bản chạy thật 10/10.
 
+> Cập nhật 10/12/2026 (tài liệu này giữ làm lịch sử): đã làm. Bộ đọc hiện tại là Tesseract + VietOCR (VietOCR đọc lại
+> dòng số và dòng ngày, lát OB4–OB5), Admin chọn cách đọc theo dự án (ưu tiên lớp chữ PDF hoặc luôn đọc ảnh), và gợi ý
+> thêm Người ký (lát OB8). Số đo trên 111 văn bản thật: docs/ket-qua-ocr-sohoaocr.md.
+
 ## Đã chốt với người dùng
 - Mục đích: khi nhập liệu, hệ thống điền sẵn 5 trường của văn bản: cơ quan ban hành (organName),
   số + ký hiệu (codeNumber, codeNotation), ngày ban hành (issuedDate), tên loại (typeName), trích yếu (subject).

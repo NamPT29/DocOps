@@ -146,6 +146,10 @@ lỗi, chưa đối chiếu từng trang.
 
 ## Khuyến nghị
 
+Đã thực hiện (10/12/2026): hệ thống dùng bộ đọc kết hợp Tesseract + VietOCR (mục "Bộ đọc kết hợp" ở trên) thay vì
+PP-OCRv5 det + VietOCR, vì nhanh hơn khoảng 6 lần (p50 1,63 s so với 9,52 s mỗi trang) mà đúng cả 5 trường 19/111 so với
+24/111; Admin chọn cách đọc theo dự án; gợi ý thêm Người ký (mục "Người ký"). Các khuyến nghị dưới đây viết ngày 09/12/2026.
+
 1. Bộ đọc ảnh nên dùng cho loại văn bản này: **PP-OCRv5 det + VietOCR** (đúng cả 5 trường 21,6% so với 0% của Tesseract;
    số ký hiệu 46% so với 4,5%; ngày 53% so với 1,8%; cơ quan 95,5%). Đổi lại chậm hơn khoảng 8 lần trên CPU
    (p50 9,5 s/trang so với 1,1 s). Giải mã VietOCR hiện chạy từng dòng một, chưa gom lô; còn chỗ tăng tốc.

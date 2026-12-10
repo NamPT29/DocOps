@@ -165,6 +165,7 @@ sơ trong năm bị chặn ngay lúc Xem trước; tạo dự án xong khung Th�
 
 1. Làm A1–A2 trên chính laptop sẽ mang đi; kiểm có `vie` và không có dòng "Lưu ý" khi `seed`.
 2. Chạy hết bảng C một lượt trên thư mục `csdl` tập dượt, ghi lại chỗ vướng. Kiểm riêng ở bước 7: bấm PDF thấy văn
-   bản hiện ở khung giữa, OCR điền đủ 6 ô.
+   bản hiện ở khung giữa, OCR điền đủ 6 ô. Ô Người ký của bộ demo ("Nguyễn Văn A", "Trần Thị B") không được OCR gợi ý
+   vì tên kết thúc bằng một chữ cái (OCR chỉ nhận họ tên mỗi chữ từ 2 ký tự); bấm vào ô để chọn từ danh sách gợi ý.
 3. Dựng lại dữ liệu sạch cho buổi thật: `python scripts\demo_data.py seed D:\DocOpsDemo\csdl_that`, chạy `serve` trên thư mục đó.
 4. Sáng hôm demo: mở máy chủ, đăng nhập thử 3 tài khoản rồi **Thoát**; tắt cập nhật Windows, thông báo, chế độ ngủ.
