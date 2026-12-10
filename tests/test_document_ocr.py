@@ -573,3 +573,59 @@ def test_weak_layer_with_only_a_notation_still_tries_the_image(fake_engines):
     assert len(fake_engines["render"]) == 2, "ký hiệu thiếu số không tính là đã đọc được số ký hiệu"
     assert result["method"] == "tesseract"
     assert result["fields"]["code"] == "706/QĐ-SNV"
+
+
+class _Word:
+    """Từ Tesseract giả; ``text=None``: tesserocr ném RuntimeError("No text returned") như trên trang bìa."""
+
+    def __init__(self, text, box=(0, 0, 10, 10), confidence=90):
+        self.text, self.box, self.confidence = text, box, confidence
+
+    def GetUTF8Text(self, _level):
+        if self.text is None:
+            raise RuntimeError("No text returned")
+        return self.text
+
+    def Confidence(self, _level):
+        return self.confidence
+
+    def BoundingBox(self, _level):
+        return self.box
+
+
+def _fake_tesserocr(monkeypatch, words, lines=()):
+    monkeypatch.setitem(sys.modules, "tesserocr", types.SimpleNamespace(
+        RIL=types.SimpleNamespace(WORD=3, TEXTLINE=2),
+        iterate_level=lambda _iterator, level: list(words if level == 3 else lines),
+    ))
+
+    class Engine:
+        def SetImage(self, image):
+            self.image = image
+
+        def GetUTF8Text(self):
+            return "BỘ Y TẾ"
+
+        def MeanTextConf(self):
+            return 70
+
+        def GetIterator(self):
+            return object()
+
+    return Engine()
+
+
+def test_a_word_without_text_is_skipped_instead_of_failing_the_page(monkeypatch):
+    engine = _fake_tesserocr(monkeypatch, [_Word("BỘ", confidence=80), _Word(None), _Word("TẾ", confidence=60)])
+    scores = {}
+    text, confidence = document_ocr_service._tesseract(engine, "ảnh", scores)
+    assert (text, confidence) == ("BỘ Y TẾ", 70)
+    assert scores == {document_ocr_service.title_key("BỘ"): 80, document_ocr_service.title_key("TẾ"): 60}
+
+
+def test_a_line_without_text_keeps_its_box_for_rereading(monkeypatch):
+    lines = [_Word("Số: /QĐ-BYT", box=(0, 0, 100, 20)), _Word(None, box=(0, 30, 100, 50))]
+    engine = _fake_tesserocr(monkeypatch, [_Word("Số:", box=(0, 0, 20, 20))], lines)
+    found = document_ocr_service.tesseract_lines(engine)
+    assert [(line["text"], line["box"]) for line in found] == [("Số: /QĐ-BYT", (0, 0, 100, 20)), ("", (0, 30, 100, 50))]
+    assert found[0]["words"] == [(0, 0, 20, 20)]

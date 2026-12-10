@@ -285,6 +285,18 @@ def split_code(code):
     return number, (separator + notation) if separator and notation else ""
 
 
+def item_text(item, level):
+    """Chữ của một từ/dòng Tesseract; rỗng khi tesserocr báo "No text returned".
+
+    Tesseract có thể trả về khung từ không có chữ (gặp ở trang bìa scan trên Windows): tesserocr ném RuntimeError,
+    trước đây làm hỏng cả lượt đọc ("Không đọc được trang đầu của PDF"). Bỏ qua từ đó là đủ.
+    """
+    try:
+        return item.GetUTF8Text(level) or ""
+    except RuntimeError:
+        return ""
+
+
 def _tesseract(engine, image, word_scores):
     import tesserocr
 
@@ -295,7 +307,7 @@ def _tesseract(engine, image, word_scores):
     if iterator:
         level = tesserocr.RIL.WORD
         for word in tesserocr.iterate_level(iterator, level):
-            key = title_key(word.GetUTF8Text(level) or "").strip(".,:;")
+            key = title_key(item_text(word, level)).strip(".,:;")
             if key:
                 score = max(0, min(100, word.Confidence(level)))
                 word_scores[key] = min(score, word_scores.get(key, score))
@@ -423,7 +435,7 @@ def tesseract_lines(engine):
     for item in tesserocr.iterate_level(iterator, tesserocr.RIL.TEXTLINE):
         box = item.BoundingBox(tesserocr.RIL.TEXTLINE)
         if box:
-            lines.append({"text": (item.GetUTF8Text(tesserocr.RIL.TEXTLINE) or "").strip(), "box": box, "words": []})
+            lines.append({"text": item_text(item, tesserocr.RIL.TEXTLINE).strip(), "box": box, "words": []})
     for item in tesserocr.iterate_level(engine.GetIterator(), tesserocr.RIL.WORD):
         box = item.BoundingBox(tesserocr.RIL.WORD)
         if not box:
