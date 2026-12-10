@@ -1331,8 +1331,11 @@ def api_recognize_document(
     try:
         result = recognize_document(response.path, from_image=from_image or read_mode == "image")
     except ImportError as exc:
+        logger.warning("OCR gợi ý: thiếu thư viện (%s): %s", uuid_filename, exc)
         raise HTTPException(status_code=503, detail="Máy chủ chưa cài bộ nhận dạng OCR") from exc
     except (OSError, RuntimeError, ValueError, IndexError) as exc:
+        # Ghi nguyên nhân để admin tra nhật ký (trước đây chỉ báo chung "Không đọc được trang đầu").
+        logger.warning("OCR gợi ý: không đọc được %s: %s: %s", uuid_filename, type(exc).__name__, exc)
         raise HTTPException(status_code=422, detail="Không đọc được trang đầu của PDF") from exc
     result.pop("raw")
     result["read_mode"] = read_mode

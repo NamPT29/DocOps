@@ -1,6 +1,7 @@
 from contextlib import closing
 from functools import lru_cache
 import gzip
+import logging
 from pathlib import Path
 import re
 import tempfile
@@ -8,6 +9,8 @@ from threading import Lock
 import time
 import unicodedata
 from datetime import date
+
+logger = logging.getLogger(__name__)
 
 FIELDS = ("typeName", "code", "issuedDate", "organName", "subject")
 TYPES = ("Quyết định", "Báo cáo", "Thông báo", "Tờ trình", "Kế hoạch", "Biên bản", "Nghị quyết", "Chỉ thị")
@@ -327,11 +330,17 @@ def _ocr_page(page, scale, header_crop, left_crop, word_scores, reread=None):
         if first_code(left_raw):
             break
     if read_line:
-        raw, header_done = reread_anchors(raw, header_lines, header_image, read_line, anchors=HEADER_ANCHORS)
-        left_raw, left_done = reread_anchors(left_raw, left_lines, left_image, read_line, anchors=LEFT_ANCHORS)
-        if reread is not None:
-            reread.append("vietocr")
-            reread.extend(sorted(set(header_done) | set(left_done)))
+        # VietOCR chỉ là bước phụ: lỗi ở đây (mô hình, khung dòng lạ) thì giữ nguyên chữ Tesseract, không làm hỏng OCR.
+        try:
+            new_raw, header_done = reread_anchors(raw, header_lines, header_image, read_line, anchors=HEADER_ANCHORS)
+            new_left, left_done = reread_anchors(left_raw, left_lines, left_image, read_line, anchors=LEFT_ANCHORS)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("VietOCR đọc lại số, ngày bị lỗi, giữ kết quả Tesseract: %s: %s", type(exc).__name__, exc)
+        else:
+            raw, left_raw = new_raw, new_left
+            if reread is not None:
+                reread.append("vietocr")
+                reread.extend(sorted(set(header_done) | set(left_done)))
     return raw, left_raw, confidence
 
 
@@ -372,8 +381,10 @@ def line_segments(line, *, width, height, grow_right=0.0, gap=SEGMENT_GAP):
     boxes = []
     for index, (gx0, gy0, gx1, gy1) in enumerate(groups):
         right = gx1 + pad_x + (grow_right * tall if index == len(groups) - 1 else 0)
-        boxes.append((max(0, int(gx0 - pad_x)), max(0, int(min(gy0, y0) - pad_y)),
-                      min(width, int(right)), min(height, int(max(gy1, y1) + pad_y))))
+        box = (max(0, int(gx0 - pad_x)), max(0, int(min(gy0, y0) - pad_y)),
+               min(width, int(right)), min(height, int(max(gy1, y1) + pad_y)))
+        if box[2] - box[0] >= 2 and box[3] - box[1] >= 2:  # khung lệch ra ngoài ảnh hoặc rỗng: bỏ
+            boxes.append(box)
     return boxes
 
 

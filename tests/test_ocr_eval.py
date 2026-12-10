@@ -467,3 +467,31 @@ def test_vietocr_is_off_without_model_dir_and_falls_back_when_the_model_is_broke
         assert vietocr_service.line_reader() is None, "thiếu file mô hình: không làm hỏng OCR"
     assert "Không nạp được VietOCR" in caplog.text
     vietocr_service.line_reader.cache_clear()
+
+
+def test_line_segments_drop_boxes_outside_the_image():
+    line = _line("Số:", (600, 10, 640, 30), [(600, 10, 640, 30)])
+    assert ocr.line_segments(line, width=595, height=40) == [], "khung nằm ngoài ảnh thì không cắt (PIL báo lỗi)"
+
+
+def test_a_vietocr_failure_keeps_the_tesseract_result(tmp_path, caplog):
+    pytest.importorskip("tesserocr")
+    pytest.importorskip("pypdfium2")
+    try:
+        fonts = samples.find_fonts()
+    except FileNotFoundError:
+        pytest.skip("không có font tiếng Việt")
+    from server.services import document_ocr_service as service
+
+    pdf = tmp_path / "a.pdf"
+    samples.render(samples.make_document(random.Random(3), 1), fonts).save(pdf, "PDF", resolution=150)
+    with ev.image_only(), ev.server_vietocr(None):
+        expected = service.recognize_document(str(pdf), from_image=True)
+
+    def broken(_crop):
+        raise ValueError("mô hình hỏng")
+
+    with ev.image_only(), ev.server_vietocr(broken), caplog.at_level("WARNING"):
+        result = service.recognize_document(str(pdf), from_image=True)
+    assert result["fields"] == expected["fields"] and result["method"] == "tesseract", "lỗi VietOCR: giữ Tesseract"
+    assert "giữ kết quả Tesseract" in caplog.text and "mô hình hỏng" in caplog.text

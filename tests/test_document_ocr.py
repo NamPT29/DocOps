@@ -139,15 +139,16 @@ def test_api_refuses_images_and_rate_limits(ocr_api, monkeypatch, tmp_path):
     (ValueError("bad pdf"), 422, "Không đọc được trang đầu"),
     (RuntimeError("pdfium"), 422, "Không đọc được trang đầu"),
 ])
-def test_api_maps_engine_errors(ocr_api, monkeypatch, error, status, message):
+def test_api_maps_engine_errors(ocr_api, monkeypatch, caplog, error, status, message):
     def broken(*_args, **_kwargs):
         raise error
 
     monkeypatch.setattr(document_ocr_service, "recognize_document", broken)
-    with pytest.raises(HTTPException) as failed:
+    with pytest.raises(HTTPException) as failed, caplog.at_level("WARNING"):
         call()
     assert failed.value.status_code == status
     assert message in failed.value.detail
+    assert "u-1.pdf" in caplog.text and str(error) in caplog.text, "nhật ký ghi file và nguyên nhân để tra lỗi"
 
 
 def test_only_input_users_may_call_the_ocr_route():
