@@ -7,7 +7,7 @@ from fastapi import HTTPException
 from fastapi.responses import FileResponse
 
 from server.routers import submissions
-from server.services import document_ocr_service
+from server.services import document_ocr_service, project_policy_service
 from server.services.document_ocr_service import extract_fields
 
 
@@ -68,6 +68,9 @@ def ocr_api(monkeypatch, tmp_path):
     monkeypatch.setattr(submissions, "api_get_pdf_file", fake_pdf)
     monkeypatch.setattr(submissions, "enforce_heavy_api_rate_limit", fake_limit)
     monkeypatch.setattr(document_ocr_service, "recognize_document", fake_ocr)
+    calls["read_mode"] = "text_layer"
+    monkeypatch.setattr(project_policy_service, "ocr_read_mode_for_document",
+                        lambda _db, *, uuid_filename: calls["read_mode"])
     calls["path"] = str(pdf)
     return calls
 
@@ -80,7 +83,7 @@ def test_api_returns_fields_without_the_full_page_text(ocr_api):
     result = call()
     assert result == {"status": "ok", "data": {
         "pipeline": "p", "method": "text_layer", "seconds": 0.1, "fields": {"code": "12/QĐ"},
-        "page_confidence": None, "field_confidence": {"code": None},
+        "page_confidence": None, "field_confidence": {"code": None}, "read_mode": "text_layer",
     }}
     assert ocr_api["pdf"] == [("u-1.pdf", 7)], "quyền xem PDF kiểm bằng API tải PDF có sẵn"
     assert ocr_api["limit"] == [("document_ocr", 7)]
@@ -88,6 +91,14 @@ def test_api_returns_fields_without_the_full_page_text(ocr_api):
 
     assert call(from_image=True)["data"]["method"] == "tesseract"
     assert ocr_api["ocr"][-1] == (ocr_api["path"], True)
+
+
+def test_api_always_reads_the_image_when_the_project_chooses_image(ocr_api):
+    """OB5: dự án chọn "luôn đọc ảnh" thì nút gợi ý thường (from_image=false) cũng đọc ảnh; ghi cách đọc đã dùng."""
+    ocr_api["read_mode"] = "image"
+    data = call(from_image=False)["data"]
+    assert ocr_api["ocr"] == [(ocr_api["path"], True)]
+    assert data["read_mode"] == "image" and data["method"] == "tesseract"
 
 
 def test_api_refuses_before_ocr_when_the_pdf_is_not_allowed(ocr_api, monkeypatch):

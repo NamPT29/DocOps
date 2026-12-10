@@ -1479,3 +1479,50 @@ def test_project_policy_default_year_revision_adds_and_removes_column():
         columns = {c["name"] for c in inspect(connection).get_columns("project_policies")}
         assert "default_year" not in columns
         assert connection.execute(text("SELECT organ_code FROM project_policies")).scalar_one() == "H05"
+
+
+def test_project_policy_ocr_read_mode_revision_adds_and_removes_column():
+    """OB5: 0030 thêm Cách đọc OCR gợi ý (trống được) vào project_policies; xuống thì bỏ."""
+    pytest.importorskip("alembic")
+    from alembic import command
+
+    from server.migration_runner import HEAD_REVISION, _alembic_config
+
+    assert HEAD_REVISION == "0030_project_policy_ocr_read_mode"
+    source = (
+        ROOT / "migrations" / "versions" / "0030_project_policy_ocr_read_mode.py"
+    ).read_text(encoding="utf-8")
+    assert "from server" not in source and "import server" not in source
+
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    config = _alembic_config(ROOT)
+    with engine.begin() as connection:
+        config.attributes["connection"] = connection
+        command.upgrade(config, "0029_project_policy_default_year")
+        connection.execute(text(
+            "INSERT INTO users (id, username, password, full_name, role, max_concurrent_sessions) "
+            "VALUES (1, 'pm', 'x', 'PM', 'admin', 1)"
+        ))
+        connection.execute(text("INSERT INTO templates (id, name, filename) VALUES (1, 't', 't.xlsx')"))
+        connection.execute(text(
+            "INSERT INTO projects (id, name, root_folder_name, template_id, "
+            "template_name_snapshot, template_filename_snapshot, case_level, report_mode, "
+            "status, created_by_user_id, created_at, updated_at) "
+            "VALUES (1, 'P', 'p', 1, 't', 't.xlsx', 1, 'pdf', 'new', 1, "
+            "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        ))
+        connection.execute(text(
+            "INSERT INTO project_policies (project_id, organ_code, default_year, updated_at) "
+            "VALUES (1, 'H05', 2005, CURRENT_TIMESTAMP)"
+        ))
+
+        command.upgrade(config, "0030_project_policy_ocr_read_mode")
+        assert current_database_revision(connection) == "0030_project_policy_ocr_read_mode"
+        assert tuple(connection.execute(text(
+            "SELECT organ_code, default_year, ocr_read_mode FROM project_policies"
+        )).one()) == ("H05", 2005, None)
+        connection.execute(text("UPDATE project_policies SET ocr_read_mode = 'image'"))
+
+        command.downgrade(config, "0029_project_policy_default_year")
+        columns = {c["name"] for c in inspect(connection).get_columns("project_policies")}
+        assert "ocr_read_mode" not in columns and "default_year" in columns

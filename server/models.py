@@ -15,6 +15,7 @@ DOSSIER_ASSIGNMENT_REVISION = {"revision": "0025_dossier_assignments"}
 PDF_REMOVAL_REVISION = {"revision": "0027_pdf_folder_removal"}
 POLICY_FONDS_REVISION = {"revision": "0028_project_policy_fonds"}
 POLICY_DEFAULT_YEAR_REVISION = {"revision": "0029_project_policy_default_year"}
+POLICY_OCR_READ_MODE_REVISION = {"revision": "0030_project_policy_ocr_read_mode"}
 
 
 class User(Base):
@@ -566,6 +567,8 @@ class ProjectPolicy(Base):
     catalog_number = Column(String(50), nullable=True, info=POLICY_FONDS_REVISION)
     # SN8: năm của hồ sơ khi thư mục tải lên không có thư mục Năm (<Hộp>/<Hồ sơ>), cho mã hồ sơ QC-03.
     default_year = Column(Integer, nullable=True, info=POLICY_DEFAULT_YEAR_REVISION)
+    # OB5: cách đọc OCR gợi ý, "text_layer" (ưu tiên lớp chữ PDF) hoặc "image" (luôn đọc ảnh); trống = text_layer.
+    ocr_read_mode = Column(String(20), nullable=True, info=POLICY_OCR_READ_MODE_REVISION)
     updated_at = Column(DateTime, nullable=False, default=get_utc_now, onupdate=get_utc_now)
     updated_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)
 

@@ -56,6 +56,12 @@ nhập thư mục máy chủ (`server_folder_import_jobs`, `server_folder_import
 3. Cài thư viện: `pip install -r requirements.txt` (gồm `pypdf` cho đóng gói bàn giao).
    Muốn bật OCR gợi ý thông tin văn bản thì cài thêm `pip install -r requirements-ocr.txt`
    (cần Tesseract và dữ liệu tiếng Việt `vie`); thiếu thì nút OCR báo 503, phần khác vẫn chạy.
+   Tùy chọn (lát OB5): đọc lại số và ngày viết tay bằng VietOCR. Chép thư mục mô hình VietOCR ONNX
+   (vgg_encoder.onnx, vgg_encoder.onnx.data, vgg_decoder.onnx, vocab.json; khoảng 150 MB, không nằm trong Git,
+   SHA-256 ở docs/ket-qua-ocr-sohoaocr.md) lên máy chủ rồi đặt biến môi trường `DOCOPS_VIETOCR_DIR=<thư mục đó>`
+   và khởi động lại. Không đặt, hoặc thiếu file, thì OCR chạy Tesseract như cũ (nhật ký ghi một cảnh báo khi nạp lỗi).
+   Cách đọc của từng dự án chọn trong Cài đặt dự án, mục "Cách đọc OCR gợi ý": ưu tiên lớp chữ PDF (mặc định)
+   hoặc luôn đọc ảnh.
 4. Kiểm file `.env` ở thư mục dự án (biến môi trường của Windows thắng `.env`). Các biến cần có:
 
    | Biến | Ghi chú |

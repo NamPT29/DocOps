@@ -29,6 +29,12 @@ QC01_DEFAULTS = {
     "fonds_name": None,
     "catalog_number": None,
     "default_year": None,
+    "ocr_read_mode": "text_layer",
+}
+# OB5: cách đọc OCR gợi ý. Không thuộc QC-01 (thiết lập kỹ thuật); mặc định giữ cách đọc trước lát OB5.
+OCR_READ_MODES = {
+    "text_layer": "Ưu tiên lớp chữ PDF, thiếu mới đọc ảnh",
+    "image": "Luôn đọc ảnh (Tesseract, có VietOCR thì đọc lại số và ngày)",
 }
 
 _ORGAN_CODE = re.compile(r"^[A-Za-z0-9._-]{1,50}$")
@@ -40,7 +46,7 @@ class PolicyField:
     key: str
     label: str
     qc: str
-    kind: str  # percent | days | organ_code | file_notation | text | year
+    kind: str  # percent | days | organ_code | file_notation | text | year | ocr_read_mode
     max_length: int = 0
 
 
@@ -55,6 +61,7 @@ POLICY_FIELDS = (
     PolicyField("catalog_number", "Mục lục số", "QC-16", "text", 50),
     # SN8: chỉ dùng khi thư mục tải lên không có thư mục Năm (<Hộp>/<Hồ sơ>); có thư mục Năm thì lấy theo thư mục.
     PolicyField("default_year", "Năm của hồ sơ", "QC-03", "year"),
+    PolicyField("ocr_read_mode", "Cách đọc OCR gợi ý", "OB5", "ocr_read_mode"),
 )
 # Chuẩn xuất (QC-01) không còn là cài đặt dự án từ QC-01 v0.4.2: chỉ còn hồ sơ xuất Khối Nhà nước
 # (NN-SIP), Khối Đảng (DANG-HD40) đã bỏ; cột cũ xóa ở migration 0022.
@@ -106,6 +113,10 @@ def clean_policy_value(field: PolicyField, value):
         return value
     if field.kind == "year":
         return _year(field, value)
+    if field.kind == "ocr_read_mode":
+        if not isinstance(value, str) or value.strip() not in OCR_READ_MODES:
+            raise ValueError(f"{field.label} chỉ nhận: {', '.join(OCR_READ_MODES)}.")
+        return value.strip()
     text = str(value).strip()
     if field.kind == "text":
         text = " ".join(text.split())
@@ -145,6 +156,18 @@ def effective_policy(row) -> dict:
 def get_effective_policy(db, *, project_id) -> dict:
     """For later stages (box deadline, round-2 sampling, KPI, packaging)."""
     return effective_policy(ProjectPolicyRepository(db).for_project(project_id))
+
+
+def ocr_read_mode_for_document(db, *, uuid_filename) -> str:
+    """Cách đọc OCR gợi ý của dự án chứa file (OB5); file chưa thuộc dự án nào thì mặc định."""
+    from server.repositories.document_repository import DocumentRepository
+    from server.repositories.submission_quality_repository import SubmissionQualityRepository
+
+    document = DocumentRepository(db).get_by_uuid(uuid_filename)
+    project = SubmissionQualityRepository(db).project_for_document(document.id if document else None)
+    if project is None:
+        return QC01_DEFAULTS["ocr_read_mode"]
+    return get_effective_policy(db, project_id=project.id)["ocr_read_mode"]
 
 
 def _payload(repository, row) -> dict:

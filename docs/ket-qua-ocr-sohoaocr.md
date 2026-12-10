@@ -46,6 +46,44 @@ Ghi chú về cách đọc:
 - Lượt PP-OCRv5 --from-image (đo trước khi máy đo khởi động lại, CPU Xeon @ 2.10 GHz): Tên loại 45,1%, Số ký hiệu 0,0%,
   Ngày 15,3%, Cơ quan 0,0%, Trích yếu 12,6%, đúng cả 5 trường 0/111, p50 7,49 s, p95 8,50 s.
 
+## Bộ đọc kết hợp Tesseract + VietOCR (OB4–OB5, đo 10/12/2026)
+
+Đã tích hợp vào server (`document_ocr_service`, bật khi đặt `DOCOPS_VIETOCR_DIR`). Tesseract đọc đầu trang và cột
+trái như cũ; dòng có chữ in sẵn "Số:" và dòng "ngày … tháng … năm" được cắt theo khung dòng Tesseract và cho VietOCR
+(cùng bản ONNX ở mục dưới, SHA-256 trùng) đọc lại, rồi thay đúng dòng đó. Các dòng khác giữ chữ Tesseract. Cùng 111 văn
+bản, cùng đáp án (dựng lại 10/12/2026 từ file "Xuất Excel" người dùng gửi, cùng cách ghép như OB1), cùng cách chấm.
+Máy đo: Intel Xeon @ 2.30 GHz, 4 luồng logic, 15 GB RAM, chỉ CPU. Lượt Tesseract --image-only đo lại cùng ngày ra đúng số
+OB1 (99,1 / 4,5 / 1,8 / 85,6 / 82,0%).
+
+| Bộ đọc | Cách đọc | Tên loại | Số, ký hiệu | Ngày ban hành | Cơ quan ban hành | Trích yếu | Đúng cả 5 trường | p50 (s) | p95 (s) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Tesseract | --image-only (luôn đọc ảnh) | 99,1% | 4,5% | 1,8% | 85,6% | 82,0% | 0/111 (0,0%) | 1,22 | 1,67 |
+| **Kết hợp** | --image-only (luôn đọc ảnh) | 99,1% | **35,1%** | **54,9%** | 85,6% | 82,0% | **19/111 (17,1%)** | 1,70 | 2,19 |
+| Kết hợp | --from-image (nút "đọc lại từ ảnh") | 99,1% | 35,1% | 54,9% | 85,6% | 82,9% | 19/111 (17,1%) | 1,63 | 2,01 |
+| Kết hợp | mặc định (ưu tiên lớp chữ PDF) | 99,1% | 17,1% | 26,1% | 56,8% | 69,4% | 11/111 (9,9%) | 0,004 | 1,94 |
+
+- Thời gian kết hợp --image-only qua 3 lượt đo cùng ngày: p50 1,61 / 1,70 / 1,73 s; p95 1,98 / 2,19 / 2,31 s.
+- Mốc tìm thấy (--image-only): dòng ngày 110/111 văn bản, dòng "Số:" 74/111. Số, ký hiệu đúng 38/74 khi có mốc,
+  1/37 khi không có mốc (giữ chữ Tesseract). Trong các lần sai số ký hiệu có 58 lần ký hiệu đúng mà số sai.
+- Mặc định (ưu tiên lớp chữ): 62/111 PDF dùng lớp chữ máy scan, 49 PDF đọc ảnh; vì vậy kém hơn luôn đọc ảnh.
+  Admin chọn cách đọc cho từng dự án (Cài đặt dự án, "Cách đọc OCR gợi ý", lát OB5).
+
+Tài nguyên (đo bằng /usr/bin/time trên cả lượt 111 PDF, gồm cả khởi động Python và nạp mô hình; lượt đo riêng nên
+p50 hơi khác bảng trên; 4 tiến trình: mỗi tiến trình một phần tư bộ PDF, chạy cùng lúc; cột 50.000 file nhân lên từ
+p50 hoặc từ tốc độ đo):
+
+| Cách chạy | Thời gian 111 PDF | Giây CPU mỗi trang | RAM đỉnh | Tốc độ | Nhân lên 50.000 file |
+|---|---:|---:|---:|---:|---:|
+| Tesseract, 1 tiến trình | 147 s | 1,32 | 162 MB | p50 1,29 s/trang | ~18 giờ |
+| Tesseract, 4 tiến trình song song | 34,0 s | 1,19 | 160–183 MB mỗi tiến trình (~665 MB cả 4) | 3,26 trang/s | ~4,3 giờ |
+| Kết hợp, 1 tiến trình (dùng ~1,8 nhân) | 197 s | 3,22 | 378 MB | p50 1,73 s/trang | ~24 giờ |
+| Kết hợp, 4 tiến trình song song | 110,5 s | 3,94 | 376–387 MB mỗi tiến trình (~1,5 GB cả 4) | 1,00 trang/s | ~14 giờ |
+
+So sánh với PP-OCRv5 det + VietOCR (bảng trên, đo 09/12/2026): kết hợp đọc ngày tốt hơn (54,9% so với 53,1%), trích yếu
+tốt hơn (82,0% so với 73,9%), số ký hiệu kém hơn (35,1% so với 46,0%), đúng cả 5 trường 19/111 so với 24/111; nhanh hơn
+khoảng 5,6 lần (p50 1,70 s so với 9,52 s) và không cần cài PaddlePaddle. Số CPU/RAM của PP-OCRv5 + VietOCR (40,45 giây CPU
+mỗi trang, 2.272 MB) do người dùng đo trên máy Xeon 2,10 GHz, khác máy đo ở đây.
+
 ## Mô hình đã đo
 
 - Tesseract 5, ngôn ngữ vie (bản đang đóng gói trong sản phẩm, `frontend/vendor/tesseract/lang/vie.traineddata.gz`).
@@ -104,4 +142,7 @@ python scripts/ocr_eval.py ... --out samples_local/ocr_sohoaocr/ket_qua_tesserac
 python scripts/ocr_eval.py ... --out samples_local/ocr_sohoaocr/ket_qua_tesseract_image_only --image-only
 PADDLE_PDX_MODEL_SOURCE=bos .venv-bench/bin/python scripts/ocr_eval.py ... --out .../ket_qua_paddle_image_only --image-only --engine paddle
 PADDLE_PDX_MODEL_SOURCE=bos .venv-bench/bin/python scripts/ocr_eval.py ... --out .../ket_qua_paddle_vietocr --image-only --engine paddle_vietocr --vietocr-onnx <thư mục vietocr-onnx>
+python scripts/ocr_eval.py ... --out .../kq_server_hyb_image_only --image-only --engine tesseract_vietocr --vietocr-onnx samples_local/vietocr-onnx
+python scripts/ocr_eval.py ... --out .../kq_server_hyb_from_image --from-image --engine tesseract_vietocr --vietocr-onnx samples_local/vietocr-onnx
+python scripts/ocr_eval.py ... --out .../kq_server_hyb_mac_dinh --engine tesseract_vietocr --vietocr-onnx samples_local/vietocr-onnx
 ```

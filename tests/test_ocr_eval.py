@@ -5,6 +5,8 @@ import random
 from pathlib import Path
 
 import pytest
+
+from server.services import document_ocr_service as ocr
 from openpyxl import Workbook
 
 from scripts import make_ocr_samples as samples
@@ -371,28 +373,28 @@ def test_anchors_find_code_and_date_lines_even_without_handwritten_digits():
              _line("Số: /QĐ-BM", (40, 60, 300, 90)),
              _line("Hà Nội, ngày tháng năm", (500, 60, 900, 90)),
              _line("QUYẾT ĐỊNH", (300, 120, 600, 150))]
-    assert ev.find_anchor(lines, ev.CODE_ANCHOR)["text"] == "Số: /QĐ-BM"
-    assert ev.find_anchor(lines, ev.DATE_ANCHOR)["text"] == "Hà Nội, ngày tháng năm"
-    assert ev.find_anchor([_line("Sổ tay hướng dẫn", (0, 0, 9, 9))], ev.CODE_ANCHOR) is None, "chữ 'Số' phải có dấu ':'"
-    assert ev.find_anchor([_line("ngày làm việc", (0, 0, 9, 9))], ev.DATE_ANCHOR) is None
+    assert ocr.find_anchor(lines, ocr.CODE_ANCHOR)["text"] == "Số: /QĐ-BM"
+    assert ocr.find_anchor(lines, ocr.DATE_ANCHOR)["text"] == "Hà Nội, ngày tháng năm"
+    assert ocr.find_anchor([_line("Sổ tay hướng dẫn", (0, 0, 9, 9))], ocr.CODE_ANCHOR) is None, "chữ 'Số' phải có dấu ':'"
+    assert ocr.find_anchor([_line("ngày làm việc", (0, 0, 9, 9))], ocr.DATE_ANCHOR) is None
 
 
 def test_line_segments_split_columns_pad_and_grow_the_last_segment_right():
     line = _line("Số: 12/QĐ-BM Hà Nội, ngày 5 tháng 1 năm", (40, 100, 1500, 130),
                  [(40, 100, 90, 130), (100, 100, 300, 130), (900, 100, 1000, 130), (1010, 100, 1500, 130)])
-    boxes = ev.line_segments(line, width=1600, height=400, grow_right=4.0)
+    boxes = ocr.line_segments(line, width=1600, height=400, grow_right=4.0)
     assert len(boxes) == 2, "khoảng trống 600px > 2 lần cao dòng (30px): tách cột trái / cột phải"
     assert boxes[0] == (31, 95, 309, 134), "đệm 0,3 cao dòng hai bên, 0,15 trên dưới"
     assert boxes[1][0] == 891 and boxes[1][2] == 1600, "đoạn cuối nới sang phải 4 lần cao dòng, kẹp trong ảnh"
-    no_words = ev.line_segments(_line("x", (10, 10, 50, 30)), width=60, height=40)
+    no_words = ocr.line_segments(_line("x", (10, 10, 50, 30)), width=60, height=40)
     assert no_words == [(4, 7, 56, 33)], "không có khung từ thì đọc cả khung dòng"
 
 
 def test_substitute_line_replaces_once_and_keeps_text_when_nothing_to_replace():
     raw = "BỘ MẪU\nSố: /QĐ-BM\nSố: /QĐ-BM"
-    assert ev.substitute_line(raw, "Số: /QĐ-BM", " Số:  12/QĐ-BM ") == ("BỘ MẪU\nSố: 12/QĐ-BM\nSố: /QĐ-BM", True)
-    assert ev.substitute_line(raw, "Số: /QĐ-BM", "  ") == (raw, False), "VietOCR đọc rỗng thì giữ chữ Tesseract"
-    assert ev.substitute_line(raw, "không có", "x") == (raw, False)
+    assert ocr.substitute_line(raw, "Số: /QĐ-BM", " Số:  12/QĐ-BM ") == ("BỘ MẪU\nSố: 12/QĐ-BM\nSố: /QĐ-BM", True)
+    assert ocr.substitute_line(raw, "Số: /QĐ-BM", "  ") == (raw, False), "VietOCR đọc rỗng thì giữ chữ Tesseract"
+    assert ocr.substitute_line(raw, "không có", "x") == (raw, False)
 
 
 def test_reread_anchors_reads_only_anchor_lines_and_a_shared_line_once():
@@ -411,13 +413,13 @@ def test_reread_anchors_reads_only_anchor_lines_and_a_shared_line_once():
         calls.append(crop.size)
         return next(reads)
 
-    new, done = ev.reread_anchors(raw, lines, image, read_line, anchors=ev.HEADER_ANCHORS)
+    new, done = ocr.reread_anchors(raw, lines, image, read_line, anchors=ocr.HEADER_ANCHORS)
     assert new == "BỘ MẪU\nSố: 12/QĐ-BM Hà Nội, ngày 5 tháng 1 năm 2020\nQUYẾT ĐỊNH"
     assert done == ["ngày"], "dòng chung cho cả hai mốc chỉ đọc lại một lần"
     assert len(calls) == 2, "hai đoạn (cột trái, cột phải) của dòng đó, không đọc các dòng khác"
 
 
-def test_tesseract_vietocr_reader_keeps_server_extraction_and_labels_anchors(tmp_path):
+def test_server_vietocr_rereads_anchor_lines_and_keeps_server_extraction(tmp_path):
     pytest.importorskip("tesserocr")
     pytest.importorskip("pypdfium2")
     try:
@@ -429,18 +431,39 @@ def test_tesseract_vietocr_reader_keeps_server_extraction_and_labels_anchors(tmp
     doc = samples.make_document(random.Random(3), 1)
     pdf = tmp_path / "a.pdf"
     samples.render(doc, fonts).save(pdf, "PDF", resolution=150)
-    with ev.image_only(), ev.tesseract_vietocr_reader(None, read_line=lambda _crop: "") as recognize:
-        plain = recognize(str(pdf), from_image=True)
-    assert plain["method"] == "tesseract_vietocr: không thấy mốc", "VietOCR đọc rỗng: giữ nguyên Tesseract"
-    expected = service.recognize_document(str(pdf), from_image=True)["fields"]
+    with ev.image_only(), ev.server_vietocr(lambda _crop: ""):
+        plain = service.recognize_document(str(pdf), from_image=True)
+    assert plain["method"] == "tesseract+vietocr" and plain["reread"] == [], "VietOCR đọc rỗng: không thay dòng nào"
+    with ev.image_only(), ev.server_vietocr(None):
+        tesseract_only = service.recognize_document(str(pdf), from_image=True)
+    assert tesseract_only["method"] == "tesseract" and tesseract_only["pipeline"] == service.PIPELINE_VERSION
+    expected = tesseract_only["fields"]
     assert plain["fields"] == expected, "không thay dòng nào thì kết quả trùng Tesseract của server"
 
     day, month, year = doc["answer"]["issuedDate"].split("/")
     fixed = f"Hà Nội, ngày {int(day) % 28 + 1} tháng {month} năm {year}"
-    original = service._ocr_page
-    with ev.image_only(), ev.tesseract_vietocr_reader(None, read_line=lambda _crop: fixed) as recognize:
-        result = recognize(str(pdf), from_image=True)
-    assert service._ocr_page is original, "trả lại bộ đọc của server sau khi đo"
-    assert "ngày" in result["method"]
+    from server.services import vietocr_service
+
+    original = vietocr_service.line_reader
+    with ev.image_only(), ev.server_vietocr(lambda _crop: fixed):
+        result = service.recognize_document(str(pdf), from_image=True)
+    assert vietocr_service.line_reader is original, "trả lại bộ đọc VietOCR của server sau khi đo"
+    assert "ngày" in result["reread"] and result["pipeline"] == service.PIPELINE_VERSION + "+vietocr"
     assert result["fields"]["issuedDate"] == f"{int(day) % 28 + 1:02d}/{month}/{year}", "ngày lấy từ dòng VietOCR"
     assert result["fields"]["typeName"] == expected["typeName"], "dòng khác giữ chữ Tesseract"
+
+
+def test_vietocr_is_off_without_model_dir_and_falls_back_when_the_model_is_broken(tmp_path, monkeypatch, caplog):
+    from server.services import vietocr_service
+
+    vietocr_service.line_reader.cache_clear()
+    monkeypatch.delenv(vietocr_service.ENV_DIR, raising=False)
+    with caplog.at_level("WARNING"):
+        assert vietocr_service.line_reader() is None, "chưa cấu hình thì OCR chỉ dùng Tesseract"
+    assert "VietOCR" not in caplog.text, "chưa cấu hình là bình thường, không cảnh báo, không thử nạp"
+    vietocr_service.line_reader.cache_clear()
+    monkeypatch.setenv(vietocr_service.ENV_DIR, str(tmp_path))
+    with caplog.at_level("WARNING"):
+        assert vietocr_service.line_reader() is None, "thiếu file mô hình: không làm hỏng OCR"
+    assert "Không nạp được VietOCR" in caplog.text
+    vietocr_service.line_reader.cache_clear()

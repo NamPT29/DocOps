@@ -1320,17 +1320,21 @@ def api_recognize_document(
     db: Session = Depends(get_db),
 ):
     from server.services.document_ocr_service import recognize_document
+    from server.services.project_policy_service import ocr_read_mode_for_document
 
     response = api_get_pdf_file(uuid_filename, current_user, db)
     if response.media_type != "application/pdf":
         raise HTTPException(status_code=415, detail="Nhận dạng đầu trang yêu cầu file PDF")
     enforce_heavy_api_rate_limit("document_ocr", current_user["id"])
+    # OB5: dự án chọn "luôn đọc ảnh" thì bỏ qua lớp chữ PDF; kết quả ghi lại cách đọc đã dùng.
+    read_mode = ocr_read_mode_for_document(db, uuid_filename=uuid_filename)
     try:
-        result = recognize_document(response.path, from_image=from_image)
+        result = recognize_document(response.path, from_image=from_image or read_mode == "image")
     except ImportError as exc:
         raise HTTPException(status_code=503, detail="Máy chủ chưa cài bộ nhận dạng OCR") from exc
     except (OSError, RuntimeError, ValueError, IndexError) as exc:
         raise HTTPException(status_code=422, detail="Không đọc được trang đầu của PDF") from exc
     result.pop("raw")
+    result["read_mode"] = read_mode
     return {"status": "ok", "data": result}
 

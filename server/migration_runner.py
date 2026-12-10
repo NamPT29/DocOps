@@ -21,7 +21,7 @@ from migrations.schema_0001 import SCHEMA
 
 
 BASELINE_REVISION = "0001_current_schema"
-HEAD_REVISION = "0029_project_policy_default_year"
+HEAD_REVISION = "0030_project_policy_ocr_read_mode"
 _POSTGRES_MIGRATION_LOCK_ID = 761_004_001
 
 

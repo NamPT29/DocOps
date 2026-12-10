@@ -1,3 +1,5 @@
 pypdfium2>=4.30,<6
 tesserocr>=2.7,<3
 Pillow>=10
+# OB5: VietOCR bản ONNX đọc lại dòng số và dòng ngày; chỉ dùng khi đặt DOCOPS_VIETOCR_DIR (mô hình ngoài Git).
+onnxruntime>=1.18

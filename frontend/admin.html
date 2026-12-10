@@ -688,6 +688,20 @@
                 <div class="form-text">Chỉ dùng khi thư mục tải lên không có thư mục Năm (&lt;Hộp&gt;/&lt;Hồ sơ&gt;). Có thư mục Năm thì lấy theo thư mục. (QC-03)</div>
               </div>
             </div>
+            <div class="row g-3 mb-3">
+              <div class="col-md-6">
+                <label class="form-label fw-semibold" for="policy-ocr_read_mode">Cách đọc OCR gợi ý</label>
+                <select class="form-select" id="policy-ocr_read_mode" data-policy-key="ocr_read_mode">
+                  <option value="">Mặc định: ưu tiên lớp chữ PDF</option>
+                  <option value="text_layer">Ưu tiên lớp chữ PDF, thiếu mới đọc ảnh</option>
+                  <option value="image">Luôn đọc ảnh</option>
+                </select>
+              </div>
+              <div class="col-md-6">
+                <div class="form-text"><b>Ưu tiên lớp chữ PDF</b>: nhanh (đa số file gần như tức thì) vì dùng chữ máy scan đã nhận dạng sẵn, nhưng lớp chữ này hay sai số, ngày và tên cơ quan.</div>
+                <div class="form-text"><b>Luôn đọc ảnh</b>: chính xác hơn với số, ngày viết tay (đọc lại bằng VietOCR khi máy chủ có mô hình), chậm hơn khoảng 1,5–2 giây mỗi file. (OB5)</div>
+              </div>
+            </div>
             <div class="d-flex flex-wrap align-items-center gap-2 border-top pt-3">
               <span id="projectPolicyStatus" class="small text-muted me-auto" aria-live="polite"></span>
               <button type="button" class="btn btn-outline-secondary" data-admin-action="reset-project-policy">Dùng toàn bộ mặc định QC-01</button>

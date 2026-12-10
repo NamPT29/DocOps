@@ -24,6 +24,7 @@ DEFAULTS = {
     "fonds_name": None,
     "catalog_number": None,
     "default_year": None,
+    "ocr_read_mode": "text_layer",
 }
 PAY_FACTORS = ("bad_paper_factor", "overtime_factor", "sunday_factor")
 
@@ -137,6 +138,8 @@ def test_a_new_qc01_version_reaches_only_fields_left_empty(world, monkeypatch):
         ("default_year", True, "năm 4 chữ số"),
         ("default_year", 1944, "từ 1945 đến"),
         ("default_year", 9999, "từ 1945 đến"),
+        ("ocr_read_mode", "anh", "chỉ nhận: text_layer, image"),
+        ("ocr_read_mode", 1, "chỉ nhận: text_layer, image"),
     ],
 )
 def test_limits_are_checked_field_by_field(world, field, value, message):
@@ -186,6 +189,7 @@ def test_full_payload_can_be_saved(world):
         "fonds_name": "Bộ Y tế",
         "catalog_number": "1",
         "default_year": 2005,
+        "ocr_read_mode": "image",
     }
     policy = _put(world, **payload)
     assert policy["values"] == payload
@@ -267,3 +271,34 @@ def test_default_year_is_stored_as_a_number(world):
     assert labels["default_year"] == "Năm của hồ sơ"
     assert _put(world, default_year=1945)["values"]["default_year"] == 1945
     assert _put(world, default_year="")["values"]["default_year"] is None
+
+
+def test_ocr_read_mode_is_chosen_per_project_and_found_from_the_file(world):
+    """OB5: admin chọn cách đọc OCR gợi ý cho dự án; API OCR tra dự án qua file PDF."""
+    from server.models import AssignedDocument, ProjectCase, ProjectDocumentAsset, ProjectReportUnit
+
+    db, project = world["db"], world["project"]
+    case = ProjectCase(project_id=project.id, case_key="001", display_name="001")
+    db.add(case)
+    db.flush()
+    report = ProjectReportUnit(project_id=project.id, case_id=case.id, report_key="001/a.pdf", display_name="a.pdf")
+    document = AssignedDocument(original_filename="a.pdf", uuid_filename="u-a.pdf")
+    stray = AssignedDocument(original_filename="b.pdf", uuid_filename="u-b.pdf")
+    db.add_all([report, document, stray])
+    db.flush()
+    db.add(ProjectDocumentAsset(
+        project_id=project.id, case_id=case.id, report_unit_id=report.id, relative_path="001/a.pdf",
+        normalized_relative_path="001/a.pdf", original_filename="a.pdf", storage_filename="u-a.pdf",
+        content_sha256="a" * 64, byte_size=1, status="active", assigned_document_id=document.id,
+    ))
+    db.commit()
+
+    mode = policy_service.ocr_read_mode_for_document
+    assert mode(db, uuid_filename="u-a.pdf") == "text_layer", "chưa chọn: giữ cách đọc cũ (ưu tiên lớp chữ)"
+    policy = _put(world, ocr_read_mode=" image ")
+    assert policy["values"]["ocr_read_mode"] == "image" and policy["overrides"]["ocr_read_mode"] == "image"
+    assert {field["key"]: field["label"] for field in policy["fields"]}["ocr_read_mode"] == "Cách đọc OCR gợi ý"
+    assert mode(db, uuid_filename="u-a.pdf") == "image"
+    assert mode(db, uuid_filename="u-b.pdf") == "text_layer", "file chưa thuộc dự án nào: mặc định"
+    assert mode(db, uuid_filename="khong-co.pdf") == "text_layer"
+    assert _put(world, ocr_read_mode="")["values"]["ocr_read_mode"] == "text_layer", "để trống: về mặc định"

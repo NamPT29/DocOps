@@ -299,13 +299,22 @@ def _tesseract(engine, image, word_scores):
     return text, confidence
 
 
-def _ocr_page(page, scale, header_crop, left_crop, word_scores):
-    """Đọc ảnh trang 1 bằng Tesseract: cả đầu trang (PSM tự động) và riêng cột trái."""
+def _ocr_page(page, scale, header_crop, left_crop, word_scores, reread=None):
+    """Đọc ảnh trang 1 bằng Tesseract: cả đầu trang (PSM tự động) và riêng cột trái.
+
+    Có VietOCR (vietocr_service.line_reader) thì đọc lại dòng số và dòng ngày (OB5); tên các mốc đã đọc lại
+    ghi vào ``reread`` (list) nếu có truyền.
+    """
     import tesserocr
 
+    from server.services.vietocr_service import line_reader
+
+    read_line = line_reader()
     with tesserocr.PyTessBaseAPI(path=model_directory().name, lang="vie", psm=tesserocr.PSM.AUTO) as engine:
         with closing(page.render(scale=scale, crop=header_crop)) as bitmap:
-            raw, confidence = _tesseract(engine, bitmap.to_pil(), word_scores)
+            header_image = bitmap.to_pil()
+        raw, confidence = _tesseract(engine, header_image, word_scores)
+        header_lines = tesseract_lines(engine) if read_line else []
     # Cột trái: chế độ tự động trước; không ra số ký hiệu (giấy ố, gạch "-----" sát dòng "Số:" làm mất dòng)
     # thì đọc lại như MỘT khối chữ (PSM 6). Chỉ dùng PSM 6 thì văn bản thể thức mới đôi khi đọc sai ký hiệu
     # ("55/IBB-BM"), nên không thay hẳn (lát OCR5, đo trên mẫu giả lập kiểu cũ và văn bản demo).
@@ -314,9 +323,107 @@ def _ocr_page(page, scale, header_crop, left_crop, word_scores):
     for psm in (tesserocr.PSM.AUTO, LEFT_PSM):
         with tesserocr.PyTessBaseAPI(path=model_directory().name, lang="vie", psm=psm) as engine:
             left_raw, _left_confidence = _tesseract(engine, left_image, word_scores)
+            left_lines = tesseract_lines(engine) if read_line else []
         if first_code(left_raw):
             break
+    if read_line:
+        raw, header_done = reread_anchors(raw, header_lines, header_image, read_line, anchors=HEADER_ANCHORS)
+        left_raw, left_done = reread_anchors(left_raw, left_lines, left_image, read_line, anchors=LEFT_ANCHORS)
+        if reread is not None:
+            reread.append("vietocr")
+            reread.extend(sorted(set(header_done) | set(left_done)))
     return raw, left_raw, confidence
+
+
+# --- OB5: VietOCR đọc lại dòng số và dòng ngày (bật khi có mô hình, vietocr_service) ------------------
+#
+# Tesseract vẫn đọc cả đầu trang và cột trái. Chữ in sẵn "Số:" và "ngày … tháng … năm" thường vẫn đọc được dù phần
+# số viết tay chèn vào thì không, nên dùng làm MỐC: lấy khung dòng Tesseract tìm thấy, cắt dòng đó (tách đoạn ở
+# khoảng trống lớn giữa hai cột), cho VietOCR đọc lại rồi thay đúng dòng đó trong chữ Tesseract. Các dòng khác giữ
+# chữ Tesseract; không thấy mốc thì giữ nguyên. Đo 10/12/2026 trên 111 văn bản thật (docs/ket-qua-ocr-sohoaocr.md).
+
+CODE_ANCHOR = re.compile(r"(?i)^\W{0,3}s[ốồổỗộoôóòỏõọ]\s*[:;.,]")
+DATE_ANCHOR = re.compile(r"(?i)ng[àaáảãạ]y.*(th[áaàảãạ]ng|n[ăaắằẳẵặ]m)|th[áaàảãạ]ng.*n[ăaắằẳẵặ]m")
+SEGMENT_GAP = 2.0  # khoảng trống > 2 lần chiều cao dòng giữa hai chữ: tách đoạn (cột trái / cột phải)
+DATE_GROW_RIGHT = 4.0  # dòng ngày: nới sang phải 4 lần chiều cao dòng (năm viết tay sau chữ "năm" in sẵn)
+HEADER_ANCHORS = (("ngày", DATE_ANCHOR, DATE_GROW_RIGHT), ("số", CODE_ANCHOR, 0.0))
+LEFT_ANCHORS = (("số", CODE_ANCHOR, 0.0),)
+
+
+def find_anchor(lines, pattern):
+    """Dòng đầu tiên (theo thứ tự Tesseract) có chữ khớp mốc; lines: [{"text", "box", "words"}]."""
+    return next((line for line in lines if pattern.search(line["text"] or "")), None)
+
+
+def line_segments(line, *, width, height, grow_right=0.0, gap=SEGMENT_GAP):
+    """Các khung cần đọc lại của một dòng: tách ở khoảng trống lớn giữa các chữ, đệm trên dưới, kẹp trong ảnh."""
+    x0, y0, x1, y1 = line["box"]
+    tall = max(1, y1 - y0)
+    groups = []
+    for box in sorted(line.get("words") or [], key=lambda box: box[0]):
+        if groups and box[0] - groups[-1][2] <= gap * tall:
+            last = groups[-1]
+            groups[-1] = (last[0], min(last[1], box[1]), max(last[2], box[2]), max(last[3], box[3]))
+        else:
+            groups.append(tuple(box))
+    if not groups:
+        groups = [(x0, y0, x1, y1)]
+    pad_y, pad_x = 0.15 * tall, 0.3 * tall
+    boxes = []
+    for index, (gx0, gy0, gx1, gy1) in enumerate(groups):
+        right = gx1 + pad_x + (grow_right * tall if index == len(groups) - 1 else 0)
+        boxes.append((max(0, int(gx0 - pad_x)), max(0, int(min(gy0, y0) - pad_y)),
+                      min(width, int(right)), min(height, int(max(gy1, y1) + pad_y))))
+    return boxes
+
+
+def substitute_line(raw, old, new):
+    """Thay MỘT lần dòng chữ Tesseract ``old`` bằng ``new``; không thấy (hoặc new rỗng) thì giữ nguyên."""
+    old, new = (old or "").strip(), " ".join((new or "").split())
+    if not old or not new or old not in raw:
+        return raw, False
+    return raw.replace(old, new, 1), True
+
+
+def reread_anchors(raw, lines, image, read_line, *, anchors):
+    """Đọc lại bằng VietOCR các dòng mốc trong ``lines`` của ``image``; trả (chữ mới, tên các mốc đã thay)."""
+    done, seen = [], set()
+    for name, pattern, grow_right in anchors:
+        line = find_anchor(lines, pattern)
+        if not line or id(line) in seen:
+            continue
+        seen.add(id(line))
+        boxes = line_segments(line, width=image.width, height=image.height, grow_right=grow_right)
+        new = "  ".join(text for text in (read_line(image.crop(box)).strip() for box in boxes) if text)
+        raw, replaced = substitute_line(raw, line["text"], new)
+        if replaced:
+            done.append(name)
+    return raw, done
+
+
+def tesseract_lines(engine):
+    """Dòng chữ Tesseract vừa đọc: chữ, khung dòng, khung từng từ (gán từ vào dòng chứa tâm của từ)."""
+    import tesserocr
+
+    lines = []
+    iterator = engine.GetIterator()
+    if not iterator:
+        return lines
+    for item in tesserocr.iterate_level(iterator, tesserocr.RIL.TEXTLINE):
+        box = item.BoundingBox(tesserocr.RIL.TEXTLINE)
+        if box:
+            lines.append({"text": (item.GetUTF8Text(tesserocr.RIL.TEXTLINE) or "").strip(), "box": box, "words": []})
+    for item in tesserocr.iterate_level(engine.GetIterator(), tesserocr.RIL.WORD):
+        box = item.BoundingBox(tesserocr.RIL.WORD)
+        if not box:
+            continue
+        cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+        for line in lines:
+            x0, y0, x1, y1 = line["box"]
+            if x0 <= cx <= x1 and y0 <= cy <= y1:
+                line["words"].append(box)
+                break
+    return lines
 
 
 def filled_count(values):
@@ -342,6 +449,7 @@ def recognize_document(path, *, from_image=False):
 
     start = time.perf_counter()
     word_scores = {}
+    reread = []
     with PDF_LOCK, pdfium.PdfDocument(path) as document:
         with closing(document[0]) as page:
             width, height = page.get_width(), page.get_height()
@@ -358,10 +466,10 @@ def recognize_document(path, *, from_image=False):
                 scale = min(200 / 72, 3200 / max(width, height))
                 left_crop = (0, left_bottom, width * (1 - LEFT_WIDTH), 0)
                 image_raw, image_left, image_confidence = _ocr_page(
-                    page, scale, (0, bottom, 0, 0), left_crop, word_scores)
+                    page, scale, (0, bottom, 0, 0), left_crop, word_scores, reread)
                 image_values = merge_left_column(extract_fields(image_raw), image_left)
                 if not weak_layer or filled_count(image_values) > filled_count(values):
-                    method = "tesseract"
+                    method = "tesseract+vietocr" if reread else "tesseract"
                     raw, values, confidence = image_raw, image_values, image_confidence
                 else:
                     word_scores = {}
@@ -373,8 +481,9 @@ def recognize_document(path, *, from_image=False):
         scores = [word_scores[token] for token in tokens if token in word_scores]
         field_confidence[field] = round(min(scores)) if scores and len(scores) == len(tokens) else None
     return {
-        "pipeline": PIPELINE_VERSION,
+        "pipeline": PIPELINE_VERSION + ("+vietocr" if method == "tesseract+vietocr" else ""),
         "method": method,
+        "reread": reread[1:] if method == "tesseract+vietocr" else [],
         "seconds": round(time.perf_counter() - start, 3),
         "raw": raw,
         "fields": values,

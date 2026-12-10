@@ -45,6 +45,8 @@ REPO = Path(__file__).resolve().parents[1]
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
+from server.services.vietocr_service import VIETOCR_SOS, vietocr_decode, vietocr_input  # noqa: E402,F401
+
 FIELDS = ("typeName", "code", "issuedDate", "organName", "subject")
 FIELD_LABELS = {
     "typeName": "Tên loại",
@@ -309,55 +311,14 @@ def _paddle_reader(_options):
     return read
 
 
-VIETOCR_HEIGHT, VIETOCR_MIN_WIDTH, VIETOCR_MAX_WIDTH = 32, 32, 512  # config/base.yml của VietOCR
-VIETOCR_SOS, VIETOCR_EOS, VIETOCR_SPECIAL = 1, 2, 4  # vietocr.model.vocab.Vocab: pad, sos, eos, mask rồi tới chữ
-VIETOCR_MAX_LENGTH = 128  # vietocr.tool.translate.translate
-
-
-def vietocr_input(image):
-    """Ảnh một dòng chữ thành mảng (1, 3, 32, W) như vietocr.tool.translate.process_input (W làm tròn 10, 32–512)."""
-    import numpy as np
-    from PIL import Image
-
-    width, height = image.size
-    new_width = math.ceil(int(VIETOCR_HEIGHT * width / height) / 10) * 10
-    new_width = min(max(new_width, VIETOCR_MIN_WIDTH), VIETOCR_MAX_WIDTH)
-    resized = image.convert("RGB").resize((new_width, VIETOCR_HEIGHT), Image.LANCZOS)
-    return (np.asarray(resized).transpose(2, 0, 1) / 255)[np.newaxis].astype(np.float32)
-
-
-def vietocr_decode(encoder, decoder, vocab: str, image) -> str:
-    """Giải mã tham lam (greedy) như translate() của VietOCR, trên mô hình vgg_transformer xuất ONNX."""
-    import numpy as np
-
-    memory = encoder.run(None, {"img": vietocr_input(image)})[0]
-    tokens = [VIETOCR_SOS]
-    for _step in range(VIETOCR_MAX_LENGTH):
-        output = decoder.run(None, {"tgt": np.array(tokens, dtype=np.int64)[:, None], "memory": memory})[0]
-        token = int(output[0, -1].argmax())
-        if token == VIETOCR_EOS:
-            break
-        tokens.append(token)
-    return "".join(vocab[token - VIETOCR_SPECIAL] for token in tokens[1:]
-                   if VIETOCR_SPECIAL <= token < VIETOCR_SPECIAL + len(vocab))
-
-
 def vietocr_line_reader(options):
-    """Nạp VietOCR vgg_transformer bản ONNX (--vietocr-onnx), trả về ``read(ảnh một dòng) -> chữ``.
+    """Nạp VietOCR ONNX ở --vietocr-onnx (hoặc VIETOCR_ONNX_DIR / DOCOPS_VIETOCR_DIR) bằng code của server."""
+    from server.services.vietocr_service import ENV_DIR, load_line_reader
 
-    Bản .pth chính thức tải ở vocr.vn (chứng chỉ HTTPS hết hạn khi đo 09/12/2026); người dùng chọn bản ONNX
-    vemines/vietocr-onnx trên Hugging Face (vgg_encoder.onnx, vgg_decoder.onnx, vocab.json).
-    """
-    import onnxruntime
-
-    model_dir = Path(options.vietocr_onnx or os.environ.get("VIETOCR_ONNX_DIR") or "")
-    if not (model_dir / "vgg_decoder.onnx").is_file():
+    model_dir = options.vietocr_onnx or os.environ.get("VIETOCR_ONNX_DIR") or os.environ.get(ENV_DIR) or ""
+    if not model_dir:
         raise ValueError("Cần --vietocr-onnx: thư mục có vgg_encoder.onnx, vgg_decoder.onnx, vocab.json.")
-    session = {"providers": ["CPUExecutionProvider"]}
-    encoder = onnxruntime.InferenceSession(str(model_dir / "vgg_encoder.onnx"), **session)
-    decoder = onnxruntime.InferenceSession(str(model_dir / "vgg_decoder.onnx"), **session)
-    vocab = json.loads((model_dir / "vocab.json").read_text(encoding="utf-8"))
-    return lambda image: vietocr_decode(encoder, decoder, vocab, image)
+    return load_line_reader(model_dir)
 
 
 def _paddle_vietocr_reader(options):
@@ -393,146 +354,21 @@ def _surya_reader(_options):
     return read
 
 
-# --- Kết hợp Tesseract + VietOCR: chỉ đọc lại dòng số và dòng ngày -------------------------
-#
-# Tesseract vẫn đọc cả đầu trang và cột trái như server. Chữ in sẵn "Số:" và "ngày … tháng … năm" thường vẫn
-# đọc được dù phần số viết tay chèn vào thì không, nên dùng chúng làm MỐC: lấy khung dòng Tesseract tìm thấy,
-# cắt dòng đó (tách đoạn ở khoảng trống lớn giữa hai cột), cho VietOCR đọc lại rồi thay đúng dòng đó trong chữ
-# Tesseract. Các dòng khác (tên loại, cơ quan, trích yếu) giữ nguyên chữ Tesseract; trích 5 trường vẫn là code
-# server. Không thấy mốc thì giữ nguyên Tesseract (không chạy phát hiện dòng PP-OCRv5).
-
-CODE_ANCHOR = re.compile(r"(?i)^\W{0,3}s[ốồổỗộoôóòỏõọ]\s*[:;.,]")
-DATE_ANCHOR = re.compile(r"(?i)ng[àaáảãạ]y.*(th[áaàảãạ]ng|n[ăaắằẳẵặ]m)|th[áaàảãạ]ng.*n[ăaắằẳẵặ]m")
-SEGMENT_GAP = 2.0  # khoảng trống > 2 lần chiều cao dòng giữa hai chữ: tách đoạn (cột trái / cột phải)
-DATE_GROW_RIGHT = 4.0  # dòng ngày: nới sang phải 4 lần chiều cao dòng (năm viết tay sau chữ "năm" in sẵn)
-
-
-def find_anchor(lines, pattern):
-    """Dòng đầu tiên (theo thứ tự Tesseract) có chữ khớp mốc; lines: [{"text", "box", "words"}]."""
-    return next((line for line in lines if pattern.search(line["text"] or "")), None)
-
-
-def line_segments(line, *, width, height, grow_right=0.0, gap=SEGMENT_GAP):
-    """Các khung cần đọc lại của một dòng: tách ở khoảng trống lớn giữa các chữ, đệm trên dưới, kẹp trong ảnh."""
-    x0, y0, x1, y1 = line["box"]
-    tall = max(1, y1 - y0)
-    words = sorted(line.get("words") or [], key=lambda box: box[0])
-    groups = []
-    for box in words:
-        if groups and box[0] - groups[-1][2] <= gap * tall:
-            last = groups[-1]
-            groups[-1] = (last[0], min(last[1], box[1]), max(last[2], box[2]), max(last[3], box[3]))
-        else:
-            groups.append(tuple(box))
-    if not groups:
-        groups = [(x0, y0, x1, y1)]
-    pad_y, pad_x = 0.15 * tall, 0.3 * tall
-    boxes = []
-    for index, (gx0, gy0, gx1, gy1) in enumerate(groups):
-        right = gx1 + pad_x + (grow_right * tall if index == len(groups) - 1 else 0)
-        boxes.append((max(0, int(gx0 - pad_x)), max(0, int(min(gy0, y0) - pad_y)),
-                      min(width, int(right)), min(height, int(max(gy1, y1) + pad_y))))
-    return boxes
-
-
-def substitute_line(raw: str, old: str, new: str) -> tuple[str, bool]:
-    """Thay MỘT lần dòng chữ Tesseract ``old`` bằng ``new``; không thấy (hoặc new rỗng) thì giữ nguyên."""
-    old, new = (old or "").strip(), " ".join((new or "").split())
-    if not old or not new or old not in raw:
-        return raw, False
-    return raw.replace(old, new, 1), True
-
-
-def reread_anchors(raw, lines, image, read_line, *, anchors):
-    """Đọc lại bằng VietOCR các dòng mốc trong ``lines`` của ``image``; trả (chữ mới, tên các mốc đã thay)."""
-    done, seen = [], set()
-    for name, pattern, grow_right in anchors:
-        line = find_anchor(lines, pattern)
-        if not line or id(line) in seen:
-            continue
-        seen.add(id(line))
-        boxes = line_segments(line, width=image.width, height=image.height, grow_right=grow_right)
-        new = "  ".join(text for text in (read_line(image.crop(box)).strip() for box in boxes) if text)
-        raw, replaced = substitute_line(raw, line["text"], new)
-        if replaced:
-            done.append(name)
-    return raw, done
-
-
-def tesseract_lines(engine) -> list[dict]:
-    """Dòng chữ Tesseract vừa đọc: chữ, khung dòng, khung từng từ (gán từ vào dòng chứa tâm của từ)."""
-    import tesserocr
-
-    lines, words = [], []
-    iterator = engine.GetIterator()
-    if not iterator:
-        return lines
-    for item in tesserocr.iterate_level(iterator, tesserocr.RIL.TEXTLINE):
-        box = item.BoundingBox(tesserocr.RIL.TEXTLINE)
-        if box:
-            lines.append({"text": (item.GetUTF8Text(tesserocr.RIL.TEXTLINE) or "").strip(), "box": box, "words": []})
-    iterator = engine.GetIterator()
-    for item in tesserocr.iterate_level(iterator, tesserocr.RIL.WORD):
-        box = item.BoundingBox(tesserocr.RIL.WORD)
-        if box:
-            words.append(box)
-    for box in words:
-        cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
-        for line in lines:
-            x0, y0, x1, y1 = line["box"]
-            if x0 <= cx <= x1 and y0 <= cy <= y1:
-                line["words"].append(box)
-                break
-    return lines
-
-
-HEADER_ANCHORS = (("ngày", DATE_ANCHOR, DATE_GROW_RIGHT), ("số", CODE_ANCHOR, 0.0))
-LEFT_ANCHORS = (("số", CODE_ANCHOR, 0.0),)
-
-
 @contextmanager
-def tesseract_vietocr_reader(options, read_line=None):
-    """Thay _ocr_page của server: Tesseract như server, rồi VietOCR đọc lại dòng số (cột trái, đầu trang) và dòng ngày."""
-    import tesserocr
+def server_vietocr(read_line):
+    """Đặt bộ đọc dòng VietOCR của server (vietocr_service.line_reader) trong khối with; None = chỉ Tesseract.
 
-    from server.services import document_ocr_service as service
+    --engine tesseract đo đúng Tesseract dù máy có DOCOPS_VIETOCR_DIR; --engine tesseract_vietocr dùng chính code
+    đọc lại dòng số và dòng ngày của server (document_ocr_service, OB5) với mô hình ở --vietocr-onnx.
+    """
+    from server.services import vietocr_service
 
-    read_line = read_line or vietocr_line_reader(options)
-    last = {"anchors": []}
-
-    def ocr_page(page, scale, header_crop, left_crop, word_scores):
-        directory = service.model_directory().name
-        with closing(page.render(scale=scale, crop=header_crop)) as bitmap:
-            header_image = bitmap.to_pil()
-        with tesserocr.PyTessBaseAPI(path=directory, lang="vie", psm=tesserocr.PSM.AUTO) as engine:
-            raw, confidence = service._tesseract(engine, header_image, word_scores)
-            header_lines = tesseract_lines(engine)
-        with closing(page.render(scale=scale, crop=left_crop)) as bitmap:
-            left_image = bitmap.to_pil()
-        for psm in (tesserocr.PSM.AUTO, service.LEFT_PSM):  # như _ocr_page của server
-            with tesserocr.PyTessBaseAPI(path=directory, lang="vie", psm=psm) as engine:
-                left_raw, _left_confidence = service._tesseract(engine, left_image, word_scores)
-                left_lines = tesseract_lines(engine)
-            if service.first_code(left_raw):
-                break
-        raw, header_done = reread_anchors(raw, header_lines, header_image, read_line, anchors=HEADER_ANCHORS)
-        left_raw, left_done = reread_anchors(left_raw, left_lines, left_image, read_line, anchors=LEFT_ANCHORS)
-        last["anchors"] = sorted(set(header_done) | set(left_done))
-        return raw, left_raw, confidence
-
-    def recognize(path, *, from_image=False):
-        last["anchors"] = []
-        result = service.recognize_document(path, from_image=from_image)
-        if result.get("method") == "tesseract":
-            result["method"] = "tesseract_vietocr: " + (", ".join(last["anchors"]) or "không thấy mốc")
-        return result
-
-    original = service._ocr_page
-    service._ocr_page = ocr_page
+    original = vietocr_service.line_reader
+    vietocr_service.line_reader = lambda: read_line
     try:
-        yield recognize
+        yield
     finally:
-        service._ocr_page = original
+        vietocr_service.line_reader = original
 
 
 READERS = {"paddle": _paddle_reader, "paddle_vietocr": _paddle_vietocr_reader, "surya": _surya_reader}
@@ -546,7 +382,7 @@ def image_reader(read, engine="image"):
     """
     from server.services import document_ocr_service as service
 
-    def ocr_page(page, scale, header_crop, left_crop, _word_scores):
+    def ocr_page(page, scale, header_crop, left_crop, _word_scores, _reread=None):
         with closing(page.render(scale=scale, crop=header_crop)) as bitmap:
             raw = read(bitmap.to_pil())
         with closing(page.render(scale=scale, crop=left_crop)) as bitmap:
@@ -652,7 +488,7 @@ def evaluate(pdf_dir: Path, answers: list[dict], *, recognize, from_image=False,
         documents.append({
             "file": answer["file"],
             "group": answer.get("group", ""),
-            "method": result.get("method", ""),
+            "method": result.get("method", "") + (": " + ", ".join(result["reread"]) if result.get("reread") else ""),
             "seconds": round(time.perf_counter() - started, 3),
             "rows": [] if error else score_document(answer, result),
             "error": error,
@@ -711,17 +547,15 @@ def main(argv=None) -> int:
     args.from_image = args.from_image or args.image_only
     machine = machine_description(args.engine)  # trước khi nạp thư viện của bộ đọc (Paddle tự đặt OMP_NUM_THREADS)
     with image_only() if args.image_only else nullcontext():
-        if args.engine == "tesseract":
+        if args.engine in ("tesseract", "tesseract_vietocr"):
             from server.services import document_ocr_service
 
-            documents = evaluate(args.pdf_dir, answers, recognize=document_ocr_service.recognize_document,
-                                 from_image=args.from_image, limit=args.limit)
-        elif args.engine == "tesseract_vietocr":
-            with tesseract_vietocr_reader(args) as recognize:
-                documents = evaluate(args.pdf_dir, answers, recognize=recognize,
+            read_line = vietocr_line_reader(args) if args.engine == "tesseract_vietocr" else None
+            with server_vietocr(read_line):
+                documents = evaluate(args.pdf_dir, answers, recognize=document_ocr_service.recognize_document,
                                      from_image=args.from_image, limit=args.limit)
         else:
-            with image_reader(READERS[args.engine](args), args.engine) as recognize:
+            with server_vietocr(None), image_reader(READERS[args.engine](args), args.engine) as recognize:
                 documents = evaluate(args.pdf_dir, answers, recognize=recognize,
                                      from_image=args.from_image, limit=args.limit)
     summary = summarize(documents)
