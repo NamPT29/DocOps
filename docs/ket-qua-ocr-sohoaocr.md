@@ -107,6 +107,39 @@ Lệnh (Xeon 2,30 GHz, 1 luồng; thời gian chỉ tính phần đọc người
     python scripts/ocr_signer_eval.py samples_local/ocr_sohoaocr/pdf samples_local/ocr_sohoaocr/nguoi_ky/dap_an_xuat_du_an.xlsx --from-image
     python scripts/ocr_signer_eval.py samples_local/ocr_sohoaocr/pdf samples_local/ocr_sohoaocr/nguoi_ky/dap_an_xuat_du_an.xlsx
 
+## OCR giảm bao nhiêu công gõ (OB9, tính 14/12/2026)
+
+Tính lại từ kết quả đo ở trên (không chạy lại OCR), 6 ô OCR điền: 5 trường đầu trang và Người ký.
+Mỗi ô: không có OCR thì gõ toàn bộ đáp án; có OCR thì ô đúng không gõ, ô trống gõ toàn bộ, ô sai sửa bằng số phép
+thêm/xóa/thay ký tự (Levenshtein), không quá gõ lại từ đầu. So trên chuỗi đã chuẩn hóa như phần trên (không phân biệt
+hoa thường). Đây là **số ký tự phải gõ**, không phải thời gian: chưa tính thời gian đọc PDF và soát ô OCR điền sẵn;
+thời gian thật cần bấm giờ (kịch bản: docs/plans/2026-12-14-do-cong-nhap-ocr.md).
+
+Luôn đọc ảnh (`--from-image`):
+
+| Trường | Số ô | Ô đúng (không gõ) | Ô phải sửa | Ô trống (gõ hết) | Ký tự gõ khi không có OCR | Ký tự gõ khi có OCR | Giảm |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Tên loại | 111 | 110 | 0 | 1 | 1110 | 10 | 99,1% |
+| Số, ký hiệu | 111 | 39 | 69 | 3 | 1011 | 185 | 81,7% |
+| Ngày ban hành | 111 | 61 | 6 | 44 | 1110 | 446 | 59,8% |
+| Cơ quan ban hành | 111 | 95 | 11 | 5 | 776 | 63 | 91,9% |
+| Trích yếu | 111 | 92 | 13 | 6 | 9473 | 548 | 94,2% |
+| Người ký | 111 | 90 | 10 | 11 | 1612 | 190 | 88,2% |
+| **Tổng** | 666 | 487 | 109 | 70 | 15092 | 1442 | **90,4%** |
+
+Ưu tiên lớp chữ PDF (mặc định): tổng 666 ô, 387 đúng, 170 phải sửa, 109 trống; 15092 → 1986 ký tự, **giảm 86,8%**
+(ngày ban hành chỉ giảm 28,2% vì lớp chữ PDF thường thiếu ngày viết tay).
+
+Bình quân một văn bản: 136 ký tự phải gõ ở 6 ô này khi không có OCR, còn 13 ký tự (luôn đọc ảnh) hoặc 18 ký tự (mặc định).
+Trích yếu chiếm 63% số ký tự nên quyết định phần lớn mức giảm; số ký hiệu dù chỉ đúng 35% vẫn giảm 82% ký tự vì
+ô sai thường chỉ lệch vài ký tự. Hạn chế: chỉ tính 6 ô OCR điền, không tính các trường khác của biểu mẫu;
+chưa đo người nhập có bỏ sót lỗi OCR hay không.
+
+Lệnh:
+
+    python scripts/ocr_effort_eval.py samples_local/ocr_sohoaocr/kq_server_hyb_from_image/chi_tiet.csv --signer samples_local/ocr_sohoaocr/nguoi_ky/kq--from-image.json
+    python scripts/ocr_effort_eval.py samples_local/ocr_sohoaocr/kq_server_hyb_mac_dinh/chi_tiet.csv --signer samples_local/ocr_sohoaocr/nguoi_ky/kq_mac_dinh.json
+
 ## Mô hình đã đo
 
 - Tesseract 5, ngôn ngữ vie (bản đang đóng gói trong sản phẩm, `frontend/vendor/tesseract/lang/vie.traineddata.gz`).
