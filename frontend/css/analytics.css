@@ -68,6 +68,27 @@
     border-color: #f3b4b4;
 }
 
+.analytics-kpi-action {
+    cursor: pointer;
+    transition: box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.analytics-kpi-action:hover {
+    border-color: #d9534f;
+    box-shadow: 0 2px 10px rgba(217, 83, 79, 0.18);
+}
+
+.analytics-kpi-action:focus-visible {
+    outline: 3px solid #0d6efd;
+    outline-offset: 2px;
+}
+
+.analytics-kpi-hint {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: #b02a37;
+}
+
 .analytics-kpi-label {
     font-size: 0.82rem;
     font-weight: 600;

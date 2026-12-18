@@ -581,6 +581,8 @@ function checkedProjectUserIds(className) {
 }
 
 var activeActionNeededProjectId = null;
+// Mở từ thẻ "Bộ hồ sơ quá hạn" (Thống kê): chỉ hiện việc quá hạn chưa xong.
+var activeActionNeededOverdueOnly = false;
 var activeCaseRevokeItem = null;
 const ACTION_NEEDED_ROLE_LABELS = { input: 'Người nhập', reviewer: 'Người kiểm tra' };
 
@@ -596,8 +598,9 @@ function actionNeededMessageRow(bodyEl, text) {
 }
 
 // XH3: "Hồ sơ cần xử lý": bộ hồ sơ quá hạn mà chưa xong, hoặc người giữ bị khóa / CTV hết hạn (cả hai vai trò).
-async function openActionNeededDossiers(projectId = null) {
+async function openActionNeededDossiers(projectId = null, options = {}) {
     activeActionNeededProjectId = projectId ? Number(projectId) : null;
+    activeActionNeededOverdueOnly = Boolean(options && options.overdueOnly);
     const modalEl = document.getElementById('actionNeededDossiersModal');
     if (!modalEl) return;
     const bodyEl = document.getElementById('actionNeededDossiersBody');
@@ -609,20 +612,28 @@ async function openActionNeededDossiers(projectId = null) {
         : '/api/projects/action-needed-dossiers';
     const response = await apiCall(url, { cache: 'no-store' });
     if (!response || !response.data) return;
-    renderActionNeededDossiers(response.data);
+    const items = activeActionNeededOverdueOnly ? response.data.filter(item => item.is_overdue) : response.data;
+    renderActionNeededDossiers(items, { overdueOnly: activeActionNeededOverdueOnly });
 }
 
-function renderActionNeededDossiers(items) {
+function renderActionNeededDossiers(items, options = {}) {
+    const overdueOnly = Boolean(options && options.overdueOnly);
     const summaryEl = document.getElementById('actionNeededDossiersSummary');
     const bodyEl = document.getElementById('actionNeededDossiersBody');
     if (!bodyEl) return;
     if (summaryEl) {
-        summaryEl.textContent = items.length === 0
-            ? 'Hiện không có bộ hồ sơ nào cần xử lý.'
-            : `Có ${items.length} việc cần xử lý (bộ chỉ có file bìa, quá hạn chưa xong, hoặc người giữ bị khóa / CTV hết hạn).`;
+        if (overdueOnly) {
+            summaryEl.textContent = items.length === 0
+                ? 'Hiện không có bộ hồ sơ nào quá hạn.'
+                : `Có ${items.length} việc quá hạn chưa xong (người nhập chưa nộp xong hoặc người kiểm chưa chốt Check nhập; bộ quá hạn ở cả hai vai hiện hai dòng).`;
+        } else {
+            summaryEl.textContent = items.length === 0
+                ? 'Hiện không có bộ hồ sơ nào cần xử lý.'
+                : `Có ${items.length} việc cần xử lý (bộ chỉ có file bìa, quá hạn chưa xong, hoặc người giữ bị khóa / CTV hết hạn).`;
+        }
     }
     if (!items.length) {
-        actionNeededMessageRow(bodyEl, 'Không có bộ hồ sơ nào cần xử lý.');
+        actionNeededMessageRow(bodyEl, overdueOnly ? 'Không có bộ hồ sơ nào quá hạn.' : 'Không có bộ hồ sơ nào cần xử lý.');
         return;
     }
     bodyEl.replaceChildren();
@@ -798,7 +809,7 @@ async function submitCaseRevoke() {
 
         alert(newUserId ? 'Đã chuyển giao bộ hồ sơ.' : 'Đã thu hồi bộ hồ sơ (bộ về "chưa giao").');
         if (item.source === 'action-needed') {
-            await openActionNeededDossiers(activeActionNeededProjectId);
+            await openActionNeededDossiers(activeActionNeededProjectId, { overdueOnly: activeActionNeededOverdueOnly });
         }
         if (typeof refreshProjectWorkflow === 'function' && typeof projectWorkflowProjectId !== 'undefined'
             && Number(projectWorkflowProjectId) === Number(item.project_id)) {

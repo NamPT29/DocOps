@@ -10,8 +10,8 @@ const source = fs.readFileSync(path.join(root, 'frontend', 'js', 'analytics_dash
 const html = fs.readFileSync(path.join(root, 'frontend', 'admin.html'), 'utf8');
 
 // ----------------------------------------------------------------- trang admin nạp đúng file
-assert.match(html, /src="js\/analytics_dashboard\.js\?v=1\.03"/);
-assert.match(html, /href="css\/analytics\.css\?v=1\.00"/);
+assert.match(html, /src="js\/analytics_dashboard\.js\?v=1\.04"/);
+assert.match(html, /href="css\/analytics\.css\?v=1\.01"/);
 assert.match(html, /id="analytics-tab"[^>]*data-bs-target="#analytics-pane"[^>]*data-admin-action="fetch-analytics"/);
 assert.ok(html.indexOf('js/analytics_dashboard.js') < html.indexOf('admin-page.js'), 'nạp trước admin-page.js');
 for (const id of ['analyticsPreset', 'analyticsStart', 'analyticsEnd', 'analyticsProject', 'analyticsKpis',
@@ -422,6 +422,41 @@ const okResponse = data => Promise.resolve({ ok: true, status: 200, json: () => 
     assert.ok(textOf(elements.analyticsDailyChart).includes('Chưa có bản nhập hay kiểm duyệt nào'));
     assert.ok(textOf(elements.analyticsStages).includes('chưa bật bước quy trình'));
     assert.ok(textOf(elements.analyticsStaffRows).includes('Chưa có sản lượng'));
+
+    // Thẻ "Bộ hồ sơ quá hạn" bấm được: mở "Hồ sơ cần xử lý" chỉ với việc quá hạn, theo dự án đang xem.
+    const findOverdueTile = () => elements.analyticsKpis.children.find(tile => tile.children[0].textContent === 'Bộ hồ sơ quá hạn');
+    api.state.data = sample({ project_id: 2 });
+    api.render();
+    let overdue = findOverdueTile();
+    assert.equal(overdue.dataset.analyticsAction, 'open-overdue');
+    assert.equal(overdue.getAttribute('role'), 'button');
+    assert.equal(overdue.getAttribute('tabindex'), '0');
+    assert.ok(overdue.className.includes('analytics-kpi-action'));
+    assert.ok(textOf(overdue).includes('Bấm để xem bộ nào quá hạn'));
+    const opened = [];
+    sandbox.window.openActionNeededDossiers = (...args) => { opened.push(plain(args)); return Promise.resolve(); };
+    await withTimeout(Promise.resolve(docListeners.click({ target: overdue.children[1] })), 'bấm thẻ quá hạn bị treo');
+    assert.deepEqual(opened, [[2, { overdueOnly: true }]], 'bấm vào số trong thẻ cũng mở, đúng dự án, chỉ quá hạn');
+    let prevented = false;
+    await withTimeout(Promise.resolve(docListeners.keydown({ key: 'Enter', target: overdue, preventDefault: () => { prevented = true; } })),
+        'Enter trên thẻ bị treo');
+    assert.equal(opened.length, 2, 'Enter mở như bấm chuột');
+    assert.ok(prevented);
+    docListeners.keydown({ key: 'a', target: overdue, preventDefault: () => {} });
+    assert.equal(opened.length, 2, 'phím khác không mở');
+    api.state.data = sample();
+    api.render();
+    api.handleAction(findOverdueTile());
+    assert.deepEqual(opened[2], [null, { overdueOnly: true }], 'tất cả dự án');
+    delete sandbox.window.openActionNeededDossiers;
+    assert.equal(api.handleAction(findOverdueTile()), undefined, 'thiếu project_management.js thì không lỗi');
+    // Không có bộ quá hạn: thẻ thường, không bấm được.
+    api.state.data = sample({ kpi: { ...sample().kpi, overdue_dossiers: 0 } });
+    api.render();
+    overdue = findOverdueTile();
+    assert.equal(overdue.dataset.analyticsAction, undefined);
+    assert.equal(overdue.getAttribute('role'), undefined);
+    assert.ok(!textOf(overdue).includes('Bấm để xem'));
 
     console.log('Analytics dashboard self-check OK');
 })().catch(error => {
