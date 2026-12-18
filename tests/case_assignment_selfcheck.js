@@ -33,7 +33,7 @@ for (const source of [workflowJs, managementJs]) {
 assert.match(managementJs, /timeZone:\s*'Asia\/Ho_Chi_Minh'/, 'project_management.js must format with Asia/Ho_Chi_Minh');
 assert.doesNotMatch(managementJs, /due_at\.substring\(0,\s*16\)/, 'due_at must not use UTC substring');
 assert.doesNotMatch(managementJs, /assigned_at\.substring\(0,\s*16\)/, 'assigned_at must not use UTC substring');
-assert.match(html, /project_management\.js\?v=2\.34/, 'admin.html must load project_management.js?v=2.34');
+assert.match(html, /project_management\.js\?v=2\.35/, 'admin.html must load project_management.js?v=2.35');
 assert.match(html, /project_workflow\.js\?v=1\.23/, 'admin.html must load project_workflow.js?v=1.23');
 
 // 6. Fix infinite recursion in formatVietnamDateTime and verify actual timezone output
@@ -114,7 +114,7 @@ const DOSSIERS = {
     const elements = {};
     ['workflowDossiersBody', 'workflowDossiersSummary', 'caseRevokeTargetInfo', 'caseRevokeRoleLabel',
         'caseRevokeReasonSelect', 'caseRevokeNoteInput', 'caseRevokeNewUserSelect', 'submitCaseRevokeBtn',
-        'caseRevokeModal', 'actionNeededDossiersSummary', 'actionNeededDossiersBody'].forEach(id => { elements[id] = fakeElement(id.endsWith('Select') ? 'select' : 'div'); });
+        'caseRevokeModal', 'actionNeededDossiersSummary', 'actionNeededDossiersBody', 'actionNeededDossiersModal'].forEach(id => { elements[id] = fakeElement(id.endsWith('Select') ? 'select' : 'div'); });
     const body = elements.workflowDossiersBody;
     const calls = [];
     const alerts = [];
@@ -265,6 +265,41 @@ const DOSSIERS = {
     assert.deepStrictEqual(findAll(coverItem, node => node.tagName === 'BUTTON'), [], 'Bộ chỉ có bìa: không thu hồi');
     assert.strictEqual(coverItem.children[6].textContent, 'Sửa dữ liệu PDF');
     assert.strictEqual(findAll(overdueItem, node => node.tagName === 'BUTTON')[0].textContent, 'Thu hồi / Giao lại');
+
+    // Mở từ thẻ "Bộ hồ sơ quá hạn" (Thống kê): chỉ việc quá hạn; thu hồi xong nạp lại vẫn giữ bộ lọc.
+    const NEEDED = [
+        { project_id: 7, project_name: 'DA', label: 'Hộp 3 / Hồ sơ 0009', role: null, role_label: 'Lỗi dữ liệu',
+          issues: ['cover_only'], message: COVER.data_error, is_overdue: false },
+        { project_id: 7, project_name: 'DA', case_id: 3, folder_key: 'F8', label: 'Hộp 3 / Hồ sơ 0008', role: 'input',
+          issues: ['overdue'], is_overdue: true, overdue_hours: 5, assignee_user_id: 4, assignee_full_name: 'Người nhập',
+          assignee_username: 'ctv1', due_at: '2026-12-01T01:00:00Z' },
+        { project_id: 7, project_name: 'DA', case_id: 3, folder_key: 'F5', label: 'Hộp 3 / Hồ sơ 0005', role: 'reviewer',
+          issues: ['user_locked'], is_overdue: false, assignee_user_id: 3, assignee_full_name: 'Người kiểm',
+          assignee_username: 'hc2', assignee_locked: true },
+    ];
+    const neededUrls = [];
+    uiCtx.apiCall = async (url, options) => {
+        calls.push({ url, options });
+        if (url.startsWith('/api/projects/action-needed-dossiers')) { neededUrls.push(url); return { status: 'ok', data: NEEDED }; }
+        return url.endsWith('/dossiers') ? { status: 'ok', data: DOSSIERS } : { status: 'ok' };
+    };
+    await withTimeout(uiCtx.openActionNeededDossiers(7, { overdueOnly: true }), 'Mở danh sách quá hạn bị treo');
+    assert.strictEqual(neededUrls.pop(), '/api/projects/action-needed-dossiers?project_id=7');
+    assert.deepStrictEqual(elements.actionNeededDossiersBody.children.map(row => findAll(row.children[1], node => node.tagName === 'STRONG')[0].textContent), ['Hộp 3 / Hồ sơ 0008']);
+    assert.match(elements.actionNeededDossiersSummary.textContent, /^Có 1 việc quá hạn chưa xong/);
+    const overdueRevokeBtn = findAll(elements.actionNeededDossiersBody, node => node.tagName === 'BUTTON')[0];
+    await withTimeout(overdueRevokeBtn.listeners.click(), 'Mở thu hồi từ danh sách quá hạn bị treo');
+    elements.caseRevokeNewUserSelect.value = '';
+    await withTimeout(uiCtx.submitCaseRevoke(), 'Thu hồi từ danh sách quá hạn bị treo');
+    assert.strictEqual(neededUrls.pop(), '/api/projects/action-needed-dossiers?project_id=7', 'nạp lại đúng dự án');
+    assert.strictEqual(elements.actionNeededDossiersBody.children.length, 1, 'nạp lại vẫn chỉ hiện việc quá hạn');
+    // Nút "Hồ sơ cần xử lý" ở tab Dự án: hiện đủ mọi việc.
+    await withTimeout(uiCtx.openActionNeededDossiers(), 'Mở danh sách đầy đủ bị treo');
+    assert.strictEqual(neededUrls.pop(), '/api/projects/action-needed-dossiers');
+    assert.strictEqual(elements.actionNeededDossiersBody.children.length, 3);
+    assert.match(elements.actionNeededDossiersSummary.textContent, /^Có 3 việc cần xử lý/);
+    uiCtx.renderActionNeededDossiers([], { overdueOnly: true });
+    assert.strictEqual(elements.actionNeededDossiersSummary.textContent, 'Hiện không có bộ hồ sơ nào quá hạn.');
 
     console.log('Dossier assignment self-check passed.');
 })().catch(error => {

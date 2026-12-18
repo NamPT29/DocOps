@@ -254,8 +254,14 @@
             `${arrow} ${formatNumber(Math.abs(delta.percent), 1)}% so với ${label}`);
     }
 
-    function kpiTile({ label, value, sub, meterPercent, status, extra, tone }) {
-        const tile = el('div', `analytics-kpi${tone ? ` analytics-kpi-${tone}` : ''}`);
+    function kpiTile({ label, value, sub, meterPercent, status, extra, tone, action, hint }) {
+        const tile = el('div', `analytics-kpi${tone ? ` analytics-kpi-${tone}` : ''}${action ? ' analytics-kpi-action' : ''}`);
+        if (action) {
+            // Thẻ bấm được (chuột hoặc Enter/Space): mở danh sách chi tiết.
+            tile.dataset.analyticsAction = action;
+            tile.setAttribute('role', 'button');
+            tile.setAttribute('tabindex', '0');
+        }
         tile.appendChild(el('div', 'analytics-kpi-label', label));
         tile.appendChild(el('div', 'analytics-kpi-value', value));
         if (meterPercent !== undefined && meterPercent !== null) tile.appendChild(meter(meterPercent));
@@ -267,6 +273,7 @@
         }
         if (sub) tile.appendChild(el('div', 'analytics-kpi-sub', sub));
         if (extra) tile.appendChild(extra);
+        if (hint) tile.appendChild(el('div', 'analytics-kpi-hint', hint));
         return tile;
     }
 
@@ -323,6 +330,8 @@
                 tone: kpi.overdue_dossiers > 0 ? 'critical' : null,
                 status: kpi.overdue_dossiers > 0 ? { key: 'bad', label: 'Cần xử lý' } : { key: 'ok', label: 'Không có bộ trễ hạn' },
                 sub: 'Đã qua hạn mà người nhập chưa nộp xong hoặc người kiểm chưa chốt Check nhập',
+                action: kpi.overdue_dossiers > 0 ? 'open-overdue' : null,
+                hint: kpi.overdue_dossiers > 0 ? 'Bấm để xem bộ nào quá hạn' : null,
             }),
             kpiTile({ label: 'Dự báo nhập xong', value: forecastValue, sub: forecastSub }),
         ];
@@ -785,6 +794,12 @@
             if (state.data) renderStaff(state.data.staff);
             return undefined;
         }
+        if (action === 'open-overdue') {
+            // Bảng "Hồ sơ cần xử lý" của tab Dự án (project_management.js), lọc theo dự án đang xem, chỉ việc quá hạn.
+            const open = window.openActionNeededDossiers;
+            if (typeof open !== 'function') return undefined;
+            return open(state.data ? state.data.project_id : null, { overdueOnly: true });
+        }
         if (action === 'drill-project') {
             const select = byId('analyticsProject');
             if (select) select.value = trigger.dataset.projectId || '';
@@ -812,6 +827,13 @@
     document.addEventListener('click', event => {
         const trigger = event.target && event.target.closest ? event.target.closest('[data-analytics-action]') : null;
         if (trigger) handleAction(trigger);
+    });
+    document.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        const target = event.target;
+        if (!target || !target.dataset || !target.dataset.analyticsAction || target.getAttribute('role') !== 'button') return;
+        event.preventDefault();
+        handleAction(target);
     });
     document.addEventListener('change', event => {
         if (event.target && event.target.dataset && event.target.dataset.analyticsChange) handleChange(event.target);
