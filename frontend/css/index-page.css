@@ -379,3 +379,13 @@ label[for="reviewConfirmCheckbox"] {
 #submissionsTableBody .submission-folder-row:hover > td {
     background: var(--app-primary-subtle, #e8eef7);
 }
+
+/* DEMO 19/12/2026 (nhánh demo, không gộp vào main): ẩn OCR theo vùng chạy trên trình duyệt
+   để buổi demo chỉ có "Gợi ý thông tin văn bản" (OCR máy chủ). Code vẫn còn; xóa khối này là hiện lại. */
+#ocrStartButton,
+#ocrResumeButton,
+#ocrPauseButton,
+#ocrRetryButton,
+#ocrQueueStatus {
+    display: none !important;
+}
