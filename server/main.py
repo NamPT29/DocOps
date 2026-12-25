@@ -52,6 +52,15 @@ def run_startup_maintenance() -> None:
         logger.warning("Không thể kiểm các lần đóng gói cũ khi khởi động", exc_info=True)
 
     try:
+        from server.services.project_ocr_scan_service import fail_stale_scans
+
+        stale_scans = fail_stale_scans()
+        if stale_scans:
+            logger.warning("Quét OCR bị ngắt khi máy chủ tắt: %d dự án", stale_scans)
+    except Exception:
+        logger.warning("Không thể kiểm các lượt quét OCR cũ khi khởi động", exc_info=True)
+
+    try:
         state = migration_state(engine)
         if not state.ready:
             logger.warning("Bỏ qua dọn phiên upload vì database chưa migrate")

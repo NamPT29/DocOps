@@ -70,6 +70,7 @@ def ocr_api(monkeypatch, tmp_path):
         calls["signer"] = (uuid_filename, candidates)
         return "Trần Chí Liêm", True
 
+    monkeypatch.setenv("OCR_SCAN_DIR", str(tmp_path / "chua_quet"))
     monkeypatch.setattr(submissions, "api_get_pdf_file", fake_pdf)
     monkeypatch.setattr(submissions, "enforce_heavy_api_rate_limit", fake_limit)
     monkeypatch.setattr(document_ocr_service, "recognize_document", fake_ocr)

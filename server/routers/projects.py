@@ -22,6 +22,7 @@ from server.services.normalization_plan_service import ascii_name, build_plan, p
 from server.services.project_dashboard_service import build_dashboard
 from server.services.handover_lock_service import ensure_project_editable, lock_project, unlock_project
 from server.services.handover_package_service import read_job, report_path, start_package
+from server.services.project_ocr_scan_service import clear_scan, read_scan, start_scan, stop_scan
 from server.services.project_workspace_service import get_project_workspace
 from server.services.export_job_service import (
     ExportJobBusyError,
@@ -248,10 +249,9 @@ def api_delete_project(
     current_user: dict = Depends(get_admin_user),
     db: Session = Depends(get_db),
 ):
-    return {
-        "status": "ok",
-        "data": delete_project(db, project_id=project_id),
-    }
+    data = delete_project(db, project_id=project_id)
+    clear_scan(project_id)  # kết quả quét OCR có nội dung văn bản: xóa cùng dự án
+    return {"status": "ok", "data": data}
 
 
 @router.post("/{project_id}/template-refresh")
@@ -357,6 +357,32 @@ def api_download_handover_report(
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         filename=f"Bien_ban_ban_giao_du_an_{project_id}.docx",
     )
+
+
+@router.post("/{project_id}/ocr-scan")
+def api_start_project_ocr_scan(
+    project_id: int,
+    current_user: dict = Depends(get_admin_user),
+    db: Session = Depends(get_db),
+):
+    """Quét OCR trước mọi PDF chưa nhập của dự án (DEMO-OCR); chạy nền, không tạo bản nhập."""
+    return {"status": "ok", "data": start_scan(db, project_id=project_id, current_user=current_user)}
+
+
+@router.get("/{project_id}/ocr-scan")
+def api_get_project_ocr_scan(
+    project_id: int,
+    current_user: dict = Depends(get_admin_user),
+):
+    return {"status": "ok", "data": read_scan(project_id)}
+
+
+@router.delete("/{project_id}/ocr-scan")
+def api_stop_project_ocr_scan(
+    project_id: int,
+    current_user: dict = Depends(get_admin_user),
+):
+    return {"status": "ok", "data": stop_scan(project_id)}
 
 
 @router.get("/{project_id}/submission-folders")

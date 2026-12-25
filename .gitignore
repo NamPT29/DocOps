@@ -48,6 +48,7 @@ data.db
 # Uploaded PDF and images
 uploads/
 handover/
+ocr_scan/
 source_documents/
 
 # IDEs and Editors

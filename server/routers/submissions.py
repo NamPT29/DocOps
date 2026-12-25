@@ -1320,6 +1320,7 @@ def api_recognize_document(
     db: Session = Depends(get_db),
 ):
     from server.services.document_ocr_service import recognize_document
+    from server.services.project_ocr_scan_service import saved_result_for_document
     from server.services.project_policy_service import ocr_read_mode_for_document
     from server.services.signer_service import signer_for_document
 
@@ -1330,7 +1331,11 @@ def api_recognize_document(
     # OB5: dự án chọn "luôn đọc ảnh" thì bỏ qua lớp chữ PDF; kết quả ghi lại cách đọc đã dùng.
     read_mode = ocr_read_mode_for_document(db, uuid_filename=uuid_filename)
     try:
-        result = recognize_document(response.path, from_image=from_image or read_mode == "image", signer=True)
+        # DEMO-OCR: Admin đã quét cả dự án thì dùng ngay kết quả đó; "Gợi ý lại từ ảnh" luôn đọc lại.
+        result = None if from_image else saved_result_for_document(
+            db, uuid_filename=uuid_filename, read_mode=read_mode)
+        if result is None:
+            result = recognize_document(response.path, from_image=from_image or read_mode == "image", signer=True)
     except ImportError as exc:
         logger.warning("OCR gợi ý: thiếu thư viện (%s): %s", uuid_filename, exc)
         raise HTTPException(status_code=503, detail="Máy chủ chưa cài bộ nhận dạng OCR") from exc
@@ -1338,7 +1343,7 @@ def api_recognize_document(
         # Ghi nguyên nhân để admin tra nhật ký (trước đây chỉ báo chung "Không đọc được trang đầu").
         logger.warning("OCR gợi ý: không đọc được %s: %s: %s", uuid_filename, type(exc).__name__, exc)
         raise HTTPException(status_code=422, detail="Không đọc được trang đầu của PDF") from exc
-    result.pop("raw")
+    result.pop("raw", None)
     result["read_mode"] = read_mode
     # OB8: Người ký khớp với tên đã nhập trong dự án (khác rất ít); không khớp thì chữ OCR đủ 3 chữ, hoặc trống.
     signer, matched = signer_for_document(db, uuid_filename=uuid_filename,

@@ -263,6 +263,8 @@ function projectDetailGroups(project) {
         {title: '1. Chuẩn bị', actions: [
             {label: 'PDF của dự án', hint: 'Tải thêm, xem, xóa PDF', icon: 'fa-file-pdf',
                 handler: () => openProjectAssets(project.id)},
+            {label: 'Quét OCR cả dự án', hint: 'Đọc trước mọi PDF chưa nhập', icon: 'fa-robot',
+                handler: () => startProjectOcrScan(project)},
             {label: 'Cài đặt dự án', hint: 'Mã cơ quan, người tham gia', icon: 'fa-sliders',
                 handler: () => openProjectPolicy(project.id)},
             // MG1: đóng gói không cần mục lục nên bỏ mục "Mục lục hồ sơ" khỏi việc của dự án.
