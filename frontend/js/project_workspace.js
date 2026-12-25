@@ -97,6 +97,9 @@ async function loadEmployeeProjectWorkspace(projectId) {
         'success',
     );
     await loadEmployeeDossiers(safeProjectId);
+    if (window.EmployeeOcr && typeof window.EmployeeOcr.loadProjectScan === 'function') {
+        await window.EmployeeOcr.loadProjectScan(safeProjectId);
+    }
     return true;
 }
 

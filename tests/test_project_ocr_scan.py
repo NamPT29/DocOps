@@ -4,9 +4,12 @@ import json
 
 import pytest
 from fastapi import HTTPException
+from sqlalchemy.orm import sessionmaker
 
+from server.database import get_utc_now
 from server.models import (
     AssignedDocument,
+    DossierAssignment,
     Project,
     ProjectCase,
     ProjectDocumentAsset,
@@ -16,9 +19,12 @@ from server.models import (
     Template,
     User,
 )
+from server.repositories.dossier_assignment_repository import DossierAssignmentRepository
 from server.routers import projects, submissions
 from server.routers.auth import get_admin_user
+from server.routers.project_access import get_project_input_member
 from server.services import document_ocr_service, project_ocr_scan_service as scan, signer_service
+from server.services.dossier_assignment_service import project_dossiers
 
 ADMIN = {"id": 1, "username": "admin", "full_name": "Admin", "role": "admin", "session_id": "s"}
 
@@ -66,7 +72,7 @@ def world(db, tmp_path, monkeypatch):
             db.add(Submission(template_id=template.id, assigned_document_id=document.id, status="draft", data_json="{}"))
     db.commit()
 
-    state = {"db": db, "id": project.id, "assets": assets, "read": [], "engine": "v4", "storage": storage,
+    state = {"db": db, "id": project.id, "assets": assets, "read": [], "engine": "v4", "storage": storage, "factory": sessionmaker(bind=db.get_bind()),
              "on_read": lambda name: None}
 
     def fake_ocr(path, *, from_image=False, signer=False):
@@ -81,8 +87,42 @@ def world(db, tmp_path, monkeypatch):
 
 
 def run(world):
-    scan.start_scan(world["db"], project_id=world["id"], current_user=ADMIN, runner=scan.run_scan)
+    scan.start_scan(world["db"], project_id=world["id"], current_user=ADMIN, session_factory=world["factory"],
+                    runner=scan.run_scan)
     return scan.read_scan(world["id"])
+
+
+def add_dossier(world, folder, names, holder=None):
+    """Thêm một bộ hồ sơ vào hộp; ``holder``: người nhập đang giữ."""
+    db, first = world["db"], world["assets"]["1.pdf"]
+    for name in names:
+        document = AssignedDocument(original_filename=name, uuid_filename=f"u-{folder}-{name}",
+                                    assigned_to_user_id=holder)
+        db.add(document)
+        db.flush()
+        path = f"2006/0001/{folder}/{name}"
+        db.add(ProjectDocumentAsset(
+            project_id=world["id"], case_id=first.case_id, report_unit_id=first.report_unit_id,
+            assigned_document_id=document.id, relative_path=path, normalized_relative_path=path.casefold(),
+            original_filename=name, storage_filename=f"u-{folder}-{name}", byte_size=1, status="active",
+            content_sha256=hashlib.sha256(path.encode()).hexdigest()))
+    if holder:
+        give(world, folder, holder)
+    db.commit()
+
+
+def give(world, folder, user_id):
+    """Giao bộ hồ sơ cho người nhập như "Xin hồ sơ mới" (dòng phân công + văn bản đứng tên người đó)."""
+    db = world["db"]
+    now = get_utc_now()
+    asset = db.query(ProjectDocumentAsset).filter(ProjectDocumentAsset.relative_path.like(f"2006/0001/{folder}/%")).first()
+    dossier = next(item for key, item in project_dossiers(DossierAssignmentRepository(db).active_assets(world["id"])).items()
+                   if asset.assigned_document_id in item["all_document_ids"])
+    db.add(DossierAssignment(project_id=world["id"], case_id=dossier["case_id"], folder_key=dossier["folder_key"],
+                             role="input", user_id=user_id, assigned_at=now))
+    db.query(AssignedDocument).filter(AssignedDocument.id.in_(dossier["all_document_ids"])).update(
+        {"assigned_to_user_id": user_id})
+    db.commit()
 
 
 def suggest(world, name, from_image=False):
@@ -179,7 +219,8 @@ def test_second_start_is_refused_while_running(world):
 
     def start_again(_name):
         with pytest.raises(HTTPException) as busy:
-            scan.start_scan(world["db"], project_id=world["id"], current_user=ADMIN, runner=scan.run_scan)
+            scan.start_scan(world["db"], project_id=world["id"], current_user=ADMIN, session_factory=world["factory"],
+                    runner=scan.run_scan)
         seen.append((busy.value.status_code, busy.value.detail))
 
     world["on_read"] = start_again
@@ -193,9 +234,10 @@ def test_nothing_to_scan_and_unknown_project(world):
     world["db"].commit()
     with pytest.raises(HTTPException) as empty:
         run(world)
-    assert empty.value.status_code == 409 and "chưa nhập" in empty.value.detail
+    assert (empty.value.status_code, empty.value.detail) == (409, scan.EMPTY_MESSAGE)
     with pytest.raises(HTTPException) as unknown:
-        scan.start_scan(world["db"], project_id=999, current_user=ADMIN, runner=scan.run_scan)
+        scan.start_scan(world["db"], project_id=999, current_user=ADMIN, session_factory=world["factory"],
+                    runner=scan.run_scan)
     assert unknown.value.status_code == 404
 
 
@@ -222,3 +264,94 @@ def test_routes_are_admin_only_and_start_in_background(world, monkeypatch):
     assert projects.api_get_project_ocr_scan(world["id"], current_user=ADMIN)["data"]["files_total"] == 3
     projects.api_stop_project_ocr_scan(world["id"], current_user=ADMIN)
     assert (scan.scan_dir() / f"project_{world['id']}.stop").exists()
+
+
+def test_scan_follows_the_order_dossiers_are_handed_out(world):
+    """Bộ được giao trước phải quét trước: 2 đứng trước 10 (xếp theo chữ thì ngược lại)."""
+    add_dossier(world, "10", ["1.pdf"])
+    add_dossier(world, "2", ["10.pdf", "9.pdf"])
+    run(world)
+    order = [name for name, *_ in world["read"] if name.count("-") == 2]
+    assert order == ["u-2-9.pdf", "u-2-10.pdf", "u-10-1.pdf"]
+
+
+def test_assigned_dossier_is_not_scanned(world):
+    add_dossier(world, "2", ["1.pdf"], holder=7)
+    add_dossier(world, "3", ["1.pdf"])
+    job = run(world)
+    names = [name for name, *_ in world["read"]]
+    assert "u-2-1.pdf" not in names and "u-3-1.pdf" in names
+    assert job["files_total"] == 4
+
+
+def test_dossier_taken_while_scanning_is_skipped_from_then_on(world):
+    add_dossier(world, "2", ["1.pdf", "2.pdf", "3.pdf"])
+    add_dossier(world, "3", ["1.pdf"])
+    world["on_read"] = lambda name: give(world, "2", 7) if name == "u-2-1.pdf" else None
+    job = run(world)
+    names = [name for name, *_ in world["read"]]
+    assert "u-2-1.pdf" in names and "u-2-2.pdf" not in names and "u-2-3.pdf" not in names
+    assert names[-1] == "u-3-1.pdf", "bộ chưa giao vẫn quét tiếp"
+    assert (job["state"], job["files_assigned"], job["files_done"]) == ("done", 2, job["files_total"])
+
+
+def test_every_dossier_assigned_or_entered_reports_no_more_dossiers(world):
+    for name in ("1.pdf", "2.pdf", "3.pdf"):
+        world["assets"][name].status = "deleted"
+    add_dossier(world, "2", ["1.pdf"], holder=7)
+    with pytest.raises(HTTPException) as empty:
+        run(world)
+    assert empty.value.status_code == 409
+    assert "hết hồ sơ để quét" in empty.value.detail
+    assert world["read"] == []
+
+
+def test_holder_receives_what_was_scanned_before_the_dossier_was_taken(world):
+    """Lỗi người dùng gặp: quét dở rồi dừng, nhân viên nhận bộ mà không thấy file nào đã quét."""
+    add_dossier(world, "2", ["1.pdf", "2.pdf"])
+    world["on_read"] = lambda name: scan.stop_scan(world["id"]) if name == "u-2-1.pdf" else None
+    assert run(world)["state"] == "stopped"
+    give(world, "2", 7)
+    data = scan.suggestions_for_user(world["db"], project_id=world["id"], user_id=7)
+    assert data["files_total"] == 2 and list(data["suggestions"]) == ["u-2-1.pdf"]
+    item = data["suggestions"]["u-2-1.pdf"]
+    assert item["fields"] == {"code": "so-u-2-1.pdf", "signer": ""} and item["method"] == "tesseract"
+    assert scan.suggestions_for_user(world["db"], project_id=world["id"], user_id=8) == {"files_total": 0, "suggestions": {}}
+
+    document = world["db"].query(AssignedDocument).filter_by(uuid_filename="u-2-1.pdf").one()
+    world["db"].add(Submission(assigned_document_id=document.id, status="draft", data_json="{}",
+                               template_id=world["db"].query(Template).first().id))
+    world["db"].commit()
+    data = scan.suggestions_for_user(world["db"], project_id=world["id"], user_id=7)
+    assert data == {"files_total": 1, "suggestions": {}}, "file đã nhập không gợi ý lại"
+
+
+def test_suggestions_match_signers_already_entered(world):
+    from collections import Counter
+
+    import server.services.signer_service as signers
+
+    add_dossier(world, "2", ["1.pdf"])
+    original = document_ocr_service.recognize_document
+    document_ocr_service.recognize_document = lambda *a, **k: {**original(*a, **k), "signer_candidates": ["Chi Liêm"]}
+    try:
+        run(world)
+    finally:
+        document_ocr_service.recognize_document = original
+    give(world, "2", 7)
+    known, signers.known_signers = signers.known_signers, lambda _db, *, document_id: Counter({"Trần Chí Liêm": 3})
+    try:
+        data = scan.suggestions_for_user(world["db"], project_id=world["id"], user_id=7)
+    finally:
+        signers.known_signers = known
+    assert data["suggestions"]["u-2-1.pdf"]["fields"]["signer"] == "Trần Chí Liêm"
+
+
+def test_suggestion_route_is_for_input_members_and_their_own_files(world):
+    route = next(r for r in projects.router.routes if r.path.endswith("/ocr-scan/suggestions"))
+    assert get_project_input_member in [d.call for d in route.dependant.dependencies]
+    add_dossier(world, "2", ["1.pdf"])
+    run(world)
+    give(world, "2", 7)
+    mine = projects.api_get_my_ocr_scan_suggestions(world["id"], current_user={**ADMIN, "id": 7, "role": "user"}, db=world["db"])
+    assert list(mine["data"]["suggestions"]) == ["u-2-1.pdf"]

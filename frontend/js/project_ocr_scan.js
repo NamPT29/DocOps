@@ -1,4 +1,4 @@
-// Quét OCR cả dự án (DEMO-OCR): Admin bấm một lần, máy chủ đọc trước mọi PDF chưa nhập ở luồng nền.
+// Quét OCR cả dự án (DEMO-OCR): Admin bấm một lần, máy chủ đọc trước mọi bộ hồ sơ chưa giao ở luồng nền.
 // Chỉ tạo gợi ý, không tạo bản nhập. Khung tiến độ nằm dưới danh sách dự án (admin.html #projectOcrScanPanel).
 const OCR_SCAN_POLL_MS = 1500;
 const OCR_SCAN_ACTIVE = ['queued', 'running'];
@@ -22,6 +22,7 @@ function ocrScanText(job) {
     const elapsed = Number(job.elapsed_seconds) || 0;
     const parts = [`${done}/${total} PDF`];
     if (job.files_reused) parts.push(`${job.files_reused} đã đọc từ trước`);
+    if (job.files_assigned) parts.push(`${job.files_assigned} bỏ qua vì vừa giao cho nhân viên`);
     parts.push(`${Number(job.error_count) || 0} lỗi`);
     if (elapsed) parts.push(`đã chạy ${ocrScanDuration(elapsed)}`);
     // Chỉ ước tính khi đang chạy và đã đọc thật ít nhất một file.
@@ -64,7 +65,7 @@ function renderOcrScanPanel(project, job) {
     } else if (job.state === 'done') {
         const next = document.createElement('div');
         next.className = 'small mt-1';
-        next.textContent = 'Người nhập mở PDF rồi bấm “Gợi ý thông tin văn bản”: có kết quả ngay, vẫn phải soát ô viền vàng.';
+        next.textContent = 'Nhân viên xin hồ sơ rồi mở PDF là thấy ô điền sẵn, vẫn phải soát ô viền vàng.';
         children.push(next);
     }
     panel.replaceChildren(...children);
@@ -75,7 +76,11 @@ async function ocrScanRequest(project, options) {
     const response = await authFetch(ocrScanUrl(project), options);
     if (!response) return null;
     const body = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(formatApiErrorDetail(body.detail || body.message));
+    if (!response.ok) {
+        const error = new Error(formatApiErrorDetail(body.detail || body.message));
+        error.status = response.status;
+        throw error;
+    }
     return body.data || {};
 }
 
@@ -94,18 +99,23 @@ async function startProjectOcrScan(project, { pollMs = OCR_SCAN_POLL_MS } = {}) 
         let job = await ocrScanRequest(project, { cache: 'no-store' });
         if (!job) return null;
         if (!OCR_SCAN_ACTIVE.includes(job.state)) {
-            if (!confirm(`Quét OCR mọi PDF chưa nhập của dự án “${project.name}”?\n\n`
+            if (!confirm(`Quét OCR các bộ hồ sơ chưa giao của dự án “${project.name}”?\n\n`
                 + 'Máy chủ đọc từng PDF ở chế độ nền, có thể đóng trang. Kết quả chỉ là gợi ý, chưa tạo bản nhập nào.')) return null;
             job = await ocrScanRequest(project, { method: 'POST' });
         }
+        let shown = false;
         while (job && watch === ocrScanWatch) {
             renderOcrScanPanel(project, job);
+            // Nhiều dự án thì khung nằm khuất cuối trang: cuộn tới một lần để thấy đang chạy.
+            if (!shown) document.getElementById('projectOcrScanPanel')?.scrollIntoView({ block: 'center' });
+            shown = true;
             if (!OCR_SCAN_ACTIVE.includes(job.state)) return job;
             await new Promise(resolve => setTimeout(resolve, pollMs));
             if (watch === ocrScanWatch) job = await ocrScanRequest(project, { cache: 'no-store' });
         }
     } catch (error) {
-        alert(`Lỗi quét OCR: ${error.message}`);
+        // 409 là thông báo nghiệp vụ (hết hồ sơ để quét), không phải lỗi.
+        alert(error.status === 409 ? error.message : `Lỗi quét OCR: ${error.message}`);
     }
     return null;
 }

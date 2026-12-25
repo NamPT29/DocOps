@@ -12,6 +12,8 @@ const el = tag => ({
 });
 const frames = [];
 const panel = el('div');
+let scrolled = 0;
+panel.scrollIntoView = () => { scrolled += 1; };
 let requests = [];
 let replies = [];
 let alerts = [];
@@ -54,6 +56,8 @@ const find = tag => panel.children.find(item => item.tag === tag);
     assert(!find('button'), 'xong thì không còn nút Dừng');
     assert(!panel.children[2].textContent.includes('còn khoảng'));
     assert(panel.classList.removed.includes('d-none'));
+    assert.equal(scrolled, 1, 'cuộn tới khung tiến độ đúng một lần');
+    assert(page.ocrScanText({ files_total: 5, files_done: 5, files_assigned: 2 }).includes('2 bỏ qua vì vừa giao cho nhân viên'));
 
     // Đang có lượt quét: theo dõi tiếp, không hỏi, không gửi POST; nút Dừng gửi DELETE.
     requests = []; questions = [];
@@ -75,14 +79,16 @@ const find = tag => panel.children.find(item => item.tag === tag);
     requests = []; answer = false; replies = [reply({ state: 'done' })];
     assert.equal(await start(), null);
     assert.deepEqual(requests, [`GET ${url}`]);
-    answer = true; replies = [reply({ state: 'none' }), reply('Dự án không còn PDF nào chưa nhập để quét.', 409)];
+    answer = true; replies = [reply({ state: 'none' }), reply('Dự án đã hết hồ sơ để quét.', 409)];
     assert.equal(await start(), null);
-    assert.deepEqual(alerts, ['Lỗi quét OCR: Dự án không còn PDF nào chưa nhập để quét.']);
+    replies = [reply('Mất kết nối', 500)];
+    assert.equal(await start(), null);
+    assert.deepEqual(alerts, ['Dự án đã hết hồ sơ để quét.', 'Lỗi quét OCR: Mất kết nối'], 'hết hồ sơ là thông báo, không phải lỗi');
 
     // Trang quản trị có khung và nạp đúng file.
     const html = fs.readFileSync('frontend/admin.html', 'utf8');
     assert.match(html, /id="projectOcrScanPanel" class="[^"]*d-none"/);
-    assert(html.includes('js/project_ocr_scan.js?v=1.00'));
+    assert(html.includes('js/project_ocr_scan.js?v=1.01'));
     assert.equal(page.ocrScanDuration(5400), '1 giờ 30 phút');
     console.log('Project OCR scan self-check: OK');
 })().catch(error => {

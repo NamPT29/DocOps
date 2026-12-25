@@ -22,7 +22,13 @@ from server.services.normalization_plan_service import ascii_name, build_plan, p
 from server.services.project_dashboard_service import build_dashboard
 from server.services.handover_lock_service import ensure_project_editable, lock_project, unlock_project
 from server.services.handover_package_service import read_job, report_path, start_package
-from server.services.project_ocr_scan_service import clear_scan, read_scan, start_scan, stop_scan
+from server.services.project_ocr_scan_service import (
+    clear_scan,
+    read_scan,
+    start_scan,
+    stop_scan,
+    suggestions_for_user,
+)
 from server.services.project_workspace_service import get_project_workspace
 from server.services.export_job_service import (
     ExportJobBusyError,
@@ -365,8 +371,11 @@ def api_start_project_ocr_scan(
     current_user: dict = Depends(get_admin_user),
     db: Session = Depends(get_db),
 ):
-    """Quét OCR trước mọi PDF chưa nhập của dự án (DEMO-OCR); chạy nền, không tạo bản nhập."""
-    return {"status": "ok", "data": start_scan(db, project_id=project_id, current_user=current_user)}
+    """Quét OCR trước mọi bộ hồ sơ chưa giao của dự án (DEMO-OCR); chạy nền, không tạo bản nhập."""
+    from server.database import SessionLocal
+
+    return {"status": "ok", "data": start_scan(db, project_id=project_id, current_user=current_user,
+                                               session_factory=SessionLocal)}
 
 
 @router.get("/{project_id}/ocr-scan")
@@ -375,6 +384,16 @@ def api_get_project_ocr_scan(
     current_user: dict = Depends(get_admin_user),
 ):
     return {"status": "ok", "data": read_scan(project_id)}
+
+
+@router.get("/{project_id}/ocr-scan/suggestions")
+def api_get_my_ocr_scan_suggestions(
+    project_id: int,
+    current_user: dict = Depends(get_project_input_member),
+    db: Session = Depends(get_db),
+):
+    """Người nhập: gợi ý đã quét sẵn cho các PDF mình đang giữ, chưa nhập."""
+    return {"status": "ok", "data": suggestions_for_user(db, project_id=project_id, user_id=current_user["id"])}
 
 
 @router.delete("/{project_id}/ocr-scan")

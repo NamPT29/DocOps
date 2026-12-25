@@ -13,6 +13,8 @@
  *   open dossier folder, one request at a time. Results wait in the queue
  *   (file.header_ocr, kept in localStorage) and fill the form only when that PDF
  *   is opened; nothing is saved until the person checks and clicks Lưu nháp.
+ * - Admin "Quét OCR cả dự án" (DEMO-OCR2): results already on the server are loaded into the same queue slot
+ *   when the project opens (loadProjectScan), so a newly received dossier shows them without any click.
  * All only fill empty inputs; a value typed by a person is never overwritten.
  */
 (function (root) {
@@ -544,7 +546,37 @@
         renderQueue(true);
         if (!suggested.length) return false;
         revealSuggested(suggested);
-        setHeaderStatus('Đã điền ' + suggested.length + ' ô từ gợi ý cả hồ sơ (' + headerSource(saved.method) + '). Kiểm tra các ô viền vàng trước khi lưu.', 'success');
+        setHeaderStatus('Đã điền ' + suggested.length + ' ô từ ' + (saved.scan ? 'kết quả Admin quét trước' : 'gợi ý cả hồ sơ') + ' (' + headerSource(saved.method) + '). Kiểm tra các ô viền vàng trước khi lưu.', 'success');
+        return true;
+    }
+
+    // Bộ vừa nhận: lấy kết quả Admin đã quét trước cho các PDF mình giữ. Không có hoặc lỗi mạng thì thôi:
+    // các nút gợi ý vẫn dùng được như cũ. PDF đã điền gợi ý rồi thì giữ nguyên.
+    async function loadProjectScan(projectId) {
+        if (!canRun() || typeof uploadedFilesQueue === 'undefined' || !uploadedFilesQueue.length) return false;
+        let data;
+        try {
+            const response = await authFetch(`/api/projects/${Number(projectId)}/ocr-scan/suggestions`, { cache: 'no-store' });
+            if (!response || !response.ok) return false;
+            data = (await response.json()).data;
+        } catch (_error) {
+            return false;
+        }
+        if (Number(root.activeProjectId) !== Number(projectId)) return false;
+        let ready = 0;
+        uploadedFilesQueue.forEach(file => {
+            const found = data?.suggestions?.[file.uuid];
+            if (!found || fileEntered(file) || (file.header_ocr?.uuid === file.uuid && file.header_ocr.applied)) return;
+            file.header_ocr = { uuid: file.uuid, ...found, applied: false, scan: true };
+            ready += 1;
+        });
+        if (!ready) return false;
+        safeSaveQueue();
+        renderQueue(true);
+        const missing = Number(data.files_total) - Object.keys(data.suggestions).length;
+        const applied = applyHeaderSuggestion(selectedFile());
+        setHeaderStatus((applied ? el('ocrHeaderStatus').textContent : `Có sẵn gợi ý cho ${ready} PDF (có bóng đèn).`)
+            + (missing > 0 ? ` Còn ${missing} PDF chưa quét: bấm “Gợi ý cả hồ sơ” để đọc nốt.` : ''), 'success');
         return true;
     }
 
@@ -1021,6 +1053,7 @@
         pause: pauseQueue,
         retry: retrySelected,
         recognizeDossier,
+        loadProjectScan,
         state,
     });
 

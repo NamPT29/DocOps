@@ -7,14 +7,6 @@ class ProjectOcrScanRepository(BaseRepository[ProjectDocumentAsset]):
 
     model = ProjectDocumentAsset
 
-    def active_assets(self, project_id: int) -> list[ProjectDocumentAsset]:
-        """PDF đang dùng, đã gắn văn bản nhập liệu, xếp theo đường dẫn."""
-        return self.session.query(ProjectDocumentAsset).filter(
-            ProjectDocumentAsset.project_id == project_id,
-            ProjectDocumentAsset.status == "active",
-            ProjectDocumentAsset.assigned_document_id.isnot(None),
-        ).order_by(ProjectDocumentAsset.normalized_relative_path).all()
-
     def entered_document_ids(self, project_id: int) -> set[int]:
         rows = self.session.query(Submission.assigned_document_id).join(
             ProjectDocumentAsset, ProjectDocumentAsset.assigned_document_id == Submission.assigned_document_id
@@ -28,3 +20,15 @@ class ProjectOcrScanRepository(BaseRepository[ProjectDocumentAsset]):
             AssignedDocument.uuid_filename == uuid_filename,
             ProjectDocumentAsset.status == "active",
         ).first()
+
+    def waiting_documents_of_user(self, project_id: int, user_id: int) -> list[tuple[int, str, str]]:
+        """(văn bản, tên file, SHA-256) của PDF người này đang giữ để nhập mà chưa có bản nhập nào."""
+        entered = self.entered_document_ids(project_id)
+        rows = self.session.query(
+            AssignedDocument.id, AssignedDocument.uuid_filename, ProjectDocumentAsset.content_sha256
+        ).join(ProjectDocumentAsset, ProjectDocumentAsset.assigned_document_id == AssignedDocument.id).filter(
+            ProjectDocumentAsset.project_id == project_id,
+            ProjectDocumentAsset.status == "active",
+            AssignedDocument.assigned_to_user_id == user_id,
+        ).order_by(ProjectDocumentAsset.id).all()
+        return [tuple(row) for row in rows if row[0] not in entered]

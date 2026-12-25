@@ -9,7 +9,7 @@ const { withTimeout } = require('./js_helpers');
 const html = fs.readFileSync('frontend/index.html', 'utf8');
 const source = fs.readFileSync('frontend/js/employee_ocr.js', 'utf8');
 assert.match(html, /id="ocrHeaderButton"[^\n]*\n[^\n]*id="ocrDossierButton"[^>]*>Gợi ý cả hồ sơ</, 'nút nằm ngay dưới "Gợi ý thông tin văn bản"');
-assert.match(html, /js\/employee_ocr\.js\?v=6"/);
+assert.match(html, /js\/employee_ocr\.js\?v=7"/);
 assert.doesNotMatch(source, /innerHTML/);
 
 function element(id) {
@@ -262,6 +262,44 @@ withTimeout((async () => {
     assert.equal(requests.length, 0);
     assert.match(status.textContent, /Mở một thư mục hồ sơ trước/);
 
+    // DEMO-OCR2: bộ vừa nhận có sẵn kết quả Admin quét trước: PDF đang mở điền ngay, PDF khác có bóng đèn, không gọi OCR.
+    newForm({ number: 'người gõ' });
+    const p1 = { uuid: 'p1.pdf', name: '1.pdf', folder: 'HS-09' };
+    const p2 = { uuid: 'p2.pdf', name: '2.pdf', folder: 'HS-09' };
+    const p3 = { uuid: 'p3.pdf', name: '3.pdf', folder: 'HS-09' };
+    const p4 = { uuid: 'p4.pdf', name: '4.pdf', folder: 'HS-09', completed: true };
+    queue([p1, p2, p3, p4]);
+    sandbox.window.activeProjectId = 7;
+    const scanned = uuid => [uuid, { method: 'tesseract+vietocr', fields: FIELDS(uuid), field_confidence: {} }];
+    const body = { files_total: 3, suggestions: Object.fromEntries(['p1.pdf', 'p2.pdf', 'p4.pdf'].map(scanned)) };
+    respond = async () => ({ ok: true, status: 200, json: async () => ({ status: 'ok', data: body }) });
+    assert.equal(await ocr.loadProjectScan(7), true);
+    assert.deepEqual(requests.map(r => r.url), ['/api/projects/7/ocr-scan/suggestions']);
+    assert.equal(inputs.organ.value, 'SỞ NỘI VỤ');
+    assert.equal(inputs.number.value, 'người gõ', 'không ghi đè chữ người đã gõ');
+    assert.ok(inputs.organ.classes.has('border-warning'));
+    assert.match(status.textContent, /^Đã điền 2 ô từ kết quả Admin quét trước \(Tesseract \+ VietOCR\)/);
+    assert.deepEqual([p1, p2, p3, p4].map(f => f.header_ocr && f.header_ocr.applied), [true, false, undefined, undefined]);
+    // Làm mới: PDF đã điền giữ nguyên; báo còn bao nhiêu PDF chưa quét. Dự án khác đang mở, 403, mất mạng: bỏ qua.
+    assert.equal(await ocr.loadProjectScan(7), true);
+    assert.equal(p1.header_ocr.applied, true);
+    assert.equal(status.textContent, 'Có sẵn gợi ý cho 1 PDF (có bóng đèn).');
+    body.suggestions = Object.fromEntries([scanned('p2.pdf')]);
+    await ocr.loadProjectScan(7);
+    assert.match(status.textContent, /Còn 2 PDF chưa quét: bấm “Gợi ý cả hồ sơ”/);
+    newForm({});
+    sandbox.iframeCurrentIndex = 1;
+    await ocr.loadProjectScan(7);
+    assert.match(status.textContent, /^Đã điền \d ô từ kết quả Admin quét trước .* Còn 2 PDF chưa quét/, 'vừa điền vừa nhắc phần chưa quét');
+    p2.header_ocr = undefined;
+    sandbox.window.activeProjectId = 8;
+    assert.equal(await ocr.loadProjectScan(7), false);
+    respond = async () => fail(403, 'Không có quyền');
+    assert.equal(await ocr.loadProjectScan(8), false);
+    respond = async () => { throw new Error('mất mạng'); };
+    assert.equal(await ocr.loadProjectScan(8), false);
+    assert.equal(p2.header_ocr, undefined);
+    newForm({});
     console.log('Employee OCR dossier self-check: OK');
 })(), 'employee OCR dossier self-check', 10000).catch(error => {
     console.error(error);
